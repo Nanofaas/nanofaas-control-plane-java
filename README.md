@@ -44,7 +44,7 @@ See [plugin versions and local development](docs/gradle-plugin.md).
 
 ### Cross-repository checks and deployments
 
-The [platform](https://github.com/Nanofaas/nanofaas-platform/tree/main)
+The [platform](https://github.com/Nanofaas/nanofaas/tree/main)
 runs the dispatcher contract, the shared invocation classpath check and the
 Kubernetes adapter rule test against its pinned Java and SDK revisions.
 Follow the platform README to run `scripts/run_dispatcher.py` from that
@@ -52,8 +52,8 @@ checkout. Its Gradle init script adds `:dispatcher-contract` to the Java
 build for that run and supplies the chart to the provider test.
 
 For new deployments use the platform's
-[Helm chart](https://github.com/Nanofaas/nanofaas-platform/tree/main/deploy/helm/nanofaas)
-or [Compose stack](https://github.com/Nanofaas/nanofaas-platform/tree/main/deploy/compose).
+[Helm chart](https://github.com/Nanofaas/nanofaas/tree/main/deploy/helm/nanofaas)
+or [Compose stack](https://github.com/Nanofaas/nanofaas/tree/main/deploy/compose).
 Compose expects an assembled image. The Java source-build stack and the
 raw manifests under `deploy/k8s` remain in this repository.
 
