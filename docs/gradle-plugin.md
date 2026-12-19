@@ -49,9 +49,14 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.11`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.13`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
+
+For a mixed v2 recipe that builds a Rust control plane, pass
+`-PnanofaasRustDir=/path/to/nanofaas-control-plane-rust`. Relative paths
+start at the Gradle project root. As of 0.1.13 the plugin rejects a
+missing or blank checkout before running Cargo.
 
 Version `0.1.2` introduced support for `build.native.maxHeap` and for the shared
 Dockerfile used by one-shot Rust functions.
