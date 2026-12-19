@@ -50,6 +50,27 @@ is not returned as a raw browser-facing response. See
 
 ## Step 1 — Scaffold the project
 
+For a standalone function, use the SDK's `fn-init` command in place of
+`./scripts/fn-init.sh`. With Git and uv installed, run the following from
+the Java repository root. Choose a new output directory outside this checkout.
+
+```bash
+SDK_SHA=$(sed -n 's/^nanofaasSdkCommit=//p' gradle.properties)
+uv tool install "git+https://github.com/Nanofaas/nanofaas-sdks@${SDK_SHA}"
+fn-init greet --sdk python --out ../my-functions --yes
+cd ../my-functions/greet/python
+```
+
+Follow the [SDK instructions](https://github.com/Nanofaas/nanofaas-sdks#generate-a-function)
+to prepare and test the implementation. Deploy from this directory using
+`nanofaas deploy -f deploy.yaml`. The family directory contains shared payloads
+and `function.yaml`.
+
+### Bundled projects
+
+The remaining steps cover the older layout used by the bundled examples.
+For that layout, start in the Java repository root and run the local wizard.
+
 ```bash
 ./scripts/fn-init.sh
 ```

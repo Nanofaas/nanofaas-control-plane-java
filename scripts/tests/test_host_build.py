@@ -20,7 +20,9 @@ def test_standalone_projects_do_not_register_bundled_catalogs():
         ["./gradlew", "--console=plain", "projects"], cwd=root, text=True)
     assert "Project ':control-plane'" in projects
     assert "Project ':nanofaas-cli'" in projects
-    for path in ("functions", "sdks", "services", "invocation-api", "handler-api", "logging-runtime"):
+    # The platform adds its own dispatcher project only for cross-repository tests.
+    for path in ("functions", "sdks", "services", "invocation-api", "handler-api",
+                 "logging-runtime", "dispatcher-contract"):
         assert f"Project ':{path}'" not in projects
 
 

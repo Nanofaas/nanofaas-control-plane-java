@@ -49,7 +49,6 @@ includeBuild('tools/build-tests') {
 }
 
 include('container-deployment-runtime'); project(':container-deployment-runtime').projectDir = file('platform/libs/deployment/container-runtime')
-include('dispatcher-contract'); project(':dispatcher-contract').projectDir = file('integration/java')
 include('common');            project(':common').projectDir = file('shared/java/common')
 include('control-plane-api'); project(':control-plane-api').projectDir = file('platform/control-plane/core/api')
 include('execution-runtime-api'); project(':execution-runtime-api').projectDir = file('platform/control-plane/core/execution-runtime/api')
