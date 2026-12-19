@@ -92,6 +92,7 @@ own toolchain.
 ```bash
 unset DOCKER_CONTEXT
 export DOCKER_HOST="unix://$TEST_DOCKER_SOCKET"
+(cd "$R" && cargo fetch --locked && cargo fetch --locked --manifest-path tools/architecture/Cargo.toml)
 ./gradlew assembleRecipe -PnanofaasLegacyCatalog=true \
   -Precipe="$R/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$R"
 ```
