@@ -25,6 +25,24 @@ class FunctionRegistryPersistenceTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
+    void restoreEnforcesTheHttpTimeoutLimitWithoutRewritingTheCatalog() throws Exception {
+        Path path = tempDir.resolve("functions.json");
+        String snapshot = """
+                {"schemaVersion":1,"functions":[
+                  {"spec":{"name":"keep","image":"image","executionMode":"EXTERNAL",
+                           "endpointUrl":"http://worker/invoke","timeoutMs":%d}}
+                ]}
+                """;
+        Files.writeString(path, snapshot.formatted(300000));
+        FunctionCatalog catalog = catalog("functions.json");
+        assertEquals(300000, catalog.load().getFirst().spec().timeoutMs());
+        String invalid = snapshot.formatted(300001);
+        Files.writeString(path, invalid);
+        assertThrows(IllegalStateException.class, catalog::load);
+        assertEquals(invalid, Files.readString(path));
+    }
+
+    @Test
     void constructorRestoresCatalogSnapshot() {
         FunctionCatalog catalog = catalog("functions.json");
         catalog.save(List.of(RegisteredFunction.nonManaged(spec("saved", ExecutionMode.EXTERNAL, null))));

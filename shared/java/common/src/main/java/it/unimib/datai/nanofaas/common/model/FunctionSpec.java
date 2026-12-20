@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.common.model;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -12,7 +13,7 @@ public record FunctionSpec(
         List<String> command,
         Map<String, String> env,
         @Valid ResourceSpec resources,
-        @Min(1) Integer timeoutMs,
+        @Min(1) @Max(FunctionSpec.MAX_TIMEOUT_MS) Integer timeoutMs,
         @Min(1) Integer concurrency,
         @Min(1) Integer queueSize,
         @Min(0) Integer maxRetries,
@@ -24,6 +25,8 @@ public record FunctionSpec(
         List<String> imagePullSecrets,
         OffloadPolicy offload
 ) {
+    public static final int MAX_TIMEOUT_MS = 300_000;
+
     public FunctionSpec(
             String name,
             String image,

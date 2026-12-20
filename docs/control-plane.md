@@ -633,6 +633,15 @@ intact. If startup has already failed, use the previous binary with the
 original file to complete the migration. Keep test catalogs separate from
 production volumes.
 
+Check each explicit `timeoutMs` before restarting. Registration, PATCH and
+catalog loading all require 1 to 300000 ms. Correct out-of-range values
+through the running server first. An invalid snapshot blocks startup and
+remains unchanged.
+
+For Docker deployments, recreate replicas with unhashed name prefixes before
+upgrading. Reconciliation requires the exact hashed prefix and replica name.
+The provider refuses to adopt or delete containers with mismatched identities.
+
 #### Restore semantics
 
 An absent file is a normal empty first start: the
