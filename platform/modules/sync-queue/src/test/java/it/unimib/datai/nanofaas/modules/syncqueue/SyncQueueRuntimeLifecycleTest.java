@@ -158,7 +158,7 @@ class SyncQueueRuntimeLifecycleTest {
 
             // Deactivate the queue. NEW invocations now take the non-queue path (the core
             // coordinator reads this flag); the already-admitted task must keep draining.
-            configSource.apply(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false));
+            configSource.activate(configSource.candidate(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false)));
             assertThat(configSource.syncQueueEnabled()).isFalse();
 
             // Release the held slot: the engine must drain the admitted task even though the
@@ -170,7 +170,7 @@ class SyncQueueRuntimeLifecycleTest {
 
             // Re-activation: the flag routes NEW invocations back into the queue and the
             // still-running engine dispatches them, again without a restart.
-            configSource.apply(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, true));
+            configSource.activate(configSource.candidate(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, true)));
             assertThat(configSource.syncQueueEnabled()).isTrue();
 
             InvocationTask reactivated = task("admitted-after-reactivation", spec);
@@ -295,8 +295,8 @@ class SyncQueueRuntimeLifecycleTest {
                 return null;
             }).when(context.getBean(InvocationDispatch.class)).dispatch(any(InvocationTask.class));
             assertThat(enqueuer.enqueue(queued)).isTrue();
-            context.getBean(MutableSyncQueueConfigSource.class)
-                    .apply(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false));
+            var mutable = context.getBean(MutableSyncQueueConfigSource.class);
+            mutable.activate(mutable.candidate(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false)));
             context.getBean(SchedulerEngine.class).tick();
             assertThat(context.getBean(SchedulerEngine.class).reservedCount(spec.name())).isZero();
             double wait = estimator.estimateWaitSeconds(spec.name(), 1, Instant.now());
@@ -343,7 +343,7 @@ class SyncQueueRuntimeLifecycleTest {
             DispatcherRouter router = mock(DispatcherRouter.class);
             when(router.dispatchExternal(any())).thenAnswer(invocation -> {
                 if (attempts.incrementAndGet() == 1) {
-                    config.apply(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false));
+                    config.activate(config.candidate(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, false)));
                     return CompletableFuture.completedFuture(
                             DispatchResult.warm(InvocationResult.error("ERROR", "attempt 1 failed")));
                 }

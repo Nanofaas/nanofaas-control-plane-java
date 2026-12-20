@@ -3,14 +3,7 @@ package it.unimib.datai.nanofaas.runtimeconfigapi;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A namespaced, hot-updatable portion of runtime configuration.
- *
- * <p>The contract lives in the control-plane namespace, not in the package of the module that
- * serves it: both the runtime-config module and the sync-queue bridge implement it, and a
- * contract named after one optional module would make the other's dependency look like a
- * cross-module dependency when it is a dependency on the SPI.</p>
- */
+/** A namespace that prepares a complete, validated change before publishing it. */
 public interface RuntimeConfigExtension {
     String namespace();
 
@@ -18,7 +11,6 @@ public interface RuntimeConfigExtension {
 
     List<String> validate(Map<String, Object> patch);
 
-    void apply(Map<String, Object> patch);
-
-    void restore(Map<String, Object> snapshot);
+    /** Compute the candidate from a validated patch without changing live state. */
+    PreparedRuntimeConfigChange prepare(Map<String, Object> patch);
 }

@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
+import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import org.junit.jupiter.api.Test;
 
@@ -56,13 +57,8 @@ class RuntimeConfigRegistryTest {
             }
 
             @Override
-            public void apply(Map<String, Object> patch) {
-                // The registry is what is under test here; this stub records nothing.
-            }
-
-            @Override
-            public void restore(Map<String, Object> snapshot) {
-                // Same: rollback is exercised through the service tests, not here.
+            public PreparedRuntimeConfigChange prepare(Map<String, Object> patch) {
+                throw new UnsupportedOperationException();
             }
         };
     }

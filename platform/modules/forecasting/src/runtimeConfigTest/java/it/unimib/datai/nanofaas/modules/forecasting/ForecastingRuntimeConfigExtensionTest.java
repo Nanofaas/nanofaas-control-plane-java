@@ -24,14 +24,15 @@ class ForecastingRuntimeConfigExtensionTest {
         assertThat(extension.validate(Map.of("ariOrder", 2.5))).hasSize(1);
         assertThat(extension.validate(Map.of("provider", "ari", "ariOrder", 9, "holtDamping", 1))).isEmpty();
     }
-    @Test void applySwitchesTheSelectionAndRestoreReturnsToTheSnapshot() {
+    @Test void selectionChangesOnlyOnCommit() {
         var before = extension.snapshot();
-        extension.apply(Map.of("provider", "ari", "ariOrder", 3));
+        var change = extension.prepare(Map.of("provider", "ari", "ariOrder", 3));
+        assertThat(extension.snapshot()).isEqualTo(before);
+        change.commit();
+        assertThat(extension.snapshot()).isEqualTo(change.snapshotAfterCommit());
         assertThat(selection.get().provider()).isEqualTo(ForecastingProperties.Provider.ARI);
         assertThat(selection.get().trendModel()).isEqualTo(new TrendForecastSource.Ari(3));
-        extension.apply(Map.of("provider", "holt", "holtTrend", 0.1));
+        extension.prepare(Map.of("provider", "holt", "holtTrend", 0.1)).commit();
         assertThat(selection.get().trendModel()).isEqualTo(new TrendForecastSource.Holt(0.4, 0.1, 0.95));
-        extension.restore(before);
-        assertThat(extension.snapshot()).isEqualTo(before);
     }
 }

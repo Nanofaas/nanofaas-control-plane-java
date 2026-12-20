@@ -22,7 +22,7 @@ class ControlPlaneRuntimeConfigExtensionTest {
         ControlPlaneRuntimeConfigExtension extension = fixture.extension;
 
         assertThat(extension.validate(Map.of("rateMaxPerSecond", 500))).isEmpty();
-        extension.apply(Map.of("rateMaxPerSecond", 500));
+        extension.prepare(Map.of("rateMaxPerSecond", 500)).commit();
 
         assertThat(limiter.getMaxPerSecond()).isEqualTo(500);
         assertThat(extension.validate(Map.of("rateMaxPerSecond", 0))).isNotEmpty();
@@ -60,7 +60,7 @@ class ControlPlaneRuntimeConfigExtensionTest {
                 "maxWaitersPerFunction", 1);
 
         assertThat(fixture.extension.validate(reduction)).isEmpty();
-        fixture.extension.apply(reduction);
+        fixture.extension.prepare(reduction).commit();
         assertThat(fixture.invocations.executionReservedGlobally()).isOne();
         assertThat(fixture.invocations.inputReservedGlobally()).isEqualTo(8);
         assertThat(fixture.waiters.reservedGlobally()).isEqualTo(2);

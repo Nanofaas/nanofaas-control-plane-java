@@ -22,9 +22,9 @@ class ForecastingRuntimeSelectionTest {
                     var now = Instant.now();
                     var query = new ForecastQuery("edge", "f", 1, now, now.plusSeconds(60));
                     assertThat(source.forecast(query).provider()).isEqualTo("holt");
-                    namespace.apply(Map.of("provider", "ari"));
+                    namespace.prepare(Map.of("provider", "ari")).commit();
                     assertThat(source.forecast(query).provider()).isEqualTo("ari");
-                    namespace.apply(Map.of("provider", "ewma"));
+                    namespace.prepare(Map.of("provider", "ewma")).commit();
                     assertThat(source.forecast(query).provider()).isEqualTo("ewma");
                 });
     }
@@ -36,7 +36,7 @@ class ForecastingRuntimeSelectionTest {
             var before=namespace.snapshot();
             assertThat(before.get("available").toString()).doesNotContain("holt_wasm");
             assertThat(namespace.validate(Map.of("provider","holt_wasm"))).isNotEmpty();
-            assertThatThrownBy(()->namespace.apply(Map.of("provider","holt_wasm"))).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->namespace.prepare(Map.of("provider","holt_wasm"))).isInstanceOf(IllegalArgumentException.class);
             assertThat(namespace.snapshot()).isEqualTo(before);
         });
         enabled.withPropertyValues("nanofaas.forecasting.provider=holt_wasm").run(context -> {

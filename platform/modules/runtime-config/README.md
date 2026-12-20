@@ -7,7 +7,7 @@ admin HTTP API — change selected control-plane settings without a restart.
 
 - `RuntimeConfigRegistry` — collects the `RuntimeConfigExtension` implementations;
   modules contribute immutable, namespaced snapshots and own
-  validation/application/rollback. The `RuntimeConfigExtension` contract itself lives in
+  validation, preparation and activation. The `RuntimeConfigExtension` contract itself lives in
   `:runtime-config-api`, so a module can implement it without depending on this one.
 - `RuntimeConfigService` — versioned snapshots with optimistic concurrency;
   stale revisions raise `RevisionMismatchException`.
@@ -56,8 +56,11 @@ curl -X PATCH http://localhost:8080/v1/admin/runtime-config/control-plane \
   increases apply immediately without changing generation ownership.
 - A stale `expectedRevision` returns `409` with the current revision in
   `currentRevision` — re-read, then retry.
-- Invalid patches return `422` with an `errors` list; an apply failure rolls
-  back and returns `503`. Nothing is applied partially.
+- Invalid patches return `422` with an `errors` list; a failed update returns `503` and leaves
+  the active settings and revision unchanged. Every extension implements
+  `prepare(patch)` and returns a `PreparedRuntimeConfigChange`. The service
+  constructs the full response before activating the change with `commit()`.
+  A failed metric or cleanup after activation cannot undo the update.
 
 ## Notes
 

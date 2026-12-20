@@ -111,15 +111,12 @@ class SyncQueueRuntimeConfigAutoConfigurationTest {
     }
 
     @Test
-    void failedRestorePublishesNothingLeavingThePreviousSnapshotIntact() {
+    void invalidDurationLeavesCurrentSettingsIntact() {
         MutableSyncQueueConfigSource source = source(true, Duration.ofMillis(1500));
-
-        // A partial/typed map must not tear the published combination: the restore is
-        // atomic, so the previous full snapshot remains observable through every getter.
-        Map<String, Object> partial = Map.of(
-                MutableSyncQueueConfigSource.KEY_ENABLED, true,
-                MutableSyncQueueConfigSource.KEY_MAX_QUEUE_WAIT, Duration.ofSeconds(1).toString());
-        assertThatThrownBy(() -> source.restore(partial)).isInstanceOf(RuntimeException.class);
+        Map<String, Object> invalid = Map.of(
+                MutableSyncQueueConfigSource.KEY_ENABLED, false,
+                MutableSyncQueueConfigSource.KEY_MAX_QUEUE_WAIT, "invalid");
+        assertThatThrownBy(() -> source.candidate(invalid)).isInstanceOf(java.time.format.DateTimeParseException.class);
         assertThat(source.syncQueueEnabled()).isTrue();
         assertThat(source.syncQueueAdmissionEnabled()).isTrue();
         assertThat(source.syncQueueMaxEstimatedWait()).isEqualTo(Duration.ofMillis(1500));

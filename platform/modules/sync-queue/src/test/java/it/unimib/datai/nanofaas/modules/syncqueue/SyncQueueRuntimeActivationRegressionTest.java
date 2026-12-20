@@ -109,7 +109,7 @@ class SyncQueueRuntimeActivationRegressionTest {
 
             MutableSyncQueueConfigSource configSource = context.getBean(MutableSyncQueueConfigSource.class);
             assertThat(configSource.syncQueueEnabled()).isFalse();
-            configSource.apply(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, true));
+            configSource.activate(configSource.candidate(Map.of(MutableSyncQueueConfigSource.KEY_ENABLED, true)));
             assertThat(configSource.syncQueueEnabled()).isTrue();
 
             // A real queued invocation (as the runtime-activated path would admit one): the
