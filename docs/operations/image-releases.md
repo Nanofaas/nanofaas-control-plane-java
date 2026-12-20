@@ -40,8 +40,8 @@ interrupted release never exposes a partially updated alias.
 ```
 
 `release prepare` rewrites the curated version locations (Gradle, Helm, k8s
-deployment, watchdog Cargo, Python SDK locks, CLI assertion)
-and regenerates lockfiles. The release run refuses an unprepared or dirty
+deployment and CLI assertion). SDK versions and function lockfiles are managed
+in their respective repositories. The release run refuses an unprepared or dirty
 tree.
 
 ## Running the paid Azure release

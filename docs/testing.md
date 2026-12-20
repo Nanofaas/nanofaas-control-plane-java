@@ -232,7 +232,7 @@ bootstrap steps in `.github/workflows/gitops.yml` and set
 | Core-only API | `./gradlew :control-plane:test -PcontrolPlaneModules=none --tests '*CoreOnlyApiTest' --tests '*P07ConfiguredHttpCalibrationTest'` | Java 25 | Gradle XML |
 | Async queue | `./gradlew :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config` | Java 25 | Gradle XML |
 | Sync queue | `./gradlew :control-plane-modules:concurrency-control:test :control-plane-modules:sync-queue:test -PcontrolPlaneModules=sync-queue,concurrency-control,forecasting,runtime-config` | Java 25 | Gradle XML |
-| Control-plane tooling | `uv run --python 3.12 --with pytest --with pyyaml --with jsonschema python -m pytest scripts/tests -ra --junitxml=build/test-results/tools.xml` | uv, Python 3.12, Helm, Node, Bash | XML and skip summary |
+| Control-plane tooling | `uv run --python 3.12 --with pytest --with pyyaml --with jsonschema python -m pytest scripts/tests -ra --junitxml=build/test-results/tools.xml` | uv, Python 3.12, Helm, Java 25, Bash | XML and skip summary |
 
 The native job
 retains the pinned GraalVM build and executable-artifact assertion. Python tooling
@@ -274,8 +274,7 @@ Optional modules use SPI/API contracts and shared libraries in production. Gradl
 ## Build integration tests
 
 `./gradlew test` also runs the `tools/build-tests` included build. It checks the
-real module descriptors and warm-echo AOT behavior against the version of the
-external plugin pinned in `gradle.properties`. To run only these checks:
+real module descriptors and PMD dead-code rules. The [functions catalog](https://github.com/Nanofaas/nanofaas-functions) verifies warm-echo AOT behavior. To run only these checks:
 
 ```bash
 ./gradlew -p tools/build-tests test

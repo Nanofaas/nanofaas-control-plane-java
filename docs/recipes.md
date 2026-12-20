@@ -28,7 +28,7 @@ From this Java checkout, try a server with the optional CLI.
 ./gradlew assembleRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
 ```
 
-- `listRecipeFunctions` prints every implementation in this checkout: name, SDK, source
+- Run `./gradlew listRecipeFunctions` in [nanofaas-functions](https://github.com/Nanofaas/nanofaas-functions) to list each implementation: name, SDK, source
   directory and the modes it supports. A Java mode is listed only when its task exists
   (`bootJar` or `installDist` for `jvm`, `nativeCompile` for `native`).
 - `validateRecipe` checks the recipe and prints the selected modules and, for each
@@ -399,8 +399,7 @@ shape as `functions`:
   which build from the repository root.
 
 A Java service's mode is independent of the control plane's, Spring AOT included: a JVM
-control plane can ship with a native warm-echo, and the reverse. `listRecipeFunctions` lists
-services in a separate section.
+control plane can ship with a native warm-echo, and the reverse. Use the functions catalog to inspect the available services.
 
 ## Native builds
 
