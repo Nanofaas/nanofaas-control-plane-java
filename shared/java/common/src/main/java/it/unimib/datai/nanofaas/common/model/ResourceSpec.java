@@ -1,14 +1,15 @@
 package it.unimib.datai.nanofaas.common.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 
+// Keep the Bean Validation predicate out of the JSON schema in both directions.
+@JsonAutoDetect(isGetterVisibility = JsonAutoDetect.Visibility.NONE)
 public record ResourceSpec(
         @Valid ResourceQuantity requests,
         @Valid ResourceQuantity limits
 ) {
-    @JsonIgnore
     @AssertTrue(message = "resource request must not exceed limit")
     public boolean isRequestWithinLimit() {
         if (requests == null || limits == null) {

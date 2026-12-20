@@ -57,12 +57,7 @@ resources:
 Kubernetes renders these as `250m`/`256Mi` requests and `1`/`512Mi` limits.
 The `container-local` backend uses CPU shares/memory reservation for requests
 and CPU quota/memory limit for limits. See [Function definition](function-definition.md)
-for the full contract and the resource-catalog restart defect
-([#247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247)). The source-built JVM
-reproduction at `4f3d58b7` registers and invokes successfully, then fails to load
-`resources.requestWithinLimit` on restart. Until a fix is verified, omit explicit
-function resources when catalog recovery is required. A namespace `LimitRange`
-can supply pod defaults; it does not repair an already affected catalog.
+for the resource contract and [catalog recovery](control-plane.md#persistent-function-catalog).
 
 ### Image pull policy
 
