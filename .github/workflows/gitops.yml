@@ -105,7 +105,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Nanofaas/nanofaas-functions
-          ref: '2585c385126e2cc1c172e40ab62e7effa1989f7b'
+          ref: '8ac73b9dc2c68ab13058b047af2579ff79944d48'
           path: .gradle/ci-sources/nanofaas-functions
           submodules: true
           persist-credentials: false

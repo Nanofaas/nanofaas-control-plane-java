@@ -49,12 +49,12 @@ policy therefore does not require releasing the Gradle plugin.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.13`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.1.14`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
 Build mixed v3 distributions in the [platform checkout](https://github.com/Nanofaas/nanofaas).
-This Java checkout requires recipe schema v3 even with plugin 0.1.13.
+This Java checkout requires recipe schema v3 for all local recipes.
 
 Version `0.1.2` introduced support for `build.native.maxHeap` and for the shared
 Dockerfile used by one-shot Rust functions.
