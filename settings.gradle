@@ -41,16 +41,6 @@ if (recipePath != null) {
     }
 }
 
-// Explicit catalog tasks remain available to NanoLab during migration.
-def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }
-def catalogTask = requested.any { it ==~ /(functions|services|sdks):.+/ }
-def legacyDefault = catalogTask ||
-        (requested.contains('listRecipeFunctions') && file('sdks/java/build.gradle').isFile())
-if (!providers.gradleProperty('nanofaasRole').isPresent() &&
-        providers.gradleProperty('nanofaasLegacyCatalog').map { it.toBoolean() }.getOrElse(legacyDefault)) {
-    apply from: 'gradle/legacy-catalog.gradle'
-}
-
 includeBuild('tools/build-tests') {
     name = 'nanofaas-build-tests'
 }

@@ -29,11 +29,9 @@ export NANOFAAS_ROOT="$(pwd)"   # nanolab commands below read nanoFaaS source fr
 
 # Build JVM OCI images on Distroless Java 25
 docker build -f platform/control-plane/app/Dockerfile -t nanofaas/control-plane platform/control-plane/app
-docker build -f services/java/warm-echo/Dockerfile -t nanofaas/warm-echo .
 
 # Build native OCI images on Distroless
 ./scripts/native-java-image.sh control-plane
-./scripts/native-java-image.sh warm-echo
 
 # Control-plane optional module selection
 ./gradlew :control-plane:bootJar -PcontrolPlaneModules=all
@@ -85,14 +83,12 @@ Execution Modes:
 
 Spring WebFlux (non-blocking). Ports: 8080 (API), 8081 (management/metrics).
 
-### sdks/java/ and services/java/warm-echo/
-`sdks/java` supplies the reusable HTTP invocation runtime (`/invoke`, tracing and callbacks). `services/java/warm-echo` embeds that SDK as a runnable WARM reference service; it is provisioned through the normal function-registration API, never installed as shared infrastructure.
-
-### sdks/python/
-Python function SDK providing the FastAPI-based runtime for Python handlers.
+### External catalogs
+The SDKs, invocation API, logging runtime and watchdog live in Nanofaas/nanofaas-sdks.
+Build examples and warm-echo in Nanofaas/nanofaas-functions.
 
 ### shared/java/common/
-Shared contracts: `FunctionSpec`, `InvocationRequest`, `InvocationResponse`, `ExecutionStatus`, `FunctionHandler` interface.
+Shared control-plane models include `FunctionSpec`, `InvocationResponse` and `ExecutionStatus`.
 
 ## Request Flow
 

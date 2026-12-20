@@ -321,10 +321,8 @@ services:                          # optional; see "Services"
 - `controlPlane.modules` is the exact module list: no `all` or `none`, and no hidden
   optional modules. The usual module constraints still apply. With `-Precipe`,
   `-PcontrolPlaneModules` is rejected and `NANOFAAS_CONTROL_PLANE_MODULES` is ignored.
-- Each function selects source code that already exists. `java` uses
-  `functions/java/<name>` (depending on `:sdks:java`), `java-lite` uses
-  `functions/java/<name>-lite` (depending on `:sdks:java-lite`), and the Dockerfile SDKs
-  (`python`, `javascript`, `go` and `bash`) use `functions/<sdk>/<name>/Dockerfile`. The
+- Select implementations in the [functions catalog](https://github.com/Nanofaas/nanofaas-functions)
+  under `functions/<name>/<sdk>`. Java Lite uses `java-lite`. The
   same function can appear once per SDK. Two entries with the same name and SDK are rejected,
   and so are two images with the same reference, across functions and services.
 - `container.image` is a plain name. The image reference is
@@ -394,9 +392,9 @@ options on functions and services do not need it.
 `services` lists components that are neither the control plane nor functions, with the same
 shape as `functions`:
 
-- `sdk: java` uses `services/java/<name>` (depending on `:sdks:java`). It needs `build`,
+- `sdk: java` uses `services/java/<name>` in the functions catalog. It needs `build`,
   accepts `jvm` and `native`, and is staged and built like a Java function.
-- `sdk: dockerfile` uses `runtimes/<name>/Dockerfile`. It needs `container` and forbids
+- `sdk: dockerfile` uses `runtimes/<name>/Dockerfile` in the SDK catalog. It needs `container` and forbids
   `build` and `jvm`. Its own directory is the build context, unlike Dockerfile functions,
   which build from the repository root.
 

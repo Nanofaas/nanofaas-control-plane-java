@@ -34,12 +34,10 @@ existing checkout, pass both `-PnanofaasProtocolSdkDir=/path/to/sdk` and
 `-PnanofaasProtocolSdkRevision=<full-commit-sha>`. A mismatch stops the build.
 Each pin uses its own directory. Existing project-local clones are left untouched.
 
-Server and CLI builds do not need the bundled SDKs, functions or warm-echo.
-Use `-PnanofaasRole=java` for Java server and CLI recipes (schema v3).
-Run mixed recipes such as [local-demo and one-shot-multifunction-jvm](https://github.com/Nanofaas/nanofaas/tree/main/recipes)
-in the platform checkout. Explicit `:functions:`, `:services:` and `:sdks:` tasks
-still use bundled projects during the NanoLab transition. To include
-those projects in the full test suite, run `./gradlew test -PnanofaasLegacyCatalog=true`.
+This build owns the Java server and CLI and defaults to the Java role.
+Use the [functions catalog](https://github.com/Nanofaas/nanofaas-functions) for functions and warm-echo,
+the [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks) for SDKs and the watchdog, and the
+[platform](https://github.com/Nanofaas/nanofaas) for mixed v3 distributions.
 
 See [plugin versions and local development](docs/gradle-plugin.md).
 
@@ -93,10 +91,12 @@ plane:
 ./gradlew :control-plane:bootRun
 ```
 
-In a second terminal, start an example function on port 9090:
+In a second terminal, clone the functions catalog beside this checkout and start word-stats on port 9090:
 
 ```bash
-./gradlew :functions:java:word-stats:bootRun --args='--server.port=9090'
+git clone --recurse-submodules https://github.com/Nanofaas/nanofaas-functions.git ../nanofaas-functions
+cd ../nanofaas-functions/functions/word-stats/java
+./gradlew bootRun --args='--server.port=9090'
 ```
 
 In a third, build the CLI, register the function and invoke it:
@@ -269,7 +269,6 @@ With GraalVM Native Image available:
 ```bash
 ./gradlew :nanofaas-cli:nativeCompile          # standalone CLI
 scripts/native-build.sh                        # Java control plane and CLI, smoke-tested
-NANOFAAS_LEGACY_CATALOG=true scripts/native-build.sh  # include the bundled targets
 scripts/native-java-image.sh control-plane     # native Distroless image
 ```
 
@@ -283,8 +282,8 @@ JVM images use each module's Dockerfile on Distroless Java 25.
 <br>
 
 ```bash
-./gradlew validateRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
-./gradlew assembleRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
+./gradlew validateRecipe -Precipe=recipes/cli-offload.yaml
+./gradlew assembleRecipe -Precipe=recipes/cli-offload.yaml
 ```
 
 A recipe fixes the control-plane modules and configuration, the JVM or native
@@ -299,9 +298,6 @@ build mode and the optional CLI. See
 |---|---|
 | `platform/` | Shared contracts, control plane and modules |
 | `clients/cli/` | `nanofaas` command-line client |
-| `sdks/` | Function SDKs for Java, Python, Go, JavaScript and Rust |
-| `functions/` | Example functions in Java, Python, Go, JavaScript, Rust and Bash |
-| `runtimes/watchdog/` | Rust process supervisor for function containers |
 | `recipes/` | Distribution recipes |
 | `deploy/helm/nanofaas/` | Helm chart |
 | `docs/` | Guides, architecture notes and reference |

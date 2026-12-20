@@ -1,5 +1,7 @@
 # Function Pod Architecture
 
+SDK and watchdog paths below are relative to the [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks).
+
 ## Overview
 
 The function's `executionMode` determines who runs it and how the control

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local SonarQube analysis for the nanofaas monorepo.
+# Local SonarQube analysis for the NanoFaaS Java control plane.
 # Starts an ephemeral SonarQube container, runs the requested analyses,
 # prints issue counts per project and leaves the server up for browsing.
 set -euo pipefail
@@ -19,7 +19,7 @@ ONLY=""
 
 usage() {
     cat <<'EOF'
-Usage: scripts/sonar.sh [--rm] [--only java|python|rust|go|javascript] [--dry-run]
+Usage: scripts/sonar.sh [--rm] [--only java|rust] [--dry-run]
 
 Runs Java and Rust analysis plus any bundled SDK analyses
 against an ephemeral SonarQube container on 127.0.0.1:9000.
@@ -27,7 +27,7 @@ against an ephemeral SonarQube container on 127.0.0.1:9000.
   --rm           remove the container when the run finishes (default:
                  leave it up so issues can be browsed; the next run
                  replaces it)
-  --only LANG    analyse only java, python, rust, go or javascript
+  --only LANG    analyse only java or rust
   --dry-run      print the commands without executing them (preconditions
                  are still checked, but nothing is started)
 EOF
@@ -40,7 +40,7 @@ while [[ $# -gt 0 ]]; do
         --only)
             [[ $# -ge 2 ]] || { usage >&2; exit 1; }
             case "$2" in
-                java|python|rust|go|javascript) ONLY="$2"; shift 2 ;;
+                java|rust) ONLY="$2"; shift 2 ;;
                 *) echo "Unknown language: $2" >&2; usage >&2; exit 1 ;;
             esac
             ;;
@@ -57,14 +57,6 @@ run() {
 }
 
 languages=(java rust)
-for language in python go javascript; do
-    if [[ -d "sdks/$language" ]]; then
-        languages+=("$language")
-    elif [[ "$ONLY" == "$language" ]]; then
-        echo "Missing sdks/$language in this checkout" >&2
-        exit 1
-    fi
-done
 if [[ -n "$ONLY" ]]; then languages=("$ONLY"); fi
 
 # --- Preconditions -----------------------------------------------------------
@@ -142,52 +134,20 @@ run_java() {
         fi
         set -- -PcontainerdMavenLocal=true "-Dmaven.repo.local=$CONTAINERD_MAVEN_REPO"
     fi
-    if [[ -f sdks/java/build.gradle ]]; then
-        set -- "$@" -PnanofaasLegacyCatalog=true
-    fi
     run ./gradlew test --no-parallel sonar "$@" \
         -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
         -Dsonar.projectKey=nanofaas-java -Dsonar.projectName="nanofaas Java"
 }
 
-run_python() {
-    run sonar-scanner \
-        -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
-        -Dsonar.projectKey=nanofaas-python -Dsonar.projectName="nanofaas Python" \
-        -Dsonar.sources=sdks/python \
-        -Dsonar.exclusions="**/__pycache__/**,**/*.pyc"
-}
-
 run_rust() {
-    local manifest sources="" manifests=""
-    for manifest in platform/modules/forecasting-wasm/guest/Cargo.toml runtimes/watchdog/Cargo.toml \
-                    sdks/rust/Cargo.toml functions/rust/*/Cargo.toml; do
-        [[ -f "$manifest" ]] || continue
-        manifests="${manifests:+$manifests,}$manifest"
-        sources="${sources:+$sources,}${manifest%/*}"
-    done
-    [[ -n "$manifests" ]] || { echo "No Rust manifests found" >&2; return 1; }
+    local sources=platform/modules/forecasting-wasm/guest
+    local manifests="$sources/Cargo.toml"
     run sonar-scanner \
         -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
         -Dsonar.projectKey=nanofaas-rust -Dsonar.projectName="nanofaas Rust" \
         -Dsonar.sources="$sources" \
         -Dsonar.exclusions="**/target/**" \
         -Dsonar.rust.cargo.manifestPaths="$manifests"
-}
-
-run_go() {
-    run sonar-scanner \
-        -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
-        -Dsonar.projectKey=nanofaas-go -Dsonar.projectName="nanofaas Go" \
-        -Dsonar.sources=sdks/go,functions/go
-}
-
-run_javascript() {
-    run sonar-scanner \
-        -Dsonar.host.url="$SONAR_HOST" -Dsonar.token="$TOKEN" \
-        -Dsonar.projectKey=nanofaas-javascript -Dsonar.projectName="nanofaas JavaScript" \
-        -Dsonar.sources=sdks/javascript,functions/javascript \
-        -Dsonar.exclusions="**/dist/**,**/node_modules/**"
 }
 
 FAILED=""

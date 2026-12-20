@@ -112,18 +112,8 @@ def test_native_java_images_use_the_shared_builder():
     # "libstdc++.so.6: cannot open shared object file".
     assert "gcr.io/distroless/cc-debian13:nonroot" in dockerfile
 
-    for target in (
-        "control-plane",
-        "warm-echo",
-        "word-stats",
-        "json-transform",
-        "roman-numeral",
-        "figlet",
-        "word-stats-lite",
-        "json-transform-lite",
-        "roman-numeral-lite",
-    ):
-        assert f"{target})" in wrapper
+    assert "control-plane)" in wrapper
+    assert ":functions:" not in wrapper and ":services:" not in wrapper
 
 
 def test_jvm_dockerfiles_report_their_base_images():

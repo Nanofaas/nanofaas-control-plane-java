@@ -197,7 +197,7 @@ advice also needs review for runtime dependencies loaded by frameworks.
 
 ## Watchdog
 
-The watchdog has Rust unit tests and local integration tests for HTTP, STDIO, FILE, callback, metrics, and warm lifecycle behavior. They require Rust, Python 3, `jq`, `curl`, and `nc`; Docker and a VM are not required.
+Run these commands in the [SDK checkout](https://github.com/Nanofaas/nanofaas-sdks). The watchdog has Rust unit tests and local integration tests for HTTP, STDIO, FILE, callback, metrics, and warm lifecycle behavior. They require Rust, Python 3, `jq`, `curl`, and `nc`; Docker and a VM are not required.
 
 ```bash
 cargo test --manifest-path runtimes/watchdog/Cargo.toml
@@ -232,9 +232,9 @@ bootstrap steps in `.github/workflows/gitops.yml` and set
 | Core-only API | `./gradlew :control-plane:test -PcontrolPlaneModules=none --tests '*CoreOnlyApiTest' --tests '*P07ConfiguredHttpCalibrationTest'` | Java 25 | Gradle XML |
 | Async queue | `./gradlew :control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config` | Java 25 | Gradle XML |
 | Sync queue | `./gradlew :control-plane-modules:concurrency-control:test :control-plane-modules:sync-queue:test -PcontrolPlaneModules=sync-queue,concurrency-control,forecasting,runtime-config` | Java 25 | Gradle XML |
-| Scripts and payload corpora | `uv run --python 3.12 --with pytest --with pyyaml --with jsonschema python -m pytest scripts/tests scripts/legacy-tests functions/test-data sdks/runtime-contract -ra --junitxml=build/test-results/tools.xml` | uv, Python 3.12, Helm, Node, Bash | XML and skip summary |
+| Control-plane tooling | `uv run --python 3.12 --with pytest --with pyyaml --with jsonschema python -m pytest scripts/tests -ra --junitxml=build/test-results/tools.xml` | uv, Python 3.12, Helm, Node, Bash | XML and skip summary |
 
-The SDK and watchdog jobs retain their language-specific tests. The native job
+The native job
 retains the pinned GraalVM build and executable-artifact assertion. Python tooling
 checks run locally without provisioning infrastructure; NanoLab owns actual
 campaign and VM execution. When #240 transfers experiments, transfer their gate
@@ -251,7 +251,9 @@ The native job bootstraps the same pinned containerd dependencies before compila
 
 `releaseChecks` analyzes the full project graph, including optional modules, even when a control-plane test selects `none`. Use the complete-composition dependency bootstrap for this gate; module flags select application composition, not a reduced static-analysis inventory. Java corpus files and their validator are explicit Gradle test inputs, so fixture-only edits rerun conformance tests.
 
-The reproducible reference environment is Linux, Node 24, Go 1.24 and Java 25. macOS's IPv4/IPv6 bind semantics can invalidate the Go bind-failure test; host-built native recipe tests require Linux. Node 26 also changes the existing shutdown test behavior. Run the exact CI toolchains/container environment before classifying these as production regressions; do not suppress the tests. Runtime conformance differences and the Java-lite TCP ingress gap are listed in the [runtime contract](../sdks/runtime-contract/README.md).
+The [functions catalog](https://github.com/Nanofaas/nanofaas-functions) verifies the shared payloads and
+function implementations. The [runtime contract](https://github.com/Nanofaas/nanofaas-sdks/tree/main/runtime-contract)
+and language-specific SDK checks run in the SDK repository.
 
 The [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks) owns the function
 generator and its templates. Run `./gradlew testGenerator` in that checkout.
