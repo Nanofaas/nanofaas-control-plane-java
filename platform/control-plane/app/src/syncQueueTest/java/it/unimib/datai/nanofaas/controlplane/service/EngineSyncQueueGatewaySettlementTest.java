@@ -42,6 +42,32 @@ class EngineSyncQueueGatewaySettlementTest {
     }
 
     @Test
+    void admissionUsesOnlyTheRequestedFunctionsReservations() {
+        var store = new PendingWorkStore(8);
+        var config = mock(SyncQueueConfigSource.class);
+        when(config.syncQueueMaxQueueWait()).thenReturn(Duration.ofSeconds(30));
+        var capacity = mock(DispatchCapacity.class);
+        when(capacity.activeGeneration(any())).thenAnswer(call -> new FunctionGeneration(call.getArgument(0), 1));
+        var engine = mock(SchedulerEngine.class);
+        when(engine.enqueue(any(), anyInt())).thenAnswer(call -> store.offer(call.getArgument(0)));
+        @SuppressWarnings("unchecked")
+        ObjectProvider<SchedulerEngine> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(engine);
+        var sequence = new AtomicInteger();
+        var gateway = new EngineSyncQueueGateway(config, policy, provider, store, capacity,
+                sequence::incrementAndGet, EngineInvocationEnqueuer.AdmissionProfile.SYNC_QUEUE,
+                function -> {}, (function, reason) -> {}, Clock.fixed(NOW, ZoneOffset.UTC));
+        for (String name : java.util.List.of("busy", "other", "busy")) {
+            gateway.enqueueOrThrow(new InvocationTask("e" + sequence.get(), name, null, null, null, null,
+                    NOW, 1, InvocationKind.SYNC));
+        }
+        verify(policy).evaluate("busy", 0, NOW);
+        verify(policy).evaluate("other", 0, NOW);
+        verify(policy).evaluate("busy", 1, NOW);
+        assertThat(store.reservedCount()).isEqualTo(3);
+    }
+
+    @Test
     void dispatchDuringAdmissionSettlesDepthAndRecordsWaitSample() {
         AtomicInteger admissions = new AtomicInteger();
         PendingWorkStore store = new PendingWorkStore(8);
