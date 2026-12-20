@@ -1,6 +1,0 @@
-catalog:
-  family: roman-numeral
-  runtime: java-lite
-  description: Java Lite SDK roman numeral conversion demo.
-  defaultImage: 127.0.0.1:5000/nanofaas/java-lite-roman-numeral:e2e
-  defaultPayload: roman-numeral-sample.json
