@@ -31,16 +31,6 @@ rootProject.name = 'nanofaas'
 
 apply from: 'gradle/protocol-sdk.gradle'
 
-// The published plugin still reads older schemas. Drop this guard once the pin requires v3.
-def recipePath = gradle.startParameter.projectProperties['recipe']
-if (recipePath != null) {
-    def recipe = new it.unimib.datai.nanofaas.gradle.RecipeReader().read(
-            file(recipePath).toPath(), gradle.startParameter.projectProperties['recipeTag'])
-    if (recipe.declaredVersion() != 3) {
-        throw new GradleException("${recipePath}: Java recipes require schemaVersion: 3")
-    }
-}
-
 includeBuild('tools/build-tests') {
     name = 'nanofaas-build-tests'
 }
