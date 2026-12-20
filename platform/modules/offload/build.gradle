@@ -119,5 +119,6 @@ tasks.register('oneShotE2e', Test) {
     systemProperty 'oneShot.repoRoot', rootProject.projectDir.absolutePath
     systemProperty 'oneShot.controlPlaneBinary', System.getProperty('oneShot.controlPlaneBinary', '')
     systemProperty 'oneShot.workloadImage', System.getProperty('oneShot.workloadImage', 'nanofaas-one-shot-workload')
+    systemProperty 'oneShot.queueVariant', System.getProperty('oneShot.queueVariant', '')
     outputs.upToDateWhen { false }
 }

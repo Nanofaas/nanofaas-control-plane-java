@@ -20,13 +20,8 @@ def test_jvm_cluster_runs_in_parallel_and_blocks_release():
     cluster = jobs['test-jvm-cluster']
     assert cluster['needs'] == jobs['test-java']['needs'] == 'plan'
     assert 'test-jvm-cluster' in jobs['release-gate']['needs']
-    commands = [step.get('run', '') for step in cluster['steps']]
-    build = next(i for i, cmd in enumerate(commands) if 'docker build' in cmd)
-    test = next(i for i, cmd in enumerate(commands) if 'oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml' in cmd)
-    assert build < test
-    assert any(step.get('if') == 'always()' and 'oneShotE2e' in step.get('with', {}).get('path', '')
-               for step in cluster['steps'])
-    assert all('one-shot-local-jvm.yaml' not in step.get('run', '') for step in jobs['test-java']['steps'])
+    assert all('test-one-shot-ci.sh' not in step.get('run', '') and
+               'one-shot-local-jvm.yaml' not in step.get('run', '') for step in jobs['test-java']['steps'])
 
 
 def test_pinned_one_shot_workload():
@@ -49,8 +44,19 @@ def test_pinned_one_shot_workload():
         host = job == "test-java"
         build = next(i for i, s in enumerate(steps) if
                      ("NANOFAAS_ONE_SHOT_WORKLOAD_BINARY=" if host else "docker build") in s.get("run", ""))
-        consumer = next(i for i, s in enumerate(steps) if
-                        ("./gradlew test " if host else "oneShotE2e") in s.get("run", ""))
+        commands = [step.get("run", "").strip() for step in steps]
+        if host:
+            consumer = next(i for i, cmd in enumerate(commands) if "./gradlew test " in cmd)
+        else:
+            mode = "jvm" if job == "test-jvm-cluster" else "native"
+            runner = f"bash scripts/test-one-shot-ci.sh {mode}"
+            consumer = commands.index(f"{runner} minimal")
+            queued = commands.index(f"{runner} sync-queue")
+            assert consumer < queued
+            assert any(step.get("if") == "always()" and
+                       step.get("with", {}).get("path") == f".gradle/one-shot-ci/{mode}/" and
+                       step["with"].get("include-hidden-files") is True
+                       for step in steps[queued + 1:])
         assert checkout < prepare < build < consumer
         assert Path(steps[build]["working-directory"]) == root / "functions/one-shot-workload/rust"
         command = steps[build]["run"]
