@@ -7,5 +7,5 @@ import it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute;
 /** Optional placement decisions provided by the one-shot coordinator. */
 public interface PlannedRouting {
     boolean manages(String functionName);
-    PlannedInvocationRoute route(InvocationTask task, OffloadContext context);
+    java.util.Optional<PlannedInvocationRoute> route(InvocationTask task, OffloadContext context);
 }

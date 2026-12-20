@@ -24,13 +24,13 @@ class TransitionQueueRoutingTest {
                 null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null);
         var request = new InvocationRequest(Map.of("nested", List.of(1, 2), "payload", "value"), Map.of());
         var task = new InvocationTask("request", "f", spec, request, null, null, Instant.EPOCH, 1, InvocationKind.SYNC);
-        assertThat(router.route(task, OffloadContext.none()).executionNode()).isEqualTo("cloud");
+        assertThat(router.route(task, OffloadContext.none()).orElseThrow().executionNode()).isEqualTo("cloud");
         changing.set(true);
-        var route = router.route(task, OffloadContext.none());
+        var route = router.route(task, OffloadContext.none()).orElseThrow();
         assertThat(route.kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
         assertThat(route.executionNode()).isEqualTo("a");
         changing.set(false);
-        assertThat(router.route(task, OffloadContext.none()).executionNode()).isEqualTo("cloud");
+        assertThat(router.route(task, OffloadContext.none()).orElseThrow().executionNode()).isEqualTo("cloud");
     }
 
     @Test
@@ -44,10 +44,10 @@ class TransitionQueueRoutingTest {
         var request = new InvocationRequest(Map.of("nested", List.of(1, 2), "payload", "value"), Map.of());
         var task = new InvocationTask("request", "f", spec, request, null, null, Instant.EPOCH, 1, InvocationKind.SYNC);
         var old = new OffloadContext(true, null, null, new OffloadContext.Metadata("b", "b-run", 1, "old-grant"), false);
-        assertThat(router.route(task, old).kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
+        assertThat(router.route(task, old).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
         var future = new OffloadContext(true, null, null, new OffloadContext.Metadata("b", "b-run", 3, "future-grant"), false);
-        assertThat(router.route(task, future).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task, future).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
         var retired = new OffloadContext(true, null, null, new OffloadContext.Metadata("b", "retired", 1, "old-grant"), false);
-        assertThat(router.route(task, retired).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task, retired).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
     }
 }

@@ -37,7 +37,7 @@ class NonFiniteWorkloadInputTest {
         var input = RawJson.of(workload.getBytes(StandardCharsets.UTF_8), 2, 1, 1);
         var task = new InvocationTask("request", "f", spec, new InvocationRequest(input, Map.of()), null, null,
                 Instant.EPOCH, 1, InvocationKind.SYNC);
-        return router.route(task, OffloadContext.none());
+        return router.route(task, OffloadContext.none()).orElseThrow();
     }
 
     @ParameterizedTest

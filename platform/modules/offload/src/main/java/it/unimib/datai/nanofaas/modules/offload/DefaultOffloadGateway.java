@@ -80,7 +80,7 @@ public class DefaultOffloadGateway implements OffloadGateway {
 
     private PlannedRouting planRouter;
     public void plannedRouting(PlannedRouting router) { this.planRouter=router; }
-    @Override public it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute planRoute(InvocationTask task,OffloadContext context) {
+    @Override public java.util.Optional<it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute> planRoute(InvocationTask task,OffloadContext context) {
         return planRouter==null?OffloadGateway.super.planRoute(task,context):planRouter.route(task,context);
     }
     @Override public boolean hasPlannedRouting(FunctionSpec spec) { return planRouter!=null && planRouter.manages(spec.name()); }

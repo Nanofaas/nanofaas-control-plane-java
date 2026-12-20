@@ -33,9 +33,9 @@ class ReadinessQuotaContinuityTest {
                 null, ExecutionMode.DEPLOYMENT, null, null, null);
         var request = new InvocationRequest(Map.of("nested", List.of(1, 2), "payload", "value"), Map.of());
         var task = new InvocationTask("request", "f", spec, request, null, null, from, 1, InvocationKind.SYNC);
-        assertThat(router.route(task, OffloadContext.none()).kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
+        assertThat(router.route(task, OffloadContext.none()).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
         current.set(completed);
-        var second = router.route(task, OffloadContext.none());
+        var second = router.route(task, OffloadContext.none()).orElseThrow();
         assertThat(second.kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
         assertThat(second.executionNode()).isEqualTo("a");
     }

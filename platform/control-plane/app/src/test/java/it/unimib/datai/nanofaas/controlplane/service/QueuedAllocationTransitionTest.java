@@ -71,7 +71,7 @@ class QueuedAllocationTransitionTest {
                     new InvocationRequest(it.unimib.datai.nanofaas.controlplane.json.RawJsonReader.read(
                             "{\"value\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8)), Map.of()), null, null, InvocationKind.SYNC);
             var gateway = mock(InvocationRouter.class);
-            when(gateway.planRoute(any(), any())).thenReturn(PlannedInvocationRoute.local("edge"));
+            when(gateway.planRoute(any(), any())).thenReturn(java.util.Optional.of(PlannedInvocationRoute.local("edge")));
             var queue = mock(AdmissionGateway.class);
             when(queue.enabled()).thenReturn(true);
             var queued = new AtomicReference<InvocationTask>();

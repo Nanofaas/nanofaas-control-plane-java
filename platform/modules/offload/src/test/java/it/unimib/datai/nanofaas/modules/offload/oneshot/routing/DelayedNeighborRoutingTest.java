@@ -40,11 +40,11 @@ class DelayedNeighborRoutingTest {
                 Map.of("f",new ActiveRoutingPlan.FunctionPlan(DIGEST,3,1,0,0,0,64,1,.8,List.of(),List.of())),true);
         var router=new PlanRouter(()->Optional.of(plan),()->Optional.of(settings),rev->Optional.of(settings),
                 OneShotHopGuardE2eTest.peers("a","http://a:8080","b","http://b:8080"),()->.99);
-        var route=router.route(task(),new OffloadContext(false,null,null));
+        var route=router.route(task(),new OffloadContext(false,null,null)).orElseThrow();
         assertThat(route.kind().name()).isEqualTo("LOCAL_THEN_CLOUD");
         assertThat(route.executionNode()).isEqualTo("a");
         assertThat(route.targetUrl()).isEqualTo("http://cloud:8080");
-        assertThat(router.route(task(),incoming(2,"b","b-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task(),incoming(2,"b","b-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
     }
     @Test
     void aPayloadKeptAsJsonTextMatchesItsCalibrationWhateverItsKeyOrder() {
@@ -55,14 +55,14 @@ class DelayedNeighborRoutingTest {
         var raw = new InvocationTask("request", "f", spec, new InvocationRequest(text, Map.of()), null, null,
                 Instant.EPOCH, 1, InvocationKind.SYNC);
 
-        var route = router().route(raw, incoming(1, "b", "b-run"));
+        var route = router().route(raw, incoming(1, "b", "b-run")).orElseThrow();
 
         assertThat(route.kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
     }
 
     @Test
     void delayedNeighborRequestUsesCurrentLocalAdmissionWithoutANewGrant() {
-        var route = router().route(task(), incoming(1, "b", "b-run"));
+        var route = router().route(task(), incoming(1, "b", "b-run")).orElseThrow();
         assertThat(route.kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
         assertThat(route.executionNode()).isEqualTo("a");
     }
@@ -80,24 +80,24 @@ class DelayedNeighborRoutingTest {
                     current.set(ready);
                     return Optional.empty();
                 });
-        assertThat(router.route(task(), incoming(1, "b", "b-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
+        assertThat(router.route(task(), incoming(1, "b", "b-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
     }
 
     @Test
     void delayedRequestsStillRequireCurrentNeighborIncarnationAndValidWorkload() {
         var router = router();
-        assertThat(router.route(task(), incoming(1, "unknown", "b-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
-        assertThat(router.route(task(), incoming(1, "b", "retired-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task(), incoming(1, "unknown", "b-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task(), incoming(1, "b", "retired-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
         var task = task();
         var differentInput = new InvocationTask("bad-input", "f", task.functionSpec(),
                 new InvocationRequest(Map.of("different", true), Map.of()), null, null, Instant.EPOCH, 1, InvocationKind.SYNC);
-        assertThat(router.route(differentInput, incoming(1, "b", "b-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(differentInput, incoming(1, "b", "b-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
     }
 
     @Test
     void futureOrCurrentEpochStillRequiresItsMatchingReadyGrant() {
         var router = router();
-        assertThat(router.route(task(), incoming(2, "b", "b-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
-        assertThat(router.route(task(), incoming(3, "b", "b-run")).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task(), incoming(2, "b", "b-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(router.route(task(), incoming(3, "b", "b-run")).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
     }
 }

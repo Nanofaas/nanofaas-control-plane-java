@@ -66,14 +66,23 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
         this.transitionQueueNode=transitionQueueNode;
     }
     public boolean manages(String name) { return current.get().map(s->s.functions().containsKey(name)).orElse(false) || plans.get().map(p->p.functions().containsKey(name)).orElse(false); }
-    public synchronized PlannedInvocationRoute route(InvocationTask task,OffloadContext context) {
-        if(context.invalidMetadata()) return PlannedInvocationRoute.reject("invalid native metadata");
-        var active=plans.get();var settings=active.flatMap(p->configurations.apply(p.revision())).or(()->current.get());
-        if(settings.isEmpty() || !settings.get().functions().containsKey(task.functionName())) {
-            if(context.metadata()!=null) return PlannedInvocationRoute.reject("no native assignment for function");
-            return PlannedInvocationRoute.legacy();
+    @Override
+    public synchronized Optional<PlannedInvocationRoute> route(InvocationTask task, OffloadContext context) {
+        if (context.invalidMetadata()) {
+            return Optional.of(PlannedInvocationRoute.reject("invalid native metadata"));
         }
-        var configured=settings.get().functions().get(task.functionName());
+        var active = plans.get();
+        var settings = active.flatMap(plan -> configurations.apply(plan.revision())).or(current);
+        if (settings.isEmpty() || !settings.get().functions().containsKey(task.functionName())) {
+            return context.metadata() == null ? Optional.empty()
+                    : Optional.of(PlannedInvocationRoute.reject("no native assignment for function"));
+        }
+        return Optional.of(routeConfigured(task, context, active, settings.get()));
+    }
+
+    private PlannedInvocationRoute routeConfigured(InvocationTask task, OffloadContext context,
+                                                    Optional<ActiveRoutingPlan> active, OneShotSettings settings) {
+        var configured=settings.functions().get(task.functionName());
         if(!ServiceProfileStore.imageMatches(task.functionSpec().image(),configured.imageDigest())) return PlannedInvocationRoute.reject("workload image differs from calibration");
         // The calibration hash is of the canonical form (keys sorted), so a payload kept as JSON
         // text is read into a tree here - the one place the control plane looks inside it.
@@ -93,7 +102,7 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
         }
         // Readiness may have been published after the initial read but before the transition check.
         if(active.isEmpty()) active=plans.get();
-        if(active.isEmpty()) return context.offloadedHop()?PlannedInvocationRoute.reject("seller has no active ready plan"):cloud(settings.get(),0);
+        if(active.isEmpty()) return context.offloadedHop()?PlannedInvocationRoute.reject("seller has no active ready plan"):cloud(settings,0);
         var plan=active.get();var f=plan.functions().get(task.functionName());
         if(f==null || f.generation()!=configured.generation()) return PlannedInvocationRoute.reject("function generation differs from plan");
         // Delayed neighbor work uses current local admission, not an expired assignment quota.
@@ -105,18 +114,18 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
             return PlannedInvocationRoute.local(plan.nodeId());
         }
         if(plan.localFallback()) {
-            var overflow=cloud(settings.get(),plan.epoch());
+            var overflow=cloud(settings,plan.epoch());
             return f.readyReplicas()>0 && overflow.kind()==PlannedInvocationRoute.Kind.REMOTE
                     ?PlannedInvocationRoute.localThenCloud(plan.nodeId(),overflow):overflow;
         }
         if(state==null || !state.plan.equals(plan)) state=new State(plan);
-        var picker=state.picks.get(task.functionName());if(picker==null) return cloud(settings.get(),plan.epoch());
+        var picker=state.picks.get(task.functionName());if(picker==null) return cloud(settings,plan.epoch());
         var selected=picker.next(random.getAsDouble());
         if(selected.equals("local")) return PlannedInvocationRoute.local(plan.nodeId());
-        if(selected.equals("cloud")) return cloud(settings.get(),plan.epoch());
+        if(selected.equals("cloud")) return cloud(settings,plan.epoch());
         var assignment=f.outbound().stream().filter(a->a.id().equals(selected)).findFirst().orElseThrow();
         var peer=peers.activeNeighbors().stream().filter(p->p.peerId().equals(assignment.sellerId()) && p.incarnation().equals(assignment.sellerIncarnation())).findFirst();
-        if(peer.isEmpty()) return cloud(settings.get(),plan.epoch());
+        if(peer.isEmpty()) return cloud(settings,plan.epoch());
         return remote(peer.get().invocationUri().toString(),peer.get().peerId(),plan.epoch(),assignment.id(),plan.nodeId(),plan.incarnation());
     }
     private static boolean finite(Object value) {

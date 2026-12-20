@@ -5,14 +5,18 @@ import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 class OneShotHeaderTest {
+    @Test void anOrdinaryRequestHasNoPinnedPlacement() {
+        var request = OffloadContextHeaders.fromHttp(null, null, null, Map.of());
+        assertThat(NoOpOffloadGateway.INSTANCE.planRoute(null, request)).isEmpty();
+    }
     @Test void incompleteNativeMetadataCannotBecomeAnExternalRequest() {
         var context=OffloadContextHeaders.fromHttp(null,null,null,Map.of("X-NanoFaaS-Offload-Version",List.of("1")));
         assertThat(context.offloadedHop()).isTrue();assertThat(context.invalidMetadata()).isTrue();
-        assertThat(NoOpOffloadGateway.INSTANCE.planRoute(null,context).kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
+        assertThat(NoOpOffloadGateway.INSTANCE.planRoute(null,context).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.REJECT);
     }
     @Test void cloudMetadataIsTerminalAndLegacyMalformedHopStaysForwarded() {
         var cloud=OffloadContextHeaders.fromHttp("1",null,null,Map.of("X-NanoFaaS-Offload-Version",List.of("1"),"X-NanoFaaS-Offload-Origin",List.of("a@inc"),"X-NanoFaaS-Offload-Epoch",List.of("2"),"X-NanoFaaS-Offload-Assignment",List.of("cloud")));
-        assertThat(cloud.invalidMetadata()).isFalse();assertThat(NoOpOffloadGateway.INSTANCE.planRoute(null,cloud).kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
+        assertThat(cloud.invalidMetadata()).isFalse();assertThat(NoOpOffloadGateway.INSTANCE.planRoute(null,cloud).orElseThrow().kind()).isEqualTo(PlannedInvocationRoute.Kind.LOCAL);
         assertThat(OffloadContextHeaders.fromHttp("bad",null,null,Map.of()).offloadedHop()).isTrue();
     }
     @Test void differentlyCasedDuplicateHopFieldsCannotBecomeValidNativeMetadata() {
