@@ -11,9 +11,6 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-BINARIES = {'control-plane':'platform/control-plane/app/build/native/nativeCompile/control-plane',
-            'warm-echo':'services/java/warm-echo/build/native/nativeCompile/warm-echo',
-            'word-stats-lite':'functions/java/word-stats-lite/build/native/nativeCompile/word-stats-lite'}
 
 
 def free_port(fixed=0):
@@ -60,10 +57,21 @@ def events(path):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,required=True)
-    args=parser.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
+    parser.add_argument('--warm-echo', type=Path, required=True)
+    parser.add_argument('--word-stats-lite', type=Path, required=True)
+    args = parser.parse_args()
+    binaries = {
+        'control-plane': ROOT / 'platform/control-plane/app/build/native/nativeCompile/control-plane',
+        'warm-echo': args.warm_echo.resolve(),
+        'word-stats-lite': args.word_stats_lite.resolve(),
+    }
+    for binary in binaries.values():
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            parser.error(f'Missing executable: {binary}')
+    args.output.mkdir(parents=True, exist_ok=True)
     receipt=[]
     with tempfile.TemporaryDirectory(prefix='nf-native-logs-') as directory:
-        for name, relative in BINARIES.items():
+        for name, binary in binaries.items():
             for mode in ['json','text']:
                 port=free_port(8080 if name=='word-stats-lite' else 0)
                 output=args.output/f'{name}-{mode}.log'
@@ -71,7 +79,7 @@ def main():
                          SPRING_MAIN_BANNER_MODE='off',NANOFAAS_REGISTRY_PATH=directory+'/functions.json')
                 if name=='control-plane':env['MANAGEMENT_SERVER_PORT']='0'
                 with output.open('w') as stream:
-                    process=subprocess.Popen([str(ROOT/relative)],env=env,stdout=stream,stderr=subprocess.STDOUT)
+                    process=subprocess.Popen([str(binary)],env=env,stdout=stream,stderr=subprocess.STDOUT)
                     try:
                         ready(process,port,'/v1/functions' if name=='control-plane' else '/health')
                         if name!='control-plane':
@@ -94,7 +102,7 @@ def main():
                 stream=(args.output/f'correlation-{name}.log').open('w');streams.append(stream)
                 env=dict(os.environ,NANOFAAS_LOG_FORMAT='json',SERVER_PORT=str(number),
                          SPRING_MAIN_BANNER_MODE='off',NANOFAAS_REGISTRY_PATH=directory+'/correlation.json')
-                argv=[str(ROOT/BINARIES[name])]
+                argv=[str(binaries[name])]
                 if name=='control-plane':
                     env['MANAGEMENT_SERVER_PORT']='0'
                     argv+=['--logging.level.it.unimib.datai.nanofaas.controlplane.dispatch=DEBUG']

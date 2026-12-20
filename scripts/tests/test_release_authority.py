@@ -29,7 +29,7 @@ def test_no_workflow_builds_release_images() -> None:
 
 def test_gitops_keeps_the_test_jobs() -> None:
     text = (WORKFLOWS / "gitops.yml").read_text(encoding="utf-8")
-    for job in ("test-java:", "test-python:", "test-watchdog:"):
+    for job in ("test-java:", "test-tools:", "test-native-artifact:", "test-jvm-cluster:"):
         assert job in text
     assert 'tags: ["v*"]' in text
     assert "publishRecipe" not in text and "contents: write" not in text

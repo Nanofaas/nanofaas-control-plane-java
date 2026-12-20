@@ -72,18 +72,9 @@ def test_pinned_one_shot_workload():
 def test_required_tool_suites_are_scheduled():
     jobs = workflow()['jobs']
     commands = '\n'.join(step.get('run', '') for job in jobs.values() for step in job['steps'])
-    for suite in ('scripts/tests', 'functions/test-data', 'tools/fn-init/tests'):
-        assert suite in commands, f'{suite} is never run by CI'
+    assert 'pytest scripts/tests' in commands
+    assert 'nanofaasLegacyCatalog' not in commands
     assert './gradlew releaseChecks -PcontrolPlaneModules=all' in commands
-
-
-def test_scaffolder_prepares_rust_dependencies_before_offline_tests():
-    steps = workflow()['jobs']['test-tools']['steps']
-    scaffold = next(i for i, step in enumerate(steps) if step.get('name') == 'Run scaffolder tests')
-    setup = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('dtolnay/rust-toolchain@'))
-    fetch = next(i for i, step in enumerate(steps)
-                 if 'cargo fetch --locked --manifest-path sdks/rust/Cargo.toml' in step.get('run', ''))
-    assert setup < fetch < scaffold
 
 
 @pytest.mark.parametrize('result', ['success', 'failure', 'cancelled', 'skipped'])
@@ -145,8 +136,8 @@ def test_app_test_scope_skips_only_unrelated_jobs():
         assert not check({k: v for k, v in expected.items() if k != name})
         for result in ('cancelled', 'failure', 'skipped'):
             assert not check({**expected, name: {'result': result}})
-    assert not check({**expected, 'test-go': {'result': 'failure'}})
-    assert not check({k: v for k, v in expected.items() if k != 'test-go'}, 'full')
+    assert not check({**expected, 'test-tools': {'result': 'failure'}})
+    assert not check({k: v for k, v in expected.items() if k != 'test-tools'}, 'full')
 
 
 def test_native_gate_prepares_pinned_dependencies_and_checks_http_errors():
@@ -154,7 +145,6 @@ def test_native_gate_prepares_pinned_dependencies_and_checks_http_errors():
     assert 'bootstrap-containerd-dependencies.sh' in commands
     assert 'assert-native-api-errors.py' in commands
     assert 'nativeControlPlaneModules' in commands and 'nativeCompile -PcontrolPlaneModules=all' not in commands
-    assert 'sdks/runtime-contract' in '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-tools']['steps'])
 
 
 @pytest.mark.parametrize("selection,verify,release,tag,ok", [
@@ -184,11 +174,6 @@ def test_core_only_gate_includes_configured_http_calibration():
     steps = workflow()['jobs']['test-java']['steps']
     core = next(step['run'] for step in steps if step.get('name') == 'Run Core-Only Tests')
     assert '*P07ConfiguredHttpCalibrationTest' in core
-
-
-def test_python_sdk_gate_selects_the_installed_interpreter():
-    commands = '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-python']['steps'])
-    assert 'uv run --python 3.12 --extra test --with-editable .' in commands
 
 
 def test_async_governor_composition_is_scheduled():

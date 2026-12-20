@@ -46,8 +46,9 @@ Python >=3.12 with SDK test/runtime dependencies, and Helm. Build Java binaries
 with the repository's configured GraalVM, then:
 
 ```sh
-python3 scripts/logging/validate-native.py --output /tmp/nf-native-evidence
-python3 scripts/logging/validate-sdks.py --output /tmp/nf-sdk-evidence \
+python3 scripts/logging/validate-native.py --output /tmp/nf-native-evidence \
+  --warm-echo /path/to/warm-echo --word-stats-lite /path/to/word-stats-lite
+python3 ../nanofaas-sdks/scripts/logging/validate-sdks.py --output /tmp/nf-sdk-evidence \
   --python /path/to/sdk-venv/bin/python --node /path/to/node24 --cargo /path/to/cargo
 python3 scripts/logging/validate-collection.py --output /tmp/nf-collector-evidence
 ```

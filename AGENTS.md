@@ -5,8 +5,7 @@
 - `shared/java/common/` contains shared DTOs and runtime interfaces (e.g., handler contracts used by both services).
 - `platform/control-plane/app/` assembles HTTP, dispatch and persistence. Mandatory contracts, registry services and the execution runtime live in `platform/control-plane/core/`.
 - `platform/modules/` contains the selectable implementations, APIs, CLI extensions and tests. The queue engine and its API live in `platform/libs/scheduler/`.
-- `sdks/java/` provides the reusable Java invocation runtime; `services/java/warm-echo/` is its runnable long-running example service.
-- `sdks/python/` provides the Python function SDK and FastAPI runtime.
+- The SDKs, watchdog and generator live in `Nanofaas/nanofaas-sdks`. Functions and warm-echo live in `Nanofaas/nanofaas-functions`.
 - `docs/` holds architecture and operational documentation; the API spec is composed at build time from `openapi/core.yaml` plus per-module `platform/modules/<id>/openapi.yaml` fragments into a generated `/openapi.yaml` packaged into each artifact (see `docs/control-plane.md`).
 - `deploy/helm/nanofaas/` contains the Helm chart; `deploy/compose/` a Docker Compose stack; `scripts/` provides helper workflows.
 - Tests live in `*/src/test/java` with E2E tests under `platform/control-plane/app/src/test/java/.../e2e`.
@@ -16,10 +15,9 @@
 - `./gradlew build` — compile all modules and assemble artifacts.
 - `./gradlew test` — run unit/integration/E2E tests (requires container runtime).
 - `./gradlew :control-plane:bootRun` — run the control plane locally.
-- `./gradlew :services:java:warm-echo:bootRun` — run the warm-echo example service locally.
 - `docker build -f platform/control-plane/app/Dockerfile -t nanofaas/control-plane platform/control-plane/app` — create a JVM image on Distroless Java 25.
 - `scripts/native-java-image.sh control-plane` — create a native control-plane image on Distroless.
-- `scripts/native-build.sh` — build every Java GraalVM native binary with the configured GraalVM release.
+- `scripts/native-build.sh` — build the Java control plane and CLI with the configured GraalVM release.
 - `nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml` (run from a `nanolab` checkout with `NANOFAAS_ROOT` set to this repo) — run local container E2E validation.
 - `nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml --environment packages/nanolab/environments/multipass.yaml` — provision a VM with k3s, deploy via Helm, and validate the platform through HTTP and Kubernetes resource assertions (requires NanoLab and a VM environment).
 
@@ -28,7 +26,7 @@
 - Java 25 toolchain; 4-space indentation; `it.unimib.datai.nanofaas` package root.
 - Python 3.12 or newer for every Python project (SDK, tools, functions); function images use `python:3.12-alpine` in both build stages with dependencies precompiled (`uv pip install --compile-bytecode`), except a function whose dependencies ship only glibc wheels (such as `mlimage` with PyTorch), which uses `python:3.12-slim`.
 - Class names `PascalCase`, methods/fields `camelCase`, constants `SCREAMING_SNAKE_CASE`.
-- Configuration lives in `platform/control-plane/app/src/main/resources/application.yml` and `services/java/warm-echo/src/main/resources/application.yml`.
+- Configuration lives in `platform/control-plane/app/src/main/resources/application.yml`.
 
 ## Testing Guidelines
 

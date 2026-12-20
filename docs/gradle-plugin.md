@@ -39,7 +39,7 @@ Java uses `nanofaasGradlePluginVersion` for the published marker and
 | External plugin repository | Module discovery and constraints, OpenAPI composition, recipe build logic, recipe v3 JSON Schema and plugin tests |
 | `deploy/recipes/Dockerfile.jvm` and `Dockerfile.native` | NanoFaaS packaging and runtime-image policy |
 | `tools/native-java/` and `scripts/install-graalvm.sh` | NanoFaaS native container builder and GraalVM installation |
-| `tools/build-tests/` | Tests of NanoFaaS's actual module descriptors and warm-echo scripts |
+| `tools/build-tests/` | Tests of NanoFaaS's actual module descriptors and PMD dead-code rules |
 
 The schemas are included in the plugin JAR; recipe validation reads them locally.
 Dockerfiles are read from the consuming NanoFaaS checkout. Changing packaging

@@ -50,13 +50,14 @@ Gradle continues to run until you press `CTRL+C`.
 
 ## Build and push a function image
 
-Choose a function and build it with the following command. This example uses
-`go/qr-code`:
+In the [functions checkout](https://github.com/Nanofaas/nanofaas-functions) with its SDK submodule initialized, choose a function and build it with the following command. This example uses
+`qr-code/go`:
 
 ```bash
+$ python3 scripts/prepare.py qr-code/go
 $ docker build \
     -t 127.0.0.1:5000/nanofaas/go-qr-code:e2e \
-    -f functions/go/qr-code/Dockerfile .
+    -f functions/qr-code/go/Dockerfile functions/qr-code/go
 ```
 
 Push the image to the local registry:
@@ -84,7 +85,7 @@ with `nanofaas-cli`:
 
 ```bash
 $ ./gradlew :nanofaas-cli:run \
-    --args='fn apply --file /home/<user>/nanofaas/functions/go/qr-code/function.yaml'
+    --args='fn apply --file /home/<user>/nanofaas-functions/functions/qr-code/go/deploy.yaml'
 ```
 
 **Important:** verify the complete image name in the function definition. The

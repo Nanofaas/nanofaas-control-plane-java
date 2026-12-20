@@ -17,17 +17,10 @@ This follows the [GraalVM AWT guidance](https://www.graalvm.org/jdk25/reference-
 and [agent workflow](https://www.graalvm.org/jdk25/reference-manual/native-image/metadata/AutomaticMetadataCollection/).
 
 The QR function exercises AWT and ImageIO after startup. A successful startup
-alone does not detect missing JNI libraries. Build and invoke its packaged image:
+alone does not detect missing JNI libraries. Build the native Java QR recipe in the [functions catalog](https://github.com/Nanofaas/nanofaas-functions) and set `NANOFAAS_QR_NATIVE_IMAGE` to its local image reference. Run the check in this checkout.
 
 ```sh
-docker buildx build --load -f tools/native-java/Dockerfile \
-  --build-context containerd_maven_repo=tools/native-java/empty-maven-repo \
-  --build-arg NATIVE_TASK=:functions:java:qr-code:nativeCompile \
-  --build-arg NATIVE_BINARY=functions/java/qr-code/build/native/nativeCompile/qr-code \
-  --build-arg 'GRADLE_ARGS=-PnativeBuildMemory=6g -PnativeParallelism=4' \
-  -t nanofaas/qr-code:native-packaging .
-NANOFAAS_QR_NATIVE_IMAGE=nanofaas/qr-code:native-packaging \
-  uv run --python 3.12 --with pytest python -m pytest \
+uv run --python 3.12 --with pytest python -m pytest \
   scripts/tests/test_native_qr_container.py -q
 ```
 

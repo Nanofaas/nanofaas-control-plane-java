@@ -1,6 +1,0 @@
-catalog:
-  family: json-transform
-  runtime: java
-  description: Spring Boot Java JSON transform demo.
-  defaultImage: 127.0.0.1:5000/nanofaas/java-json-transform:e2e
-  defaultPayload: json-transform-sample.json

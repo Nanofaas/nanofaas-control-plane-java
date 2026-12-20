@@ -1,7 +1,7 @@
 # Optional edge log collection
 
 Each process emits stdout/stderr. `NANOFAAS_LOG_FORMAT=json` enables the shared
-[SDK contract](../../sdks/runtime-contract/README.md); text remains the default.
+[SDK contract](https://github.com/Nanofaas/nanofaas-sdks/tree/main/runtime-contract); text remains the default.
 Every in-process module inherits the process backend. Separately deployed services
 and function containers must set the variable themselves; for managed functions
 put it in the function specification's `env`. Rust applications explicitly call

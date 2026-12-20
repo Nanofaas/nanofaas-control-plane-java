@@ -19,6 +19,10 @@ def test_standalone_projects_do_not_register_bundled_catalogs():
     projects = subprocess.check_output(
         ["./gradlew", "--console=plain", "projects"], cwd=root, text=True)
     assert "Project ':control-plane'" in projects
+    assert "nanofaasRole=java" in (root / "gradle.properties").read_text().splitlines()
+    bundled = ("functions", "sdks", "services", "libraries/java", "shared/java/logging-runtime", "runtimes/watchdog")
+    tracked = subprocess.check_output(["git", "ls-files", "--", *bundled], cwd=root, text=True)
+    assert not tracked, tracked
     assert "Project ':nanofaas-cli'" in projects
     # The platform adds its own dispatcher project only for cross-repository tests.
     for path in ("functions", "sdks", "services", "invocation-api", "handler-api",

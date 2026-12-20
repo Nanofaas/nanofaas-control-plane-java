@@ -21,7 +21,7 @@ list while keeping the other statistics. Length counts Unicode scalars, not UTF8
 bytes or UTF16 units. Round the mean to two decimal places, half up, using
 integer cents: `(200 * total_scalar_length + word_count) // (2 * word_count)`.
 
-`functions/test-data/word-stats/runtime_contract.py` generates the common fixture
+[`runtime_contract.py`](https://github.com/Nanofaas/nanofaas-functions/blob/main/functions/word-stats/tests/runtime_contract.py) generates the common fixture
 and checks known rounding/Unicode examples. The runtime fixture includes the common correctness cases and all medium
 performance inputs. Java Lite exercises both fixtures in JUnit. The Bash
 image uses jq for Unicode tokenization and GNU awk in the C.UTF-8 locale

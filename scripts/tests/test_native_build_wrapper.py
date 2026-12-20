@@ -80,18 +80,9 @@ def test_native_task_selection(tmp_path):
     wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
     wrapper.chmod(0o755)
     env = dict(os.environ, HOME=str(tmp_path), RUN_SMOKE="0")
-    env.pop("NANOFAAS_LEGACY_CATALOG", None)
+    env["NANOFAAS_LEGACY_CATALOG"] = "true"
     command = ["bash", scripts / SCRIPT.name]
     args = subprocess.check_output(command, env=env, text=True).splitlines()
     assert [arg for arg in args if arg.startswith(":")] == [
         ":control-plane:nativeCompile", ":nanofaas-cli:nativeCompile"]
     assert "-PnanofaasLegacyCatalog=true" not in args
-    env["NANOFAAS_LEGACY_CATALOG"] = "true"
-    legacy = subprocess.check_output(command, env=env, text=True).splitlines()
-    assert set(args) <= set(legacy)
-    assert "-PnanofaasLegacyCatalog=true" in legacy
-    assert ":sdks:java:nativeTestCompile" in legacy
-    assert ":services:java:warm-echo:nativeCompile" in legacy
-    for name in ("word-stats", "json-transform", "roman-numeral", "figlet",
-                 "word-stats-lite", "json-transform-lite", "roman-numeral-lite"):
-        assert f":functions:java:{name}:nativeCompile" in legacy

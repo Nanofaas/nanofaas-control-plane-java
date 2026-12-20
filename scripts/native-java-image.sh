@@ -41,55 +41,11 @@ case "$target" in
       gradle_args="$gradle_args -PcontainerdMavenLocal=true -Dmaven.repo.local=/tmp/containerd-m2"
     fi
     ;;
-  warm-echo)
-    task=":services:java:warm-echo:nativeCompile"
-    binary="services/java/warm-echo/build/native/nativeCompile/warm-echo"
-    default_image="nanofaas/java-warm-echo:native"
-    ;;
-  word-stats)
-    task=":functions:java:word-stats:nativeCompile"
-    binary="functions/java/word-stats/build/native/nativeCompile/word-stats"
-    default_image="nanofaas/java-word-stats:native"
-    ;;
-  json-transform)
-    task=":functions:java:json-transform:nativeCompile"
-    binary="functions/java/json-transform/build/native/nativeCompile/json-transform"
-    default_image="nanofaas/java-json-transform:native"
-    ;;
-  roman-numeral)
-    task=":functions:java:roman-numeral:nativeCompile"
-    binary="functions/java/roman-numeral/build/native/nativeCompile/roman-numeral"
-    default_image="nanofaas/java-roman-numeral:native"
-    ;;
-  figlet)
-    task=":functions:java:figlet:nativeCompile"
-    binary="functions/java/figlet/build/native/nativeCompile/figlet"
-    default_image="nanofaas/java-figlet:native"
-    ;;
-  word-stats-lite)
-    task=":functions:java:word-stats-lite:nativeCompile"
-    binary="functions/java/word-stats-lite/build/native/nativeCompile/word-stats-lite"
-    default_image="nanofaas/java-word-stats-lite:native"
-    ;;
-  json-transform-lite)
-    task=":functions:java:json-transform-lite:nativeCompile"
-    binary="functions/java/json-transform-lite/build/native/nativeCompile/json-transform-lite"
-    default_image="nanofaas/java-json-transform-lite:native"
-    ;;
-  roman-numeral-lite)
-    task=":functions:java:roman-numeral-lite:nativeCompile"
-    binary="functions/java/roman-numeral-lite/build/native/nativeCompile/roman-numeral-lite"
-    default_image="nanofaas/java-roman-numeral-lite:native"
-    ;;
   *)
-    echo "Usage: $0 {control-plane|warm-echo|word-stats|json-transform|roman-numeral|figlet|word-stats-lite|json-transform-lite|roman-numeral-lite} [image]" >&2
+    echo "Usage: $0 control-plane [image]" >&2
     exit 2
     ;;
 esac
-
-if [[ "$task" == :functions:* || "$task" == :services:* ]]; then
-  gradle_args="$gradle_args -PnanofaasLegacyCatalog=true"
-fi
 
 image="${image:-$default_image}"
 

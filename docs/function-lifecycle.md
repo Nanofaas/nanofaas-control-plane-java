@@ -26,7 +26,7 @@ X-Dispatch-Attempt, plus trace/idempotency headers when supplied.
 
 The example below returns ordinary JSON with status 200. For application-selected
 statuses, allowed headers, base64 binary output, runtime limits and callbacks,
-use an [SDK](../sdks/python/README.md) and its documented response contract.
+use an [SDK](https://github.com/Nanofaas/nanofaas-sdks/tree/main/sdks/python) and its documented response contract.
 A custom HTTP service must mark function-selected outcomes with
 `X-NanoFaaS-Function-Status: true`; unmarked non-2xx responses are upstream
 errors that NanoFaaS may retry.

@@ -1,2 +1,0 @@
-# Generated corpora are verified byte-for-byte by functions/test-data/payload_corpora.py.
-functions/test-data/**/performance-*.json -diff

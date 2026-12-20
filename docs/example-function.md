@@ -105,35 +105,18 @@ curl -X POST http://localhost:8080/v1/functions/echo:enqueue \
   -d '{"input": {"message": "hi"}}'
 ```
 
-## Real examples in the repository
+## Run examples from the functions catalog
 
-The same three reference families are implemented in every SDK and share the
-contract corpora under `functions/test-data/`:
-
-| Family | Java | Java Lite | Go | Python | JavaScript | Bash |
-| --- | --- | --- | --- | --- | --- | --- |
-| word-stats | `functions/java/word-stats` | `functions/java/word-stats-lite` | `functions/go/word-stats` | — | `functions/javascript/word-stats` | `functions/bash/word-stats` |
-| json-transform | `functions/java/json-transform` | `functions/java/json-transform-lite` | `functions/go/json-transform` | — | `functions/javascript/json-transform` | `functions/bash/json-transform` |
-| roman-numeral | `functions/java/roman-numeral` | `functions/java/roman-numeral-lite` | `functions/go/roman-numeral` | `functions/python/roman-numeral` | `functions/javascript/roman-numeral` | `functions/bash/roman-numeral` |
-
-Run one locally without the platform:
+Clone the [catalog](https://github.com/Nanofaas/nanofaas-functions) with its SDK submodule. Run the following
+commands in that checkout. Each family keeps its implementations, shared
+tests and payloads under `functions/<family>/`.
 
 ```bash
-# Go
-cd functions/go/word-stats && go run .
-
-# JavaScript
-cd functions/javascript/word-stats && npm install && npm start
-
-# Java
-./gradlew :functions:java:word-stats:bootRun
+git submodule update --init .nanofaas/sdk
+(cd functions/word-stats/java && ./gradlew bootRun)
 ```
 
-Additional examples outside the three families: `functions/java/figlet`
-and `functions/bash/figlet` (ASCII-art), and `functions/python/mlimage`
-(Machine-Learning inference, image input).
-
-The cross-SDK contract gate that exercises all six runtimes:
+For the cross-runtime contract suite, run the following in the catalog root.
 
 ```bash
 ./functions/contract-tests/run.sh

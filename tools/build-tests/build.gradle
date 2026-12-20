@@ -35,21 +35,10 @@ tasks.named('pluginUnderTestMetadata') {
     pluginClasspath.from(configurations.testPluginClasspath)
 }
 
-def legacyCatalog = providers.gradleProperty('nanofaasLegacyCatalog').getOrElse('false').toBoolean()
-if (legacyCatalog) {
-    sourceSets.test.java.srcDir 'src/legacyTest/java'
-}
-
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
-    def warmEchoScript = file('../../services/java/warm-echo/build.gradle')
-    if (legacyCatalog) {
-        inputs.file(warmEchoScript)
-        systemProperty 'nanofaas.warmEchoBuildScript', warmEchoScript.absolutePath
-    }
     inputs.file(file('../../gradle.properties'))
     inputs.file(file('../../gradle/jvm-jar-without-aot.gradle'))
-    inputs.file(file('../../gradle/spring-aot-native-only.gradle'))
     inputs.file(file('../../gradle/dead-code.gradle'))
     inputs.file(file('../../config/pmd/dead-code.xml'))
     // RepositoryModuleDescriptorsTest reads the nested module layout and the settings that register
@@ -64,9 +53,6 @@ tasks.withType(Test).configureEach {
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(file('../../settings.gradle'))
     inputs.files(fileTree('../../shared/java') { include '*/build.gradle' })
-    inputs.files(fileTree('../../libraries/java') {
-        include '*/build.gradle', '*/build.gradle.kts', '*/module.properties'
-    }).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree('../../platform/libs') {
         include '**/build.gradle', '**/build.gradle.kts'
         exclude '**/build/**'

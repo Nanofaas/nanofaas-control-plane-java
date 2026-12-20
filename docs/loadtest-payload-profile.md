@@ -6,7 +6,7 @@ JavaScript, exec/bash, and Rust implementations without runtime-specific generat
 
 ## Corpus layout and schema
 
-Each family owns these files under `functions/test-data/<family>/`:
+In the [functions catalog](https://github.com/Nanofaas/nanofaas-functions), each family owns these files under `functions/<family>/payloads/`.
 
 - `correctness.json`: shared input/output contract cases.
 - `performance-small.json`, `performance-medium.json`, and
@@ -60,7 +60,7 @@ make the same comparison.
 ## Who reads the corpora
 
 - NanoLab load tests: a scenario's `payloadProfile` selects
-  `functions/test-data/<family>/performance-<profile>.json` in the NanoFaaS
+  `functions/<family>/payloads/performance-<profile>.json` in the functions catalog
   checkout, and the k6 script sends its cases instead of its built-in inputs. A
   missing corpus fails the run rather than falling back.
 - The JavaScript `json-transform` tests, which read `performance-small.json`.
