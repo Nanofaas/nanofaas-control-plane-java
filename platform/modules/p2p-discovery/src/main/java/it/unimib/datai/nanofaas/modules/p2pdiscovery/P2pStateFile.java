@@ -7,7 +7,7 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.AtomicFile;
+import it.unimib.datai.nanofaas.common.persistence.AtomicFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 

@@ -4,7 +4,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplane.registry.catalog.FunctionCatalogCodec;
 import jakarta.validation.Validator;
 import java.io.IOException;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.AtomicFile;
+import it.unimib.datai.nanofaas.common.persistence.AtomicFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;

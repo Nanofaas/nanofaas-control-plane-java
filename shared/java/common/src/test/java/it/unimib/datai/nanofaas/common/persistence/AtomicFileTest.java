@@ -1,4 +1,4 @@
-package it.unimib.datai.nanofaas.controlplaneapi.persistence;
+package it.unimib.datai.nanofaas.common.persistence;
 
 import java.io.IOException;
 import java.nio.file.Files;
