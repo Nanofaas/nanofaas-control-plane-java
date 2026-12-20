@@ -44,7 +44,7 @@ build uses.
 
 ## Verify a Java selection
 
-NanoFaaS uses [Gradle plugin 0.1.13](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.13)
+NanoFaaS uses [Gradle plugin 0.1.14](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.1.14)
 for both local builds and the [composition CI](../.github/workflows/selected-java-modules.yml).
 Run these commands from the NanoFaaS root with Java 25.
 
@@ -118,7 +118,7 @@ An official autoscaler still needs an official queue. An external module
 can reference an unambiguous ID or a qualified `id@origin`. Its Gradle script
 can link its API with `implementation project(nanofaasModuleApi)` and the
 queue contract with `implementation project(nanofaasRequiredApis['redis-queue'])`.
-The [plugin guide](https://github.com/Nanofaas/nanofaas-gradle-plugin/blob/v0.1.13/README.md#java-module-sources-and-verification)
+The [plugin guide](https://github.com/Nanofaas/nanofaas-gradle-plugin/blob/v0.1.14/README.md#java-module-sources-and-verification)
 describes the other sources and constraints.
 
 ## Recipe-selected Java CLI
@@ -276,12 +276,12 @@ Place module-specific resources such as GraalVM reflection metadata under
 ## Recipe format
 
 The current schema is
-[`recipe-v3.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v3.schema.json).
+[`recipe-v3.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.14/src/main/resources/recipes/recipe-v3.schema.json).
 Validation uses the schema packaged with the plugin. To enable editor
 completion, add the following comment to a recipe.
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v3.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.14/src/main/resources/recipes/recipe-v3.schema.json
 ```
 
 The following mixed example targets the platform.
