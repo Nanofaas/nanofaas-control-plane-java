@@ -36,7 +36,18 @@ class OneShotLocalClusterE2eTest {
         if(binary.isBlank()) {args.add(Path.of(System.getProperty("java.home"),"bin","java").toString());args.addAll(List.of("-Xmx256m","-XX:+UseSerialGC","-jar",root.resolve("platform/control-plane/app/build/libs/app.jar").toString()));}
         else {assertThat(Files.isExecutable(Path.of(binary))).as("native executable prerequisite").isTrue();args.add(binary);}
         String namespace=artifacts.getFileName()+"-"+id;
-        args.addAll(List.of("--server.port="+http,"--management.server.port="+management,"--logging.level.root=WARN","--nanofaas.registry.path="+artifacts.resolve(id+"-functions.json"),"--nanofaas.deployment.default-backend=container-local","--nanofaas.container-local.namespace="+namespace,"--nanofaas.container-local.runtime-adapter="+(id.equals("b")?"docker-java":"docker"),"--nanofaas.container-local.readiness-timeout=4s","--nanofaas.container-local.readiness-poll-interval=100ms","--nanofaas.p2p.enabled="+edge,"--nanofaas.p2p.admin.enabled="+edge,"--nanofaas.p2p.node-id="+id,"--nanofaas.p2p.port="+transport,"--nanofaas.p2p.external-host=127.0.0.1","--nanofaas.p2p.invocation-uri=http://127.0.0.1:"+http,"--nanofaas.p2p.ping-interval=250ms","--nanofaas.p2p.ping-timeout=500ms","--nanofaas.forecasting.enabled="+edge,"--nanofaas.forecasting.node-id="+id,"--nanofaas.forecasting.provider=ORACLE","--nanofaas.forecasting.window=1s","--nanofaas.forecasting.max-age=5m","--nanofaas.offload.one-shot.enabled="+edge,"--nanofaas.offload.one-shot.auction-budget=5s","--nanofaas.offload.one-shot.peer-timeout=500ms","--nanofaas.offload.one-shot.solver-budget=1s","--nanofaas.offload.one-shot.preparation-budget=5s","--nanofaas.offload.one-shot.clock-threshold=100ms","--nanofaas.offload.one-shot.clock-max-age=5m","--spring.autoconfigure.exclude=it.unimib.datai.nanofaas.modules.asyncqueue.AsyncQueueConfiguration,it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueConfiguration,it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueRuntimeConfigAutoConfiguration,it.unimib.datai.nanofaas.modules.runtimeconfig.RuntimeConfigConfiguration","--sync-queue.enabled=false"));
+        var queueVariant = System.getProperty("oneShot.queueVariant", "");
+        boolean withSyncQueue = queueVariant.equals("sync-queue");
+        args.addAll(List.of("--server.port="+http,"--management.server.port="+management,"--logging.level.root=WARN","--nanofaas.registry.path="+artifacts.resolve(id+"-functions.json"),"--nanofaas.deployment.default-backend=container-local","--nanofaas.container-local.namespace="+namespace,"--nanofaas.container-local.runtime-adapter="+(id.equals("b")?"docker-java":"docker"),"--nanofaas.container-local.readiness-timeout=4s","--nanofaas.container-local.readiness-poll-interval=100ms","--nanofaas.p2p.enabled="+edge,"--nanofaas.p2p.admin.enabled="+edge,"--nanofaas.p2p.node-id="+id,"--nanofaas.p2p.port="+transport,"--nanofaas.p2p.external-host=127.0.0.1","--nanofaas.p2p.invocation-uri=http://127.0.0.1:"+http,"--nanofaas.p2p.ping-interval=250ms","--nanofaas.p2p.ping-timeout=500ms","--nanofaas.forecasting.enabled="+edge,"--nanofaas.forecasting.node-id="+id,"--nanofaas.forecasting.provider=ORACLE","--nanofaas.forecasting.window=1s","--nanofaas.forecasting.max-age=5m","--nanofaas.offload.one-shot.enabled="+edge,"--nanofaas.offload.one-shot.auction-budget=5s","--nanofaas.offload.one-shot.peer-timeout=500ms","--nanofaas.offload.one-shot.solver-budget=1s","--nanofaas.offload.one-shot.preparation-budget=5s","--nanofaas.offload.one-shot.clock-threshold=100ms","--nanofaas.offload.one-shot.clock-max-age=5m"));
+        var exclusions = new ArrayList<>(List.of(
+                "it.unimib.datai.nanofaas.modules.asyncqueue.AsyncQueueConfiguration",
+                "it.unimib.datai.nanofaas.modules.runtimeconfig.RuntimeConfigConfiguration"));
+        if (!withSyncQueue) {
+            exclusions.add("it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueConfiguration");
+            exclusions.add("it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueRuntimeConfigAutoConfiguration");
+        }
+        args.add("--spring.autoconfigure.exclude=" + String.join(",", exclusions));
+        args.add("--sync-queue.enabled=" + withSyncQueue);
         if(seed>0) args.add("--nanofaas.p2p.seeds[0]=127.0.0.1:"+seed);
         var builder=new ProcessBuilder(args).directory(root.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());builder.environment().put("DOCKER_HOST",dockerHost);
         var node=new Node(id,namespace,http,management,transport,log,builder.start());nodes.add(node);
@@ -47,7 +58,28 @@ class OneShotLocalClusterE2eTest {
                     .timeout(Duration.ofSeconds(2)).GET().build();
             return HTTP.send(readiness,HttpResponse.BodyHandlers.discarding()).statusCode()==200
                     && get(node,"/v1/functions").statusCode()==200;
-        });return node;
+        });
+        if (!queueVariant.isEmpty()) {
+            var expectedModules = new ArrayList<>(List.of(
+                    "offload", "forecasting", "p2p-discovery", "container-deployment-provider", "build-metadata"));
+            if (withSyncQueue) {
+                expectedModules.add("sync-queue");
+            }
+            var metadata = get(node, "/modules/build-metadata");
+            Files.writeString(artifacts.resolve(id + "-build-metadata.json"), metadata.body());
+            var reportedModules = json(metadata, 200).path("modules");
+            var actualModules = new ArrayList<String>();
+            reportedModules.forEach(module -> actualModules.add(module.asText()));
+            assertThat(actualModules).containsExactlyInAnyOrderElementsOf(expectedModules);
+
+            var metricsRequest = HttpRequest.newBuilder(URI.create(node.managementUrl + "/actuator/prometheus"))
+                    .timeout(Duration.ofSeconds(5)).GET().build();
+            var metrics = HTTP.send(metricsRequest, HttpResponse.BodyHandlers.ofString());
+            assertThat(metrics.statusCode()).isEqualTo(200);
+            assertThat(metrics.body().lines().anyMatch(line -> line.startsWith("sync_queue_capacity{")))
+                    .as("sync queue capacity gauge for " + id).isEqualTo(withSyncQueue);
+        }
+        return node;
     }
     static HttpResponse<String> request(Node node,String path,String method,Object body,Map<String,String> headers) throws Exception {
         var builder=HttpRequest.newBuilder(URI.create(node.url+path)).timeout(Duration.ofSeconds(30));headers.forEach(builder::header);

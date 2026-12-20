@@ -215,16 +215,19 @@ jobs:
         name: Build the one-shot diagnostic Rust workload
         working-directory: *one-shot-directory
         run: docker build -t nanofaas-one-shot-workload .
-      - name: Verify the real JVM one-shot cluster
-        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-jvm.yaml -PnanofaasRole=java
+      - name: Verify the JVM one-shot cluster without sync queue
+        id: one-shot-minimal
+        run: bash scripts/test-one-shot-ci.sh jvm minimal
+      - name: Verify the JVM one-shot cluster with sync queue
+        if: ${{ !cancelled() && (steps.one-shot-minimal.outcome == 'success' || steps.one-shot-minimal.outcome == 'failure') }}
+        run: bash scripts/test-one-shot-ci.sh jvm sync-queue
       - name: Upload one-shot JVM diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: one-shot-jvm-${{ github.run_attempt }}
-          path: |
-            **/build/test-results/oneShotE2e/*.xml
-            **/build/test-diagnostics/
+          path: .gradle/one-shot-ci/jvm/
+          include-hidden-files: true
           retention-days: 14
 
   # The released control-plane native artifact must be an executable, not a shared library.
@@ -233,7 +236,7 @@ jobs:
     needs: plan
     if: *runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # For the Gradle cache and the wrapper only: the native compile itself must run on the
@@ -289,20 +292,19 @@ jobs:
       - *one-shot-catalog
       - *one-shot-prepare
       - *one-shot-image
-      - name: Compile the one-shot native composition
-        run: ./gradlew :control-plane:nativeCompile -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java -PnativeParallelism=2 -PnativeBuildMemory=4g
-      - name: Assert the one-shot native artifact is an executable
-        run: scripts/assert-native-executable.sh platform/control-plane/app/build/native/nativeCompile/control-plane
-      - name: Verify the real native one-shot cluster
-        run: ./gradlew :control-plane-modules:offload:oneShotE2e -Precipe=recipes/one-shot-local-native.yaml -PnanofaasRole=java -DoneShot.controlPlaneBinary="$PWD/platform/control-plane/app/build/native/nativeCompile/control-plane"
-      - name: Upload one-shot native diagnostics
+      - name: Verify the NATIVE one-shot cluster without sync queue
+        id: one-shot-minimal
+        run: bash scripts/test-one-shot-ci.sh native minimal
+      - name: Verify the NATIVE one-shot cluster with sync queue
+        if: ${{ !cancelled() && (steps.one-shot-minimal.outcome == 'success' || steps.one-shot-minimal.outcome == 'failure') }}
+        run: bash scripts/test-one-shot-ci.sh native sync-queue
+      - name: Upload one-shot NATIVE diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: one-shot-native-${{ github.run_attempt }}
-          path: |
-            **/build/test-results/oneShotE2e/*.xml
-            **/build/test-diagnostics/
+          path: .gradle/one-shot-ci/native/
+          include-hidden-files: true
           retention-days: 14
 
   test-python:
