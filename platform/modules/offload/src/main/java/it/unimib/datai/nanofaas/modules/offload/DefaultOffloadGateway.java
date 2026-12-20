@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
-public class DefaultOffloadGateway implements OffloadGateway {
+public final class DefaultOffloadGateway implements OffloadGateway {
     private static final Logger log = LoggerFactory.getLogger(DefaultOffloadGateway.class);
     // ponytail: fixed margin so the gateway's remote budget expires before the
     // coordinator's local wait, making 504 (not a local "timeout") deterministic

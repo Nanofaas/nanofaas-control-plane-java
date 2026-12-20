@@ -14,6 +14,13 @@ class AtomicFileTest {
     @TempDir Path directory;
 
     @Test
+    void rejectsFilesystemRootBeforeCreatingATemporaryFile() {
+        var failure = assertThrows(AtomicFile.NotCommitted.class, () ->
+                AtomicFile.replace(directory.toAbsolutePath().getRoot(), new byte[0]));
+        assertInstanceOf(IOException.class, failure.getCause());
+    }
+
+    @Test
     void failedRenamePreservesTargetAndRemovesSyncedTemporaryFile() throws IOException {
         Path target = Files.createDirectory(directory.resolve("state"));
         Path original = Files.writeString(target.resolve("keep"), "old");

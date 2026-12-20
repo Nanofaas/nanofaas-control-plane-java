@@ -45,6 +45,9 @@ public final class AtomicFile {
         Path parent = target.getParent();
         Path temporary = null;
         try {
+            if (parent == null) {
+                throw new IOException("Cannot replace a filesystem root");
+            }
             if (Files.getFileAttributeView(parent, PosixFileAttributeView.class) != null) {
                 Files.createDirectories(parent, PosixFilePermissions.asFileAttribute(
                         PosixFilePermissions.fromString("rwx------")));
@@ -90,7 +93,10 @@ public final class AtomicFile {
             return;
         }
         Pattern owned = Pattern.compile(Pattern.quote(prefix(file)) + "\\d+\\.tmp");
-        try (var stale = Files.newDirectoryStream(parent, p -> owned.matcher(p.getFileName().toString()).matches())) {
+        try (var stale = Files.newDirectoryStream(parent, path -> {
+            Path name = path.getFileName();
+            return name != null && owned.matcher(name.toString()).matches();
+        })) {
             for (Path path : stale) {
                 Files.deleteIfExists(path);
             }
