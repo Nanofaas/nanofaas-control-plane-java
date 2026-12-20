@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 
 CHART = Path(__file__).resolve().parents[2] / "deploy/helm/nanofaas"
@@ -59,3 +60,12 @@ def test_extra_env_cannot_override_chart_owned_listening_ports(name):
                            "--set-string", "controlPlane.extraEnv[0].value=9999")
     assert result.returncode != 0
     assert "configure listening ports with controlPlane.service.ports" in result.stderr
+
+
+def test_helm_control_plane_template_quotes_extra_env_values() -> None:
+    result = helm_template("--show-only", "templates/control-plane-deployment.yaml",
+                           "--set-string", "controlPlane.extraEnv[0].name=EXTRA_PORT",
+                           "--set-string", "controlPlane.extraEnv[0].value=9999")
+    assert result.returncode == 0, result.stderr
+    containers = yaml.safe_load(result.stdout)["spec"]["template"]["spec"]["containers"]
+    assert {"name": "EXTRA_PORT", "value": "9999"} in containers[0]["env"]
