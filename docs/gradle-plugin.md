@@ -54,37 +54,14 @@ Gradle resolves it from the Gradle Plugin Portal, with Maven Central available f
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
 Build mixed v3 distributions in the [platform checkout](https://github.com/Nanofaas/nanofaas).
-This Java checkout requires recipe schema v3 for all local recipes.
+The settings plugin validates local recipes against schema v3. Use
+`assembleRecipeCli` for a standalone [Java CLI ZIP](recipes.md#recipe-selected-java-cli)
+or add the optional `cli` field to include it in full assembly.
 
-Version `0.1.2` introduced support for `build.native.maxHeap` and for the shared
-Dockerfile used by one-shot Rust functions.
-
-Version `0.1.3` records JVM recipes using `-Xint` as `interpreted` in build
-metadata and distribution reports, instead of incorrectly labeling them `c2`.
-
-Version `0.1.4` adds a Rust control plane to v2 recipes and delegates its build
-to Cargo and `xtask`. The plugin uses the same Gradle assembly and publication
-tasks for mixed distributions.
-
-The old repository-local ID `it.unimib.datai.nanofaas.control-plane-modules` was not
-published and is replaced by the organization-owned Portal namespace.
-Module selectors, recipe formats and task names are unchanged.
-
-The module-owned layout requires version `0.1.5` or later. This version discovers
-nested module projects and tracks each selected OpenAPI fragment by module ID.
-NanoFaaS sets `nanofaasExplicitModuleDependencies=true` so descriptors validate
-module selection and Gradle build files declare dependencies on APIs.
-
-Version `0.1.6` adds [recipe-selected Java CLI builds](recipes.md#recipe-selected-java-cli).
-Use `assembleRecipeCli` for a standalone ZIP or the optional v2 `cli` field
-to include the ZIP in full assembly.
-
-Version `0.1.7` resolves [only the Java modules listed in a recipe](recipes.md#verify-a-java-selection).
-It supports versioned external sources, checks module-owned tests during assembly
-and records the resolved identities and versions in the distribution report.
-
-Version `0.1.8` allows Rust recipe validation on non-Linux hosts. The plugin
-checks host compatibility when packaging the Rust control-plane image.
+The plugin resolves [only the Java modules listed in a recipe](recipes.md#verify-a-java-selection),
+checks their tests during assembly and records resolved identities and versions
+in the distribution report. NanoFaaS sets `nanofaasExplicitModuleDependencies=true`
+so descriptors validate module selection and Gradle build files declare dependencies on APIs.
 
 ## Work on both repositories
 
