@@ -15,7 +15,6 @@ def test_java_container_images_target_java_25():
         "functions/java/json-transform/Dockerfile",
         "functions/java/roman-numeral/Dockerfile",
         "functions/java/figlet/Dockerfile",
-        "tools/fn-init/src/fn_init/templates/java/Dockerfile.tmpl",
     ]
     for relative_path in jlink_dockerfiles:
         dockerfile = (REPO_ROOT / relative_path).read_text()
@@ -42,7 +41,6 @@ def test_java_container_images_target_java_25():
         "functions/java/json-transform/build.gradle",
         "functions/java/roman-numeral/build.gradle",
         "functions/java/figlet/build.gradle",
-        "tools/fn-init/src/fn_init/templates/java/build.gradle.tmpl",
     ]
     for relative_path in native_build_files:
         build_file = (REPO_ROOT / relative_path).read_text()

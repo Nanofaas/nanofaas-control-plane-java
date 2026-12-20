@@ -40,7 +40,7 @@ interrupted release never exposes a partially updated alias.
 ```
 
 `release prepare` rewrites the curated version locations (Gradle, Helm, k8s
-deployment, watchdog Cargo, Python SDK locks, fn-init default, CLI assertion)
+deployment, watchdog Cargo, Python SDK locks, CLI assertion)
 and regenerates lockfiles. The release run refuses an unprepared or dirty
 tree.
 

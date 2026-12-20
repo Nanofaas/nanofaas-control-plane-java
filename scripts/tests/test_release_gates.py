@@ -72,18 +72,9 @@ def test_pinned_one_shot_workload():
 def test_required_tool_suites_are_scheduled():
     jobs = workflow()['jobs']
     commands = '\n'.join(step.get('run', '') for job in jobs.values() for step in job['steps'])
-    for suite in ('scripts/tests', 'functions/test-data', 'tools/fn-init/tests'):
+    for suite in ('scripts/tests', 'functions/test-data', 'scripts/legacy-tests'):
         assert suite in commands, f'{suite} is never run by CI'
     assert './gradlew releaseChecks -PcontrolPlaneModules=all' in commands
-
-
-def test_scaffolder_prepares_rust_dependencies_before_offline_tests():
-    steps = workflow()['jobs']['test-tools']['steps']
-    scaffold = next(i for i, step in enumerate(steps) if step.get('name') == 'Run scaffolder tests')
-    setup = next(i for i, step in enumerate(steps) if step.get('uses', '').startswith('dtolnay/rust-toolchain@'))
-    fetch = next(i for i, step in enumerate(steps)
-                 if 'cargo fetch --locked --manifest-path sdks/rust/Cargo.toml' in step.get('run', ''))
-    assert setup < fetch < scaffold
 
 
 @pytest.mark.parametrize('result', ['success', 'failure', 'cancelled', 'skipped'])
