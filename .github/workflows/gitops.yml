@@ -321,6 +321,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          cache: gradle
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
+            gradle.properties
+            scripts/tests/test_dead_code_public.py
+            scripts/tests/test_host_build.py
       - name: Run control-plane tooling tests
         run: uv run --python 3.12 --with pytest --with pyyaml --with jsonschema python -m pytest scripts/tests -ra --junitxml=build/test-results/tools.xml
       - name: Upload tool test reports
