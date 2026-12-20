@@ -86,7 +86,7 @@ def test_aggregate_gate_rejects_unsuccessful_jobs(result):
     outcomes = {name: {'result': 'success'} for name in gate['needs']}
     outcomes['test-jvm-cluster']['result'] = result
     step = gate['steps'][0]
-    env = dict(os.environ, JOB_RESULTS=json.dumps(outcomes), SCOPE='full')
+    env = dict(os.environ, JOB_RESULTS=json.dumps(outcomes), SCOPE='full', NATIVE='true')
     completed = subprocess.run(['bash', '-euo', 'pipefail', '-c', step['run']], env=env, capture_output=True)
     assert (completed.returncode == 0) == (result == 'success'), completed.stderr.decode()
 
@@ -108,10 +108,11 @@ def test_app_test_scope_skips_only_unrelated_jobs():
         expected[name] = {'result': 'success' if required else 'skipped'}
         if not required:
             assert jobs[name]['needs'] == 'plan'
-            assert "needs.plan.outputs.scope" in jobs[name]['if']
+            if name != "test-native-artifact":
+                assert "needs.plan.outputs.scope" in jobs[name]['if']
 
     def check(results, scope='app'):
-        env = dict(os.environ, JOB_RESULTS=json.dumps(results), SCOPE=scope)
+        env = dict(os.environ, JOB_RESULTS=json.dumps(results), SCOPE=scope, NATIVE='false')
         return subprocess.run(['bash', '-euo', 'pipefail', '-c', step['run']],
                               env=env, capture_output=True).returncode == 0
 
@@ -126,10 +127,10 @@ def test_app_test_scope_skips_only_unrelated_jobs():
     for provider in ("Async", "Sync"):
         task = next(s for s in steps if s.get("name") == f"Run {provider}-Queue Concurrency Tests")
         assert "== 'queue-tests'" in task["if"]
-    for job in ("test-native-artifact", "test-jvm-cluster"):
+    for job in ("static-analysis", "test-jvm-cluster"):
         assert "== 'modules'" in jobs[job]["if"] and "queue-tests" not in jobs[job]["if"]
     modules = {**expected, 'test-jvm-cluster': {'result': 'success'},
-               'test-native-artifact': {'result': 'success'}}
+               'static-analysis': {'result': 'success'}}
     assert check(modules, 'modules')
     assert not check(expected, 'modules')
     for name in ('plan', 'test-java'):
@@ -179,3 +180,19 @@ def test_core_only_gate_includes_configured_http_calibration():
 def test_async_governor_composition_is_scheduled():
     commands = '\n'.join(step.get('run', '') for step in workflow()['jobs']['test-java']['steps'])
     assert ':control-plane-modules:concurrency-control:test -PcontrolPlaneModules=async-queue,concurrency-control,forecasting,runtime-config' in commands
+
+
+@pytest.mark.parametrize('native', ['true', 'false'])
+@pytest.mark.parametrize('outcome', ['skipped', 'success', 'failure', 'cancelled'])
+def test_native_gate_matches_trigger(native, outcome):
+    jobs = workflow()['jobs']
+    step = jobs['release-gate']['steps'][0]
+    assert 'workflow_dispatch' in workflow()[True]
+    assert 'workflow_dispatch' in jobs['test-native-artifact']['if']
+    assert "startsWith(github.ref, 'refs/tags/')" in jobs['test-native-artifact']['if']
+    assert step['env']['NATIVE'] == '${{ ' + jobs['test-native-artifact']['if'] + ' }}'
+    results = {name: {'result': 'success'} for name in jobs['release-gate']['needs']}
+    results['test-native-artifact']['result'] = outcome
+    env = dict(os.environ, JOB_RESULTS=json.dumps(results), SCOPE='full', NATIVE=native)
+    run = subprocess.run(['bash', '-euo', 'pipefail', '-c', step['run']], env=env, capture_output=True)
+    assert (run.returncode == 0) == (outcome == ('success' if native == 'true' else 'skipped'))

@@ -2,6 +2,7 @@ name: nanoFaaS CI
 
 run-name: CI ${{ github.sha }}
 on:
+  workflow_dispatch:
   push:
     branches: ["main"]
     tags: ["v*"]
@@ -24,7 +25,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       scope: ${{ steps.matrix.outputs.scope }}
@@ -51,10 +52,10 @@ jobs:
   test-java:
     needs: plan
     if: contains(fromJSON('["full","modules","module-tests","queue-tests","app"]'), needs.plan.outputs.scope)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # The real JVM cluster runs independently in test-jvm-cluster.
     timeout-minutes: 60
-    env:
+    env: &containerd-env
       ORG_GRADLE_PROJECT_containerdMavenLocal: 'true'
       GRADLE_OPTS: -Dmaven.repo.local=${{ github.workspace }}/.gradle/containerd-m2
     steps:
@@ -76,24 +77,28 @@ jobs:
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.18.4
-      - name: Read containerd dependency revisions
+      - &read-deps
+        name: Read containerd dependency revisions
         id: containerd-dependencies
         run: |
           source deploy/containerd-rootless/dependencies.env
           printf 'libcni=%s\ncontainerd=%s\n' "$LIBCNI_JAVA_REV" "$CONTAINERD_JAVA_REV" >> "$GITHUB_OUTPUT"
-      - name: Check out libcni-java
+      - &checkout-libcni
+        name: Check out libcni-java
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Nanofaas/libcni-java
           ref: ${{ steps.containerd-dependencies.outputs.libcni }}
           path: .gradle/ci-sources/libcni-java
-      - name: Check out containerd-java
+      - &checkout-containerd
+        name: Check out containerd-java
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Nanofaas/containerd-java
           ref: ${{ steps.containerd-dependencies.outputs.containerd }}
           path: .gradle/ci-sources/containerd-java
-      - name: Build containerd dependencies
+      - &build-deps
+        name: Build containerd dependencies
         run: bash scripts/bootstrap-containerd-dependencies.sh .gradle/ci-sources/libcni-java .gradle/ci-sources/containerd-java
       - &one-shot-rust
         name: Set up Rust for the one-shot workload
@@ -146,10 +151,6 @@ jobs:
         if: needs.plan.outputs.scope == 'app' || needs.plan.outputs.scope == 'modules' || needs.plan.outputs.scope == 'module-tests' || needs.plan.outputs.scope == 'queue-tests'
         run: ./gradlew :control-plane:test -PcontrolPlaneModules=all
 
-      - name: Run release checks
-        if: *runtime
-        run: ./gradlew releaseChecks -PcontrolPlaneModules=all --continue
-
       - name: Check module boundaries with the full composition
         if: *runtime
         run: ./gradlew :control-plane:test --tests '*CoreArchitecture*' --tests '*ModuleBoundaryArchitectureTest' -PcontrolPlaneModules=all
@@ -188,10 +189,41 @@ jobs:
             **/build/reports/spotbugs/
           retention-days: 14
 
+  static-analysis:
+    needs: plan
+    if: *runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *containerd-env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'gradle'
+          cache-dependency-path: |
+            **/*.gradle*
+            **/gradle-wrapper.properties
+            gradle.properties
+            build.gradle
+            scripts/tests/test_release_gates.py
+      - *read-deps
+      - *checkout-libcni
+      - *checkout-containerd
+      - *build-deps
+      - name: Run release checks
+        run: ./gradlew releaseChecks -PcontrolPlaneModules=all --continue
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: spotbugs-${{ github.run_attempt }}
+          path: '**/build/reports/spotbugs/'
+
   test-jvm-cluster:
     needs: plan
     if: *runtime
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,8 +265,8 @@ jobs:
   # Java-lite's unused native target has a separate artifact decision. See ADR 238.
   test-native-artifact:
     needs: plan
-    if: *runtime
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -258,25 +290,10 @@ jobs:
             "$(sed -n 's/^graalvmJavaVersion=//p' gradle.properties)" community
           echo "JAVA_HOME=/opt/graalvm" >> "$GITHUB_ENV"
           echo "/opt/graalvm/bin" >> "$GITHUB_PATH"
-      - name: Read containerd dependency revisions
-        id: containerd-dependencies
-        run: |
-          source deploy/containerd-rootless/dependencies.env
-          printf 'libcni=%s\ncontainerd=%s\n' "$LIBCNI_JAVA_REV" "$CONTAINERD_JAVA_REV" >> "$GITHUB_OUTPUT"
-      - name: Check out libcni-java
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Nanofaas/libcni-java
-          ref: ${{ steps.containerd-dependencies.outputs.libcni }}
-          path: .gradle/ci-sources/libcni-java
-      - name: Check out containerd-java
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Nanofaas/containerd-java
-          ref: ${{ steps.containerd-dependencies.outputs.containerd }}
-          path: .gradle/ci-sources/containerd-java
-      - name: Build containerd dependencies
-        run: bash scripts/bootstrap-containerd-dependencies.sh .gradle/ci-sources/libcni-java .gradle/ci-sources/containerd-java
+      - *read-deps
+      - *checkout-libcni
+      - *checkout-containerd
+      - *build-deps
       - name: Compile the control plane natively
         run: ./gradlew :control-plane:nativeCompile -PcontrolPlaneModules="$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)"
         env:
@@ -309,7 +326,7 @@ jobs:
   test-tools:
     needs: plan
     if: *full
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -341,27 +358,30 @@ jobs:
 
   release-gate:
     if: ${{ always() }}
-    needs: [plan, test-java, test-jvm-cluster, test-native-artifact, test-tools]
-    runs-on: ubuntu-latest
+    needs: [plan, static-analysis, test-java, test-jvm-cluster, test-native-artifact, test-tools]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check required jobs and planned exclusions
         env:
           SCOPE: ${{ needs.plan.outputs.scope }}
+          NATIVE: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
           JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
           python3 - <<'PY'
           import json, os, sys
           results = json.loads(os.environ['JOB_RESULTS'])
-          jobs = {'plan', 'test-java', 'test-jvm-cluster', 'test-native-artifact',
+          jobs = {'plan', 'static-analysis', 'test-java', 'test-jvm-cluster', 'test-native-artifact',
                   'test-tools'}
           required = {
               'docs': {'plan'}, 'reused': {'plan'},
               'app': {'plan', 'test-java'}, 'module-tests': {'plan', 'test-java'},
               'queue-tests': {'plan', 'test-java'},
-              'modules': {'plan', 'test-java', 'test-jvm-cluster', 'test-native-artifact'},
-              'full': jobs,
+              'modules': {'plan', 'test-java', 'test-jvm-cluster', 'static-analysis'},
+              'full': jobs - {'test-native-artifact'},
           }[os.environ['SCOPE']]
+          if os.environ['NATIVE'] == 'true':
+              required.add('test-native-artifact')
           expected = {key: 'success' if key in required else 'skipped' for key in jobs}
           actual = {name: job['result'] for name, job in results.items()}
           if actual != expected:

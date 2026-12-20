@@ -207,8 +207,10 @@ module set. Each verifier restores that exact key and runs Gradle with
 needs an additional artifact, update [the preparation script](gradle/ci-dependencies.gradle).
 The main release and native workflows manage their own dependencies.
 
-The main CI runs the JVM one-shot cluster alongside the Java suite.
-Both jobs must pass the release gate. The cluster job publishes its own
+On Linux AMD64, the Java suite, JVM one-shot cluster and static analysis run
+in parallel for runtime changes. The release gate requires each selected job.
+Native compilation and native cluster tests run on version tags and manual
+runs of the nanoFaaS CI workflow. Use a manual run before merging native changes. The cluster job publishes its own
 JUnit results and diagnostics even on failure.
 
 <details>
