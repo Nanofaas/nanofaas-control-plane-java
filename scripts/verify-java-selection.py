@@ -318,7 +318,7 @@ def verify(case, root, flags):
             'dependencies { implementation platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}") }\n'
         )
         write(strategy_manifest, strategy_build + "dependencies { implementation project(':execution-runtime-api') }\n")
-    recipe = {"schemaVersion": 2, "name": "sparse-" + case,
+    recipe = {"schemaVersion": 3, "name": "sparse-" + case,
               "controlPlane": {"modules": modules, "build": {"mode": "jvm"}}, "cli": {"build": {"mode": "jvm"}}}
     write(root / "selection.yaml", json.dumps(recipe))
     gradle = ["./gradlew", *flags, "-PnanofaasRole=java", "-Precipe=selection.yaml"]

@@ -126,7 +126,7 @@ jobs:
           DOCKER_HOST: unix:///nonexistent/nanofaas-cli-only.sock
         run: |
           for recipe in cli-core cli-admin cli-offload; do
-            ./gradlew :nanofaas-cli:spotbugsMain :nanofaas-cli:test assembleRecipeCli -Precipe="recipes/$recipe.yaml"
+            ./gradlew :nanofaas-cli:spotbugsMain :nanofaas-cli:test assembleRecipeCli -PnanofaasRole=java -Precipe="recipes/$recipe.yaml"
           done
           python3 scripts/verify-recipe-cli.py
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -138,7 +138,7 @@ jobs:
         run: uv run --python 3.12 --with pyyaml python scripts/verify-cli-api.py
 
       # --continue: one failing module must not hide the others' results.
-      # Keep the monorepo test suites active until the last legacy recipe is migrated.
+      # Keep the monorepo test suites active while NanoLab uses bundled projects.
       - name: Run Tests
         if: &full needs.plan.outputs.scope == 'full'
         run: ./gradlew test --continue -PnanofaasLegacyCatalog=true

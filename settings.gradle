@@ -31,14 +31,21 @@ rootProject.name = 'nanofaas'
 
 apply from: 'gradle/protocol-sdk.gradle'
 
-// Keep the commands used by pre-migration NanoLab until the last mixed recipe moves.
-// A Java-role build never registers the bundled projects.
+// The published plugin still reads older schemas. Drop this guard once the pin requires v3.
+def recipePath = gradle.startParameter.projectProperties['recipe']
+if (recipePath != null) {
+    def recipe = new it.unimib.datai.nanofaas.gradle.RecipeReader().read(
+            file(recipePath).toPath(), gradle.startParameter.projectProperties['recipeTag'])
+    if (recipe.declaredVersion() != 3) {
+        throw new GradleException("${recipePath}: Java recipes require schemaVersion: 3")
+    }
+}
+
+// Explicit catalog tasks remain available to NanoLab during migration.
 def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }
 def catalogTask = requested.any { it ==~ /(functions|services|sdks):.+/ }
-def legacyRecipe = requested.contains('listRecipeFunctions') ||
-        (providers.gradleProperty('recipe').isPresent() &&
-                requested.any { it in ['validateRecipe', 'assembleRecipe', 'publishRecipe'] })
-def legacyDefault = catalogTask || (legacyRecipe && file('sdks/java/build.gradle').isFile())
+def legacyDefault = catalogTask ||
+        (requested.contains('listRecipeFunctions') && file('sdks/java/build.gradle').isFile())
 if (!providers.gradleProperty('nanofaasRole').isPresent() &&
         providers.gradleProperty('nanofaasLegacyCatalog').map { it.toBoolean() }.getOrElse(legacyDefault)) {
     apply from: 'gradle/legacy-catalog.gradle'
