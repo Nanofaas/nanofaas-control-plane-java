@@ -58,20 +58,19 @@ class WarmEchoAotTest {
         }
     }
 
-    @ParameterizedTest(name = "control plane {0}, warm-echo {1}, {2}")
+    @ParameterizedTest(name = "warm-echo {0}, {1}")
     @CsvSource({
-            "jvm, native, assembleRecipe, true",
-            "jvm, native, publishRecipe, true",
-            "native, jvm, assembleRecipe, false",
-            "native, jvm, publishRecipe, false"})
-    void recipeModeDecidesServiceAot(String controlPlane, String service, String task, boolean aot) throws IOException {
+            "native, assembleRecipe, true",
+            "native, publishRecipe, true",
+            "jvm, assembleRecipe, false",
+            "jvm, publishRecipe, false"})
+    void recipeModeDecidesServiceAot(String service, String task, boolean aot) throws IOException {
         write("recipe.yaml", """
-                schemaVersion: 2
+                schemaVersion: 3
                 name: demo
                 registry: {repository: registry.example/team, tag: t}
-                controlPlane: {modules: [], build: {mode: %s}}
                 services: [{name: warm-echo, sdk: java, build: {mode: %s}, container: {image: echo}}]
-                """.formatted(controlPlane, service));
+                """.formatted(service));
 
         // Plan the Linux image build without depending on the machine running TestKit.
         String output = runner(task, "--dry-run", "-Precipe=recipe.yaml", "-Dos.name=Linux").build().getOutput();

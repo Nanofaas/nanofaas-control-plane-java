@@ -332,17 +332,14 @@ implementazioni di funzione impacchettare con esso. Una ricetta non avvia il
 control plane, non registra funzioni e non deploya nulla: produce artefatti e
 immagini, e si ferma.
 
-Lo schema corrente \`e la versione~2 (\code{recipe-v2.schema.json}); un file
-\code{schemaVersion: 1} continua a essere validato contro lo schema v1
-congelato e non pu\`o usare i campi che la v2 aggiunge. Il plugin sceglie lo
-schema che il file nomina e lo legge da una copia impacchettata: non scarica
-mai nulla.
+Lo schema corrente \`e la versione~3 (\code{recipe-v3.schema.json}).
+Il plugin legge una copia inclusa nel proprio archivio.
+Le ricette miste, fra cui \code{local-demo.yaml}, si eseguono dalla
+piattaforma. Nel repository Java si possono costruire server e CLI.
 
-\begin{lstlisting}[language=bash, caption={I quattro comandi delle ricette.}]
-./gradlew listRecipeFunctions                              # catalogo, senza ricetta
-./gradlew validateRecipe -Precipe=recipes/local-demo.yaml  # valida e mostra l'anteprima
-./gradlew assembleRecipe -Precipe=recipes/local-demo.yaml  # artefatti + immagini, senza push
-./gradlew publishRecipe  -Precipe=recipes/local-demo.yaml  # assembla tutto, poi pubblica
+\begin{lstlisting}[language=bash, caption={Una ricetta Java con CLI.}]
+./gradlew validateRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
+./gradlew assembleRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
 \end{lstlisting}
 
 \begin{center}
@@ -478,7 +475,7 @@ guasto che una matrice multi-architettura rende possibile.
 \subsection{Il report di distribuzione}
 
 \code{assembleRecipe} scrive \code{distribution.json}, con
-\code{schemaVersion: 2} per ogni ricetta, v1 compresa (la versione~2 aggiunge
+\code{schemaVersion: 2} per le ricette v3 (la versione~2 aggiunge
 soltanto campi, quindi un lettore dei campi v1 non vede differenze). Registra:
 nome della ricetta e SHA-256 del file; tag effettivo; revisione Git e stato
 \emph{dirty} (\code{"source": null} se Git manca); moduli risolti; per ogni

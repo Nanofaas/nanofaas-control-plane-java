@@ -18,6 +18,8 @@ RECIPES = {
 def verify_cli_archive(name, selected, modules):
     directory = ROOT / "build/recipe-cli" / name
     report = json.loads((directory / "distribution.json").read_text())
+    assert report["schemaVersion"] == 2
+    assert report["recipe"]["schemaVersion"] == 3
     assert set(report["modules"]).intersection(modules) == selected, report["modules"]
     [component] = report["components"]
     assert component["kind"] == "cli"

@@ -108,3 +108,15 @@ def test_one_shot_recipes_only_select_the_java_host():
         tasks = {line.split()[0] for line in graph.splitlines() if line.startswith(":")}
         assert {":control-plane:bootJar", ":control-plane-modules:offload:oneShotE2e"} <= tasks
         assert not any(task.startswith(":functions:") for task in tasks)
+
+
+def test_java_host_rejects_old_recipe_schemas(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    recipe = tmp_path / "old.yaml"
+    for version in (1, 2):
+        recipe.write_text(f"schemaVersion: {version}\nname: old\n"
+                          "controlPlane: {modules: [], build: {mode: jvm}}\n")
+        result = subprocess.run(["./gradlew", "--console=plain", "validateRecipe",
+                                 f"-Precipe={recipe}"], cwd=root, text=True, capture_output=True)
+        assert result.returncode != 0
+        assert "schemaVersion: 3" in result.stderr

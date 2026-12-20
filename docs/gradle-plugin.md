@@ -36,7 +36,7 @@ Java uses `nanofaasGradlePluginVersion` for the published marker and
 
 | Location | Responsibility |
 | --- | --- |
-| External plugin repository | Module discovery and constraints, OpenAPI composition, recipe build logic, recipe v1/v2/v3 JSON Schemas and plugin tests |
+| External plugin repository | Module discovery and constraints, OpenAPI composition, recipe build logic, recipe v3 JSON Schema and plugin tests |
 | `deploy/recipes/Dockerfile.jvm` and `Dockerfile.native` | NanoFaaS packaging and runtime-image policy |
 | `tools/native-java/` and `scripts/install-graalvm.sh` | NanoFaaS native container builder and GraalVM installation |
 | `tools/build-tests/` | Tests of NanoFaaS's actual module descriptors and warm-echo scripts |
@@ -53,10 +53,8 @@ policy therefore does not require releasing the Gradle plugin.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
-For a mixed v2 recipe that builds a Rust control plane, pass
-`-PnanofaasRustDir=/path/to/nanofaas-control-plane-rust`. Relative paths
-start at the Gradle project root. As of 0.1.13 the plugin rejects a
-missing or blank checkout before running Cargo.
+Build mixed v3 distributions in the [platform checkout](https://github.com/Nanofaas/nanofaas).
+This Java checkout requires recipe schema v3 even with plugin 0.1.13.
 
 Version `0.1.2` introduced support for `build.native.maxHeap` and for the shared
 Dockerfile used by one-shot Rust functions.
@@ -94,7 +92,7 @@ Clone the plugin beside NanoFaaS, then select the checkout explicitly:
 
 ```bash
 git clone https://github.com/Nanofaas/nanofaas-gradle-plugin.git ../nanofaas-gradle-plugin
-./gradlew validateRecipe -Precipe=recipes/local-demo.yaml \
+./gradlew validateRecipe -Precipe=recipes/cli-core.yaml -PnanofaasRole=java \
   -PnanofaasGradlePluginDir=../nanofaas-gradle-plugin
 ./gradlew -p tools/build-tests test \
   -PnanofaasGradlePluginDir=../nanofaas-gradle-plugin

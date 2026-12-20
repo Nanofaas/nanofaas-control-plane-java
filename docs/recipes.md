@@ -9,20 +9,23 @@ see [plugin versions and local development](gradle-plugin.md).
 A recipe never starts the control plane, registers functions, or deploys anything.
 
 For a standalone Java server or CLI build, follow the [SDK checkout instructions](gradle-plugin.md)
-and pass `-PnanofaasRole=java`. The mixed examples below still target the original
-monorepo during migration. In that checkout, legacy recipe assembly and publication
-can still use bundled components. Set `-PnanofaasLegacyCatalog=true` to include
-them explicitly in other Gradle tasks.
+and pass `-PnanofaasRole=java`. Use schema v3 for every recipe. To rerun the
+forecasting and direct dispatch experiments on this branch, use the v3 inputs
+under `docs/experiments`. For historical reproduction use the original Git
+revision with its pinned plugin and original inputs.
 
-[`recipes/local-demo.yaml`](../recipes/local-demo.yaml) is a runnable example.
+Run examples combining a server with functions or services in the
+[platform checkout](https://github.com/Nanofaas/nanofaas), including
+[local-demo](https://github.com/Nanofaas/nanofaas/blob/main/recipes/local-demo.yaml)
+and [one-shot-multifunction-jvm](https://github.com/Nanofaas/nanofaas/blob/main/recipes/one-shot-multifunction-jvm.yaml).
 
 ## Distribution commands
 
+From this Java checkout, try a server with the optional CLI.
+
 ```bash
-./gradlew listRecipeFunctions                                     # catalog, no recipe needed
-./gradlew validateRecipe -Precipe=recipes/local-demo.yaml         # validation + preview, builds nothing
-./gradlew assembleRecipe -Precipe=recipes/local-demo.yaml         # artifacts + images, no push
-./gradlew publishRecipe  -Precipe=recipes/local-demo.yaml         # assemble everything, then push
+./gradlew validateRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
+./gradlew assembleRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
 ```
 
 - `listRecipeFunctions` prints every implementation in this checkout: name, SDK, source
@@ -85,13 +88,13 @@ The fork case also checks rejection of skipped CLI tests and missing API tests.
 ### External modules
 
 Official projects inherit `nanofaasCoreVersion` from `gradle.properties`.
-Version 2 recipes also accept a relative path, a Git URL with a pinned commit,
+Version 3 recipes also accept a relative path, a Git URL with a pinned commit,
 or a Maven repository URL with a `group:artifact` source ZIP. Each requires an
 exact module version. Use a host builder and trusted sources, as Gradle
 executes the selected build scripts.
 
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: external-queues
 controlPlane:
   build: {mode: jvm}
@@ -141,7 +144,7 @@ Recipe builds run CLI tests without a Docker daemon. Run
 `./gradlew :nanofaas-cli:test` without `-Precipe` to include the deployment
 integration tests that build and inspect real Docker images.
 
-For full assembly, opt in with this top-level v2 field.
+For full assembly, opt in with this top-level v3 field.
 
 ```yaml
 cli:
@@ -273,20 +276,18 @@ Place module-specific resources such as GraalVM reflection metadata under
 ## Recipe format
 
 The current schema is
-[`recipe-v2.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v2.schema.json).
-The plugin picks the schema that the file's `schemaVersion` names, validates against the
-copy packaged with it, and never downloads a schema. A `schemaVersion: 1` file is validated
-against the frozen
-[`recipe-v1.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v1.schema.json)
-and keeps working unchanged; it cannot use the fields v2 adds. Add this line at the top of a
-recipe to get completion and checks in editors that use the YAML language server:
+[`recipe-v3.schema.json`](https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v3.schema.json).
+Validation uses the schema packaged with the plugin. To enable editor
+completion, add the following comment to a recipe.
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v2.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Nanofaas/nanofaas-gradle-plugin/v0.1.13/src/main/resources/recipes/recipe-v3.schema.json
 ```
 
+The following mixed example targets the platform.
+
 ```yaml
-schemaVersion: 2
+schemaVersion: 3
 name: demo                         # lowercase words joined by '-'
 
 registry:                          # optional; required by publishRecipe
@@ -302,7 +303,6 @@ controlPlane:
     builder: container             # host (default) | container; see "Native builds"
     variant: native-os             # optional build identity; needs build-metadata
     native: {optimization: s}      # native mode only; see "Native options"
-  jvm: {args: [...]}               # jvm mode only
   container: {image: control-plane}                       # optional
   config:                          # optional Spring configuration
     nanofaas: {metrics: {profile: basic}}
@@ -563,7 +563,7 @@ The images set the same variable to `/app/config/recipe.yaml`.
 
 ## The report
 
-`distribution.json` has `schemaVersion: 2` for every recipe, v1 included. It records:
+`distribution.json` has `schemaVersion: 2` for v3 recipes. The nested `recipe.schemaVersion` is 3. The report records
 
 - the recipe's name and the SHA-256 of the recipe file
 - the effective tag

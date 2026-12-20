@@ -12,10 +12,3 @@ def test_explicit_legacy_tasks():
                                      cwd=ROOT, text=True)
     for task in tasks:
         assert task in output
-
-
-def test_legacy_recipe_assembly():
-    output = subprocess.check_output(
-        ["./gradlew", "--console=plain", "--dry-run", "assembleRecipe", "-Precipe=recipes/local-demo.yaml"],
-        cwd=ROOT, text=True)
-    assert ":functions:java:word-stats-lite:installDist" in output

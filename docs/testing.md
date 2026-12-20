@@ -70,32 +70,11 @@ Neither `LOCAL` nor `ECHO` is a valid registration value.
 
 ## Mixed Linux distribution
 
-Run [Legacy Java-root mixed distribution](https://github.com/Nanofaas/nanofaas/actions/workflows/legacy-mixed-distribution.yml)
-from the platform's Actions tab. Supply full lowercase commit SHAs in
-`java_sha` and `rust_sha`. The Java revision must contain the bundled
-catalog. The workflow uses the Gradle plugin pinned by that Java revision.
-Supply a full lowercase commit SHA in `plugin_sha` to add a candidate
-lane for the same schema-v2 recipe.
-
-Each lane uploads `distribution.json`, `artifact-manifest.json` and
-`assembly-result.json` under `legacy-mixed-distribution-published` or
-`legacy-mixed-distribution-candidate`. The reports record the Java, Rust
-and plugin inputs, recipe hash, local image IDs and the hashes of the
-staged and image-embedded Rust binaries.
-
-To reproduce the published assembly locally, start in the Java checkout
-on Linux with Java 25 and a dedicated local Docker daemon. Set `R` to
-the absolute path of the pinned Rust checkout and `TEST_DOCKER_SOCKET` to
-the daemon's absolute Unix socket path. The Rust checkout selects its
-own toolchain.
-
-```bash
-unset DOCKER_CONTEXT
-export DOCKER_HOST="unix://$TEST_DOCKER_SOCKET"
-(cd "$R" && cargo fetch --locked && cargo fetch --locked --manifest-path tools/architecture/Cargo.toml)
-./gradlew assembleRecipe -PnanofaasLegacyCatalog=true \
-  -Precipe="$R/recipes/gradle/local-demo-rust.yaml" -PnanofaasRustDir="$R"
-```
+Run [plugin compatibility](https://github.com/Nanofaas/nanofaas/actions/workflows/plugin-compatibility.yml)
+in the platform repository. Supply a full candidate commit SHA in `plugin_sha`
+to compare the published plugin and the plugin built from source with the
+same v3 mixed recipes. Use the original repository revisions and plugin
+when reproducing archived Java-root builds.
 
 Use the [required Platform BOM workflow](https://github.com/Nanofaas/nanofaas/actions/workflows/mixed-distribution.yml)
 for the compiled Rust core and two-queue Helm probes and the Docker

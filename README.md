@@ -35,9 +35,10 @@ existing checkout, pass both `-PnanofaasProtocolSdkDir=/path/to/sdk` and
 Each pin uses its own directory. Existing project-local clones are left untouched.
 
 Server and CLI builds do not need the bundled SDKs, functions or warm-echo.
-Use `-PnanofaasRole=java` to enforce server-only recipe selection. During
-migration the original mixed recipe commands and explicit `:functions:`,
-`:services:` and `:sdks:` tasks still use the bundled projects. To include
+Use `-PnanofaasRole=java` for Java server and CLI recipes (schema v3).
+Run mixed recipes such as [local-demo and one-shot-multifunction-jvm](https://github.com/Nanofaas/nanofaas/tree/main/recipes)
+in the platform checkout. Explicit `:functions:`, `:services:` and `:sdks:` tasks
+still use bundled projects during the NanoLab transition. To include
 those projects in the full test suite, run `./gradlew test -PnanofaasLegacyCatalog=true`.
 
 See [plugin versions and local development](docs/gradle-plugin.md).
@@ -282,12 +283,12 @@ JVM images use each module's Dockerfile on Distroless Java 25.
 <br>
 
 ```bash
-./gradlew validateRecipe -Precipe=recipes/local-demo.yaml
-./gradlew assembleRecipe -Precipe=recipes/local-demo.yaml
+./gradlew validateRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
+./gradlew assembleRecipe -PnanofaasRole=java -Precipe=recipes/cli-offload.yaml
 ```
 
 A recipe fixes the control-plane modules and configuration, the JVM or native
-build mode, and the functions to package with their images. See
+build mode and the optional CLI. See
 [distribution recipes](docs/recipes.md).
 
 </details>
