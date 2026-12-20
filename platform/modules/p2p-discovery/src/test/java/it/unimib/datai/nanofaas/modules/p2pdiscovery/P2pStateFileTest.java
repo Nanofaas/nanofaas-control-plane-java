@@ -14,6 +14,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class P2pStateFileTest {
     @TempDir Path dir;
 
+    @Test
+    void createsPrivateStateDirectoryOnPosix() throws Exception {
+        Path path = dir.resolve("private/p2p.yaml");
+        new P2pStateFile(path).saveState(new State("node", null, null, Map.of(), Map.of(), List.of()));
+        if (Files.getFileStore(dir).supportsFileAttributeView("posix")) {
+            assertThat(java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(path.getParent()))).isEqualTo("rwx------");
+        }
+    }
+
     private List<Path> backups() throws Exception {
         try (var s = Files.list(dir)) {
             return s.filter(f -> f.getFileName().toString().startsWith("p2p.yaml.corrupt")).sorted().toList();

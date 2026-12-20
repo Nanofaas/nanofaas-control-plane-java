@@ -65,29 +65,23 @@ class FunctionCatalogTest {
     }
 
     @Test
-    void loadsLegacyValidationPropertyAndRewritesOnlyResourceConfiguration() throws IOException {
+    void rejectsRemovedResourceValidationFlag() throws IOException {
         Path path = tempDir.resolve("functions.json");
         Files.writeString(path, """
                 {"schemaVersion":1,"functions":[{"spec":{"name":"legacy","image":"example:latest",
                   "resources":{"requests":{"cpu":0.05,"memoryMiB":128},
                     "limits":{"cpu":1,"memoryMiB":256},"requestWithinLimit":false}}}]}
                 """);
-        FunctionRegistry restored = new FunctionRegistry(catalog(path));
-        ResourceSpec resources = restored.get("legacy").orElseThrow().resources();
-        assertEquals(new ResourceQuantity(new BigDecimal("0.05"), 128), resources.requests());
-        assertEquals(new ResourceQuantity(BigDecimal.ONE, 256), resources.limits());
-        catalog(path).save(restored.listRegisteredForRecovery());
-        assertFalse(objectMapper.readTree(Files.readAllBytes(path)).get("functions").get(0)
-                .get("spec").get("resources").has("requestWithinLimit"));
+        assertThrows(IllegalStateException.class, () -> catalog(path).load());
     }
 
     @Test
-    void legacyValidationPropertyCannotBypassResourceLimits() throws IOException {
+    void rejectsInvalidResourceLimits() throws IOException {
         Path path = tempDir.resolve("functions.json");
         Files.writeString(path, """
                 {"schemaVersion":1,"functions":[{"spec":{"name":"invalid","image":"example:latest",
                   "resources":{"requests":{"cpu":2,"memoryMiB":512},
-                    "limits":{"cpu":1,"memoryMiB":256},"requestWithinLimit":true}}}]}
+                    "limits":{"cpu":1,"memoryMiB":256}}}}]}
                 """);
         IllegalStateException failure = assertThrows(IllegalStateException.class, () -> catalog(path).load());
         assertEquals("Function catalog contains an invalid function: invalid", failure.getMessage());

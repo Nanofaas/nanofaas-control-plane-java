@@ -633,6 +633,15 @@ intact. If startup has already failed, use the previous binary with the
 original file to complete the migration. Keep test catalogs separate from
 production volumes.
 
+Check each explicit `timeoutMs` before restarting. Registration, PATCH and
+catalog loading all require 1 to 300000 ms. Correct out-of-range values
+through the running server first. An invalid snapshot blocks startup and
+remains unchanged.
+
+For Docker deployments, recreate replicas with unhashed name prefixes before
+upgrading. Reconciliation requires the exact hashed prefix and replica name.
+The provider refuses to adopt or delete containers with mismatched identities.
+
 #### Restore semantics
 
 An absent file is a normal empty first start: the
@@ -648,18 +657,20 @@ The control plane retries its reconcile every
 `nanofaas.registry.restore-retry-interval` (default `30s`) and publishes the
 function as soon as one succeeds. Deleting it meanwhile ends the retries.
 
-Resource requests and limits survive catalog round trips. The derived validation
-property `resources.requestWithinLimit` is not written. Catalogs from earlier
-versions containing that property are accepted without manual editing; its value
-is ignored and validation is recomputed from the actual requests and limits.
-The next catalog mutation writes the corrected representation. Unknown resource
-configuration fields and invalid resource values still fail restoration.
+Only `resources.requests` and `resources.limits` are accepted. Before upgrading,
+back up any existing catalog and remove `resources.requestWithinLimit` from
+each affected specification. Validation uses the configured quantities.
 
-**Security.** The catalog serializes each function's spec, including its
-environment variables, in plaintext. On POSIX the parent directory is written
-with mode `0700` and the file with mode `0600` (owner-only), and writes are
-atomic (temp file + rename) so a crash cannot leave a truncated catalog. The
-control plane runs as the distroless non-root user (UID/GID `65532`); treat
+The catalog and P2P state use the same atomic replacement procedure. The writer
+syncs a temporary file before renaming it and syncs its directory afterwards.
+`NotCommitted` means replacement failed before the file became visible.
+`CommitUncertain` means the replacement is visible but the directory sync
+failed. Check the on-disk state before retrying.
+
+**Security.** The catalog includes environment variables in plaintext.
+On POSIX the writer requests mode `0700` for newly created directories and
+`0600` for files. Existing directory permissions are unchanged.
+The control plane runs as the distroless non-root user (UID/GID `65532`). Treat
 the backing volume as sensitive and secure it accordingly, and back it up —
 it is the source of truth for registered functions.
 

@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
 import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
-import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigExtension;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection;
@@ -107,7 +106,7 @@ class RuntimeConfigServiceTest {
     }
 
     @Test
-    void failedSuccessMetricRestoresStateWithoutAdvancingRevision() {
+    void metricFailureKeepsCommittedValueAndRevision() {
         TestExtension extension = new TestExtension("queue", 1);
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         meterRegistry.config().meterFilter(new MeterFilter() {
@@ -120,10 +119,9 @@ class RuntimeConfigServiceTest {
         RuntimeConfigService service = new RuntimeConfigService(
                 new RuntimeConfigRegistry(List.of(extension)), meterRegistry);
 
-        assertThatThrownBy(() -> service.update(0, "queue", NEW_VALUE))
-                .isInstanceOf(RuntimeConfigApplyException.class);
-        assertThat(extension.value).isEqualTo(1);
-        assertThat(service.getSnapshot().revision()).isZero();
+        assertThat(service.update(0, "queue", NEW_VALUE).revision()).isOne();
+        assertThat(extension.value).isEqualTo(2);
+        assertThat(service.getSnapshot().revision()).isOne();
     }
 
     @Test
@@ -145,7 +143,7 @@ class RuntimeConfigServiceTest {
 
         assertThat(thrown).isInstanceOf(RuntimeConfigApplyException.class);
         assertThat(thrown.getCause()).hasMessage("boom");
-        assertThat(thrown.getCause().getSuppressed())
+        assertThat(thrown.getSuppressed())
                 .singleElement()
                 .satisfies(failure -> assertThat(failure).hasMessage("failure metrics boom"));
         assertThat(extension.value).isEqualTo(1);
@@ -170,7 +168,7 @@ class RuntimeConfigServiceTest {
 
     @Test
     void snapshotFailureOccursBeforeSchedulerCommit() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         var change = mock(PreparedRuntimeConfigChange.class);
         var other = mock(RuntimeConfigExtension.class);
         when(extension.namespace()).thenReturn("scheduler");
@@ -190,13 +188,12 @@ class RuntimeConfigServiceTest {
                 .isInstanceOf(RuntimeConfigApplyException.class);
         verify(change, never()).commit();
         verify(change).close();
-        verify(extension, never()).restore(any());
         assertThat(service.getSnapshot().revision()).isZero();
     }
 
     @Test
     void meterFailureAfterActivationDoesNotRevertOrLeaveStaleRevision() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         var change = mock(PreparedRuntimeConfigChange.class);
         when(extension.namespace()).thenReturn("scheduler");
         when(extension.validate(any())).thenReturn(List.of());
@@ -217,12 +214,11 @@ class RuntimeConfigServiceTest {
         assertThat(updated.revision()).isOne();
         assertThat(service.getSnapshot().revision()).isOne();
         verify(change).commit();
-        verify(extension, never()).restore(any());
     }
 
     @Test
     void staleRevisionNeverPreparesTheChange() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         when(extension.namespace()).thenReturn("scheduler");
         var service = new RuntimeConfigService(new RuntimeConfigRegistry(List.of(extension)),
                 new SimpleMeterRegistry());
@@ -237,7 +233,7 @@ class RuntimeConfigServiceTest {
 
     @Test
     void invalidPatchIsRejectedWithoutPreparing() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         when(extension.namespace()).thenReturn("scheduler");
         when(extension.validate(any())).thenReturn(List.of("strategy must be one of the available strategies"));
         var service = new RuntimeConfigService(new RuntimeConfigRegistry(List.of(extension)),
@@ -253,7 +249,7 @@ class RuntimeConfigServiceTest {
 
     @Test
     void failedPrepareLeavesRevisionUnchanged() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         when(extension.namespace()).thenReturn("scheduler");
         when(extension.validate(any())).thenReturn(List.of());
         when(extension.prepare(any())).thenThrow(new IllegalArgumentException("cannot prepare"));
@@ -266,7 +262,7 @@ class RuntimeConfigServiceTest {
 
     @Test
     void noOpPreparedUpdateStillAdvancesRevisionOnce() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         var change = mock(PreparedRuntimeConfigChange.class);
         when(extension.namespace()).thenReturn("scheduler");
         when(extension.validate(any())).thenReturn(List.of());
@@ -284,7 +280,7 @@ class RuntimeConfigServiceTest {
 
     @Test
     void failureInAnyOtherNamespaceDuringSnapshotLeavesRevisionAndStateUnchanged() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         var change = mock(PreparedRuntimeConfigChange.class);
         var ok1 = mock(RuntimeConfigExtension.class);
         var failing = mock(RuntimeConfigExtension.class);
@@ -314,7 +310,7 @@ class RuntimeConfigServiceTest {
 
     @Test
     void cleanupFailureAfterSuccessfulCommitDoesNotFailTheUpdate() {
-        var extension = mock(PreparedRuntimeConfigExtension.class);
+        var extension = mock(RuntimeConfigExtension.class);
         var change = mock(PreparedRuntimeConfigChange.class);
         when(extension.namespace()).thenReturn("scheduler");
         when(extension.validate(any())).thenReturn(List.of());
@@ -331,7 +327,6 @@ class RuntimeConfigServiceTest {
         verify(change).commit();
     }
 
-    // --- SchedulerRuntimeConfigExtension: the production PreparedRuntimeConfigExtension ---
 
     @Test
     void schedulerExtensionSnapshotReflectsControl() {
@@ -404,7 +399,6 @@ class RuntimeConfigServiceTest {
         private int value;
         private boolean fail;
         private boolean failSnapshotAfterApply;
-        private boolean snapshotFailurePending;
 
         private TestExtension(String namespace, int value) {
             this.namespace = namespace;
@@ -413,20 +407,18 @@ class RuntimeConfigServiceTest {
 
         @Override public String namespace() { return namespace; }
         @Override public Map<String, Object> snapshot() {
-            if (snapshotFailurePending) throw new IllegalStateException("snapshot boom");
             return Map.of("value", value);
         }
         @Override public List<String> validate(Map<String, Object> patch) {
             return patch.containsKey("invalid") ? List.of("invalid") : List.of();
         }
-        @Override public void apply(Map<String, Object> patch) {
-            value = ((Number) patch.get("value")).intValue();
-            if (fail) throw new IllegalStateException("boom");
-            snapshotFailurePending = failSnapshotAfterApply;
-        }
-        @Override public void restore(Map<String, Object> snapshot) {
-            value = ((Number) snapshot.get("value")).intValue();
-            snapshotFailurePending = false;
+        @Override public PreparedRuntimeConfigChange prepare(Map<String, Object> patch) {
+            int next = ((Number) patch.get("value")).intValue();
+            if (failSnapshotAfterApply) throw new IllegalStateException("snapshot boom");
+            return new PreparedRuntimeConfigChange.Publication(Map.of("value", next), () -> {
+                if (fail) throw new IllegalStateException("boom");
+                value = next;
+            });
         }
     }
 }

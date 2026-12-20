@@ -15,16 +15,17 @@ public interface InvocationRouter {
     String OFFLOAD_FAILED_CODE = "OFFLOAD_FAILED";
     String OFFLOAD_TIMEOUT_CODE = "OFFLOAD_TIMEOUT";
 
-    default PlannedInvocationRoute planRoute(InvocationTask task, OffloadContext context) {
+    /** Empty selects ordinary admission with the function's offload policy. */
+    default java.util.Optional<PlannedInvocationRoute> planRoute(InvocationTask task, OffloadContext context) {
         if (context.invalidMetadata()) {
-            return PlannedInvocationRoute.reject("invalid native offload metadata");
+            return java.util.Optional.of(PlannedInvocationRoute.reject("invalid native offload metadata"));
         }
-        if (context.metadata() != null) {
-            return "cloud".equals(context.metadata().assignment())
-                    ? PlannedInvocationRoute.local("cloud")
-                    : PlannedInvocationRoute.reject("native assignment gateway unavailable");
+        if (context.metadata() == null) {
+            return java.util.Optional.empty();
         }
-        return PlannedInvocationRoute.legacy();
+        return java.util.Optional.of("cloud".equals(context.metadata().assignment())
+                ? PlannedInvocationRoute.local("cloud")
+                : PlannedInvocationRoute.reject("native assignment gateway unavailable"));
     }
 
     default Publisher<PlannedRemoteResult> invokePlannedRemote(InvocationTask task, PlannedInvocationRoute route,

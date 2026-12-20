@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
+import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.AdmissionLimitsControl;
 
@@ -37,7 +38,10 @@ final class ControlPlaneRuntimeConfigExtension implements RuntimeConfigExtension
 
     @Override
     public Map<String, Object> snapshot() {
-        AdmissionLimitsControl.Snapshot current = limits.limits();
+        return snapshotOf(limits.limits());
+    }
+
+    private static Map<String, Object> snapshotOf(AdmissionLimitsControl.Snapshot current) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put(RATE_MAX_PER_SECOND, current.rateMaxPerSecond());
         result.put(EXECUTIONS_GLOBAL, current.executions().global());
@@ -90,23 +94,15 @@ final class ControlPlaneRuntimeConfigExtension implements RuntimeConfigExtension
     }
 
     @Override
-    public void apply(Map<String, Object> patch) {
+    public PreparedRuntimeConfigChange prepare(Map<String, Object> patch) {
         Map<String, Object> candidate = new LinkedHashMap<>(snapshot());
         candidate.putAll(patch);
-        applyComplete(candidate);
-    }
-
-    @Override
-    public void restore(Map<String, Object> snapshot) {
-        applyComplete(snapshot);
-    }
-
-    private void applyComplete(Map<String, Object> values) {
-        limits.updateLimits(new AdmissionLimitsControl.Snapshot(
-                Math.toIntExact(requiredLong(values, RATE_MAX_PER_SECOND)),
-                pair(values, EXECUTIONS_GLOBAL, EXECUTIONS_PER_FUNCTION),
-                pair(values, CANONICAL_INPUT_GLOBAL, CANONICAL_INPUT_PER_FUNCTION),
-                pair(values, WAITERS_GLOBAL, WAITERS_PER_FUNCTION)));
+        var next = new AdmissionLimitsControl.Snapshot(
+                Math.toIntExact(requiredLong(candidate, RATE_MAX_PER_SECOND)),
+                pair(candidate, EXECUTIONS_GLOBAL, EXECUTIONS_PER_FUNCTION),
+                pair(candidate, CANONICAL_INPUT_GLOBAL, CANONICAL_INPUT_PER_FUNCTION),
+                pair(candidate, WAITERS_GLOBAL, WAITERS_PER_FUNCTION));
+        return new PreparedRuntimeConfigChange.Publication(snapshotOf(next), () -> limits.updateLimits(next));
     }
 
     private static AdmissionLimitsControl.Pair pair(Map<String, Object> values, String global, String perFunction) {

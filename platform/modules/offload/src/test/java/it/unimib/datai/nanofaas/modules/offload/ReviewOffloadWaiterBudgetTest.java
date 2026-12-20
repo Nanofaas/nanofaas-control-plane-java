@@ -28,10 +28,10 @@ class ReviewOffloadWaiterBudgetTest {
         try { // NOSONAR (java:S2093): resets the global virtual scheduler
             var remote = Sinks.<ClientResponse>one();
             var registry = new SimpleMeterRegistry();
-            var gateway = new DefaultOffloadGateway(new OffloadProperties(true, "http://remote", true),
-                    WebClient.builder().exchangeFunction(request -> remote.asMono()).build(), registry);
-            var store = ExecutionFixtures.store();
             var metrics = new Metrics(registry, new FunctionCapacityRegistry());
+            var gateway = new DefaultOffloadGateway(new OffloadProperties(true, "http://remote", true),
+                    () -> WebClient.builder().exchangeFunction(request -> remote.asMono()).build(), metrics);
+            var store = ExecutionFixtures.store();
             var generations = new FunctionCapacityRegistry();
             generations.register("fn", 1);
             var capacity = new InvocationCapacity(generations, 100, 100, 1_000_000, 1_000_000, 16);

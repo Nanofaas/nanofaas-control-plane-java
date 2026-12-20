@@ -42,28 +42,19 @@ import static org.mockito.Mockito.when;
 class ContainerLocalDeploymentProviderTest {
 
     @Test
-    void reconcileAdoptsOwnedLegacyPrefixAndKeepsItForScaleUp() {
+    void rejectsUnhashedPrefixWithoutTouchingContainers() {
         var adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:19001", true)));
         var proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         var provider = provider(adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(), new FixedPortAllocator(19002), name -> proxy);
-        var result = provider.reconcile(spec("echo", 1), 1,
-                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
-        provider.setReplicas("echo", 2);
-        assertThat(result.deploymentObjects()).containsEntry(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo");
-        assertThat(adapter.startedSpecs()).extracting(ContainerInstanceSpec::containerName)
-                .containsExactly("nanofaas-echo-r2");
+        var function = spec("echo", 1);
+        var objects = Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo");
+        assertThatThrownBy(() -> provider.reconcile(function, 1, objects))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("prefix");
+        assertThat(adapter.startedSpecs()).isEmpty();
         assertThat(adapter.removedContainers()).isEmpty();
-        var restarted = provider(adapter,
-                new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
-                new ReadyEndpointProbe(), new FixedPortAllocator(19003), name -> proxy);
-        var recovered = restarted.reconcile(spec("echo", 2), 2, result.deploymentObjects());
-        assertThat(recovered.deploymentObjects()).containsEntry(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo");
-        assertThat(recovered.deploymentObjects().get("invocationTargetInstance"))
-                .isNotEqualTo(result.deploymentObjects().get("invocationTargetInstance"));
-        assertThat(adapter.startedSpecs()).hasSize(1);
     }
 
     @Test
@@ -610,8 +601,8 @@ class ContainerLocalDeploymentProviderTest {
     void reconcile_adoptsHealthyOwnedContainersAndCreatesOnlyMissingReplicas() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
-                new ManagedContainer("nanofaas-echo-r2", 2, "http://127.0.0.1:31002", true)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, "http://127.0.0.1:31002", true)));
         RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -622,7 +613,7 @@ class ContainerLocalDeploymentProviderTest {
         );
 
         ProvisionResult result = provider.reconcile(spec("echo", 2), 2,
-                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
+                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo-092c79e8f80e559e"));
 
         assertThat(adapter.removedContainers()).isEmpty();
         assertThat(adapter.startedSpecs()).isEmpty();
@@ -638,8 +629,8 @@ class ContainerLocalDeploymentProviderTest {
     void reconcile_replacesOnlyUnhealthyOrMissingReplicas() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
-                new ManagedContainer("nanofaas-echo-r2", 2, null, false)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, null, false)));
         RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -650,11 +641,11 @@ class ContainerLocalDeploymentProviderTest {
         );
 
         provider.reconcile(spec("echo", 3), 3,
-                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
+                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo-092c79e8f80e559e"));
 
-        assertThat(adapter.removedContainers()).containsExactly("nanofaas-echo-r2");
+        assertThat(adapter.removedContainers()).containsExactly("nanofaas-echo-092c79e8f80e559e-r2");
         assertThat(adapter.startedSpecs().stream().map(ContainerInstanceSpec::containerName))
-                .containsExactly("nanofaas-echo-r2", "nanofaas-echo-r3");
+                .containsExactly("nanofaas-echo-092c79e8f80e559e-r2", "nanofaas-echo-092c79e8f80e559e-r3");
         assertThat(provider.getReplicaStatus("echo").readyReplicas()).isEqualTo(3);
         assertThat(proxy.backends()).containsExactly(
                 "http://127.0.0.1:31001",
@@ -667,9 +658,9 @@ class ContainerLocalDeploymentProviderTest {
     void reconcile_removesOnlyReplicasAboveThePersistedTarget() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
-                new ManagedContainer("nanofaas-echo-r2", 2, "http://127.0.0.1:31002", true),
-                new ManagedContainer("nanofaas-echo-r3", 3, "http://127.0.0.1:31003", true)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, "http://127.0.0.1:31002", true),
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r3", 3, "http://127.0.0.1:31003", true)));
         RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -680,9 +671,9 @@ class ContainerLocalDeploymentProviderTest {
         );
 
         provider.reconcile(spec("echo", 1), 1,
-                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
+                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo-092c79e8f80e559e"));
 
-        assertThat(adapter.removedContainers()).containsExactly("nanofaas-echo-r2", "nanofaas-echo-r3");
+        assertThat(adapter.removedContainers()).containsExactly("nanofaas-echo-092c79e8f80e559e-r2", "nanofaas-echo-092c79e8f80e559e-r3");
         assertThat(adapter.startedSpecs()).isEmpty();
         assertThat(proxy.backends()).containsExactly("http://127.0.0.1:31001");
         assertThat(provider.getReplicaStatus("echo").readyReplicas()).isEqualTo(1);
@@ -692,8 +683,8 @@ class ContainerLocalDeploymentProviderTest {
     void deprovision_removesDiscoveredOwnedContainersWhenRestoreDidNotBuildState() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
-                new ManagedContainer("nanofaas-echo-r2", 2, "http://127.0.0.1:31002", true)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, "http://127.0.0.1:31002", true)));
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -704,14 +695,14 @@ class ContainerLocalDeploymentProviderTest {
 
         provider.deprovision("echo");
 
-        assertThat(adapter.removedContainers()).containsExactly("nanofaas-echo-r1", "nanofaas-echo-r2");
+        assertThat(adapter.removedContainers()).containsExactly("nanofaas-echo-092c79e8f80e559e-r1", "nanofaas-echo-092c79e8f80e559e-r2");
     }
 
     @Test
     void reconcile_creationFailure_removesOnlyContainersCreatedDuringReconcile() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true)));
         RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -722,12 +713,12 @@ class ContainerLocalDeploymentProviderTest {
         );
 
         Throwable failure = catchThrowable(() -> provider.reconcile(spec("echo", 3), 3,
-                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo")));
+                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo-092c79e8f80e559e")));
 
         assertThat(failure).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("third replica failed");
         assertThat(adapter.removedContainers())
-                .containsExactly("nanofaas-echo-r3", "nanofaas-echo-r2");
+                .containsExactly("nanofaas-echo-092c79e8f80e559e-r3", "nanofaas-echo-092c79e8f80e559e-r2");
         assertThat(proxy.isClosed()).isTrue();
     }
 
@@ -735,7 +726,7 @@ class ContainerLocalDeploymentProviderTest {
     void reconcile_wrongPersistedPrefix_failsWithoutRemovingAdoptedContainers() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true)));
         RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -759,8 +750,8 @@ class ContainerLocalDeploymentProviderTest {
     void reconcile_duplicateReplicaIndex_failsWithoutRemovingAdoptedContainers() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31002", true)));
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31002", true)));
         RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -771,7 +762,7 @@ class ContainerLocalDeploymentProviderTest {
         );
 
         FunctionSpec functionSpec = spec("echo", 2);
-        Map<String, String> objects = Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo");
+        Map<String, String> objects = Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo-092c79e8f80e559e");
         assertThatThrownBy(() -> provider.reconcile(functionSpec, 2, objects))
                 .isInstanceOf(IllegalArgumentException.class);
 

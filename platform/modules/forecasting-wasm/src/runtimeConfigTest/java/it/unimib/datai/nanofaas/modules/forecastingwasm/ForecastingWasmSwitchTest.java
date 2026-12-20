@@ -40,10 +40,10 @@ class ForecastingWasmSwitchTest {
             assertThat(wasm.status()).isEqualTo(ForecastSnapshot.Status.AVAILABLE);
             assertThat(wasm.provider()).isEqualTo("holt_wasm");
             assertThat(wasm.rate()).isEqualTo(1.0);
-            namespace.apply(Map.of("provider","holt","holtLevel",0.7));
+            namespace.prepare(Map.of("provider","holt","holtLevel",0.7)).commit();
             var java=source.forecast(query);assertThat(java.provider()).isEqualTo("holt");
             assertThat(java.rate()).isEqualTo(wasm.rate());
-            namespace.apply(Map.of("provider","holt_wasm"));
+            namespace.prepare(Map.of("provider","holt_wasm")).commit();
             assertThat(source.forecast(query).provider()).isEqualTo("holt_wasm");
         });
     }

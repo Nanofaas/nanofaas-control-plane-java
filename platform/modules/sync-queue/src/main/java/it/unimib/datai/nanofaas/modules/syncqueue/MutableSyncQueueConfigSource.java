@@ -14,9 +14,7 @@ import java.util.Map;
  * <p>The five correlated settings are published as one immutable
  * {@link SyncQueueRuntimeDefaults} snapshot behind a single volatile reference, so a
  * concurrent reader (admission, queue timeout checks, the routing decision in the core
- * coordinator) never observes a partial combination of values mid-{@link #apply}/{@link
- * #restore}. A failed apply/restore leaves the previously published snapshot untouched:
- * no field is written until every value has been read and validated into the new record.
+ * coordinator) always observes one complete snapshot.
  */
 public final class MutableSyncQueueConfigSource implements SyncQueueConfigSource {
     // One spelling of each runtime key, shared with the validator: they were written
@@ -45,28 +43,29 @@ public final class MutableSyncQueueConfigSource implements SyncQueueConfigSource
     }
 
     public Map<String, Object> snapshot() {
-        SyncQueueRuntimeDefaults current = settings;
+        return snapshotOf(settings);
+    }
+
+    static Map<String, Object> snapshotOf(SyncQueueRuntimeDefaults current) {
         return Map.of(KEY_ENABLED, current.enabled(), KEY_ADMISSION_ENABLED, current.admissionEnabled(),
                 KEY_MAX_ESTIMATED_WAIT, current.maxEstimatedWait().toString(),
                 KEY_MAX_QUEUE_WAIT, current.maxQueueWait().toString(),
                 KEY_RETRY_AFTER_SECONDS, current.retryAfterSeconds());
     }
 
-    public void apply(Map<String, Object> values) {
-        Map<String, Object> merged = new HashMap<>(snapshot());
-        merged.putAll(values);
-        restore(merged);
-    }
-
-    public void restore(Map<String, Object> values) {
-        // Read and validate every field into locals BEFORE publishing, so a malformed
-        // or partial map throws with the previously published snapshot still intact.
+    SyncQueueRuntimeDefaults candidate(Map<String, Object> patch) {
+        Map<String, Object> values = new HashMap<>(snapshot());
+        values.putAll(patch);
         boolean enabled = (Boolean) values.get(KEY_ENABLED);
         boolean admissionEnabled = (Boolean) values.get(KEY_ADMISSION_ENABLED);
         Duration maxEstimatedWait = Duration.parse((String) values.get(KEY_MAX_ESTIMATED_WAIT));
         Duration maxQueueWait = Duration.parse((String) values.get(KEY_MAX_QUEUE_WAIT));
         int retryAfterSeconds = ((Number) values.get(KEY_RETRY_AFTER_SECONDS)).intValue();
-        settings = new SyncQueueRuntimeDefaults(enabled, admissionEnabled,
+        return new SyncQueueRuntimeDefaults(enabled, admissionEnabled,
                 maxEstimatedWait, maxQueueWait, retryAfterSeconds);
+    }
+
+    void activate(SyncQueueRuntimeDefaults next) {
+        settings = next;
     }
 }

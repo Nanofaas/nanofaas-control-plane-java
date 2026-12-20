@@ -630,7 +630,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
 
     /** Starts one replica's container without tracking it; the caller tracks it once it is ready. */
     private ReplicaState startReplica(FunctionState state, int replicaIndex) {
-        String containerName = stateContainerName(state, replicaIndex);
+        String containerName = containerName(state.spec.name(), replicaIndex);
         ContainerInstanceSpec instanceSpec = new ContainerInstanceSpec(
                 containerName,
                 state.spec.image(),
@@ -691,7 +691,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         String expected = containerNamePrefix(functionName);
         String persisted = deploymentObjects == null ? null
                 : deploymentObjects.get(ProvisionResult.CONTAINER_NAME_PREFIX);
-        if (persisted == null || persisted.isBlank() || (!expected.equals(persisted) && !legacyContainerNamePrefix(functionName).equals(persisted))) {
+        if (!expected.equals(persisted)) {
             throw new IllegalArgumentException("Persisted container name prefix '" + persisted
                     + "' does not match function '" + functionName + "'");
         }
@@ -719,8 +719,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 throw new IllegalArgumentException("Managed container '" + container.name()
                         + "' has an invalid replica index");
             }
-            String expectedName = prefix.equals(containerNamePrefix(functionName))
-                    ? containerName(functionName, container.replicaIndex()) : prefix + "-r" + container.replicaIndex();
+            String expectedName = containerName(functionName, container.replicaIndex());
             if (!container.name().equals(expectedName)) {
                 throw new IllegalArgumentException("Managed container '" + container.name()
                         + "' does not match the persisted prefix '" + prefix + "'");
@@ -742,7 +741,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         for (int replicaIndex = 1; replicaIndex <= desiredReplicas; replicaIndex++) {
             if (!state.replicas.containsKey(replicaIndex)) {
                 addReplica(state, replicaIndex);
-                createdDuringReconcile.add(stateContainerName(state, replicaIndex));
+                createdDuringReconcile.add(containerName(state.spec.name(), replicaIndex));
             }
         }
         pushProxyConfig(state);
@@ -792,15 +791,6 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         objects.put(ProvisionResult.CONTAINER_NAME_PREFIX, state.prefix);
         objects.put(DEPLOYMENT_INSTANCE, state.instance);
         return Map.copyOf(objects);
-    }
-
-    private String stateContainerName(FunctionState state, int replicaIndex) {
-        return state.prefix.equals(containerNamePrefix(state.spec.name()))
-                ? containerName(state.spec.name(), replicaIndex) : state.prefix + "-r" + replicaIndex;
-    }
-
-    protected String legacyContainerNamePrefix(String functionName) {
-        return containerNamePrefix(functionName);
     }
 
     protected String containerFunctionLabel(String functionName) { return functionName; }

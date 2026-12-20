@@ -91,14 +91,9 @@ CPU is in cores (0.05 = 50 millicores), in increments of 0.001. Memory is an
 integer number of MiB, at least 1. Requests must not exceed corresponding
 limits. Mapping and enforcement differ by provider.
 
-**Known restart defect:** the source-built JVM control plane at commit
-`4f3d58b7` writes `resources.requestWithinLimit` into the catalog and rejects
-it on its next startup. Registration and invocation can succeed first. Track
-[issue #247](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/247) and verify a fix in
-your build before relying on this round trip. The native build was not tested
-in that reproduction. WeekPantry omits `resources` and uses a Kubernetes
-`LimitRange`; that does not repair an affected catalog or provide a Docker/
-containerd workaround.
+Only `requests` and `limits` belong in `resources`. Remove any derived
+`requestWithinLimit` field before loading an older catalog. See
+[Persistent function catalog](control-plane.md#persistent-function-catalog).
 
 ### Scaling, retries and durable data
 

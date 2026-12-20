@@ -56,11 +56,11 @@ class DefaultOffloadGatewayTest {
     }
 
     private DefaultOffloadGateway gateway(OffloadProperties props) {
-        return new DefaultOffloadGateway(props, WebClient.create(), meterRegistry);
+        return gateway(props, new Metrics(meterRegistry, new FunctionCapacityRegistry()));
     }
 
     private DefaultOffloadGateway gateway(OffloadProperties props, Metrics lifecycle) {
-        return new DefaultOffloadGateway(props, WebClient.create(), lifecycle);
+        return new DefaultOffloadGateway(props, WebClient::create, lifecycle);
     }
 
     private DefaultOffloadGateway gateway() {
@@ -240,7 +240,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void lazyMeterRegistryConstructorCleansLegacyOwnersAndMetersAfterEachCall() {
+    void unregisteredFunctionsDoNotAccumulateOffloadMeters() {
         WebClient client = WebClient.builder().exchangeFunction(ignored -> Mono.just(
                 ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, "application/json")
@@ -250,16 +250,16 @@ class DefaultOffloadGatewayTest {
         DefaultOffloadGateway gateway = new DefaultOffloadGateway(
                 new OffloadProperties(true, serverUrl(), true),
                 () -> client,
-                () -> meterRegistry);
+                new Metrics(meterRegistry, new FunctionCapacityRegistry()));
 
         for (int i = 0; i < 1000; i++) {
-            gateway.invokeRemote(task(spec("legacy-" + i, null, 5000)),
+            gateway.invokeRemote(task(spec("unknown-" + i, null, 5000)),
                     OffloadTrigger.EAGER, OffloadContext.none(), BUDGET_MS).block();
         }
 
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(gateway.legacyOwnerCount()).isZero();
-            assertThat(meterRegistry.getMeters()).isEmpty();
+            assertThat(meterRegistry.find("nanofaas.offload").meters()).isEmpty();
+            assertThat(meterRegistry.find("nanofaas.offload.failure").meters()).isEmpty();
         });
     }
 

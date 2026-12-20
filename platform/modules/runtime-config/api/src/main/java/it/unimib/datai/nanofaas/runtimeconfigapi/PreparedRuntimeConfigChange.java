@@ -4,7 +4,7 @@ import java.util.Map;
 
 /**
  * A prepared, not-yet-activated runtime config change produced by
- * {@link PreparedRuntimeConfigExtension#prepare(Map)}.
+ * {@link RuntimeConfigExtension#prepare(Map)}.
  *
  * <p>{@link #commit()} is the linearization point: it may fail only before it runs any
  * irreversible activation step. Once it returns normally, the change is live and nothing
@@ -12,6 +12,18 @@ import java.util.Map;
  * or report the update as failed.</p>
  */
 public interface PreparedRuntimeConfigChange extends AutoCloseable {
+
+    /** Prepare a single atomic publication that acquires no resources. */
+    record Publication(Map<String, Object> snapshotAfterCommit, Runnable activate)
+            implements PreparedRuntimeConfigChange {
+        public Publication {
+            snapshotAfterCommit = Map.copyOf(snapshotAfterCommit);
+            java.util.Objects.requireNonNull(activate);
+        }
+
+        @Override public void commit() { activate.run(); }
+        @Override public void close() { }
+    }
 
     /** The namespace snapshot that will be visible once {@link #commit()} has run. */
     Map<String, Object> snapshotAfterCommit();

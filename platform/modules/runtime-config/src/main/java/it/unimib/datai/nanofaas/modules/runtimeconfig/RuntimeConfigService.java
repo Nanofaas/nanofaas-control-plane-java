@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
 import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
-import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigExtension;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -43,14 +42,12 @@ public class RuntimeConfigService {
             throw new RevisionMismatchException(expectedRevision, currentRevision);
         }
         RuntimeConfigExtension extension = extension(namespace);
-        if (extension instanceof PreparedRuntimeConfigExtension prepared) {
-            List<String> errors = prepared.validate(copy(patch));
-            if (!errors.isEmpty()) {
-                throw new RuntimeConfigValidationException(errors);
-            }
-            return updatePrepared(prepared, namespace, patch, currentRevision);
+        var input = copy(patch);
+        List<String> errors = extension.validate(input);
+        if (!errors.isEmpty()) {
+            throw new RuntimeConfigValidationException(errors);
         }
-        return updateLegacy(extension, namespace, patch, currentRevision);
+        return updatePrepared(extension, namespace, input, currentRevision);
     }
 
     /**
@@ -61,7 +58,7 @@ public class RuntimeConfigService {
      * re-read after commit: a post-commit snapshot failure would leave an activated
      * change with no coherent snapshot to return.
      */
-    private RuntimeConfigSnapshot updatePrepared(PreparedRuntimeConfigExtension extension,
+    private RuntimeConfigSnapshot updatePrepared(RuntimeConfigExtension extension,
                                                   String namespace,
                                                   Map<String, Object> patch,
                                                   long currentRevision) {
@@ -71,7 +68,7 @@ public class RuntimeConfigService {
         boolean success = false;
         RuntimeConfigApplyException failure = null;
         try {
-            change = extension.prepare(copy(patch));
+            change = extension.prepare(patch);
             next = new RuntimeConfigSnapshot(currentRevision + 1,
                     registry.snapshotReplacing(namespace, change.snapshotAfterCommit()));
             change.commit();
@@ -99,39 +96,6 @@ public class RuntimeConfigService {
             throw failure;
         }
         return next;
-    }
-
-    private RuntimeConfigSnapshot updateLegacy(RuntimeConfigExtension extension,
-                                                String namespace,
-                                                Map<String, Object> patch,
-                                                long currentRevision) {
-        Map<String, Object> previous = Map.copyOf(extension.snapshot());
-        List<String> errors = extension.validate(copy(patch));
-        if (!errors.isEmpty()) {
-            throw new RuntimeConfigValidationException(errors);
-        }
-        Timer.Sample sample = Timer.start(meterRegistry);
-        try {
-            extension.apply(copy(patch));
-            RuntimeConfigSnapshot updated = new RuntimeConfigSnapshot(currentRevision + 1, registry.snapshot());
-            meterRegistry.counter(UPDATES_METRIC, STATUS_TAG, "success", NAMESPACE_TAG, namespace).increment();
-            revision.set(currentRevision + 1);
-            return updated;
-        } catch (Exception applyFailure) {
-            try {
-                extension.restore(previous);
-            } catch (Exception restoreFailure) {
-                applyFailure.addSuppressed(restoreFailure);
-            }
-            try {
-                meterRegistry.counter(UPDATES_METRIC, STATUS_TAG, "failure", NAMESPACE_TAG, namespace).increment();
-            } catch (Exception metricFailure) {
-                applyFailure.addSuppressed(metricFailure);
-            }
-            throw new RuntimeConfigApplyException("Failed to apply runtime config", applyFailure);
-        } finally {
-            stopTimerSafely(sample);
-        }
     }
 
     private void recordOutcomeMetric(String namespace, boolean success, RuntimeConfigApplyException failure) {

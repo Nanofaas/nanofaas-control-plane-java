@@ -17,12 +17,10 @@ import jakarta.validation.constraints.Min;
 @JsonIgnoreProperties(ignoreUnknown = false)
 public record FunctionUpdateRequest(
         @Min(1) Integer concurrency,
-        @Min(1) @Max(FunctionUpdateRequest.MAX_TIMEOUT_MS) Integer timeoutMs,
+        @Min(1) @Max(FunctionSpec.MAX_TIMEOUT_MS) Integer timeoutMs,
         @Min(0) Integer maxRetries,
         ConcurrencyControlConfig concurrencyControl
 ) {
-    public static final int MAX_TIMEOUT_MS = 300_000;
-
     /**
      * Returns a copy of {@code current} with the non-null fields of this request applied.
      * {@code concurrencyControl} replaces the block wholesale — it is not merged field by field.

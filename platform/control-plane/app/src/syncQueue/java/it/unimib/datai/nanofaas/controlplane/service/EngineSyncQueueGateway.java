@@ -127,18 +127,9 @@ public final class EngineSyncQueueGateway implements EngineAdmissionGateway {
         if (notBefore.isAfter(now) && !notBefore.isBefore(deadline)) {
             return SyncQueueRejectReason.TIMEOUT;
         }
-        // Valid as a sync-scoped depth only because enabled() now confines this gateway to the
-        // SYNC_QUEUE profile: nothing else admits into the engine while it is active, so
-        // store.pendingCount() is the sync queue's depth.
-        //
-        // Deliberately read OUTSIDE the engine's gate, unlike every other use of the store: this
-        // is the admission estimate, and the gate is taken by the engine.enqueue below it. The
-        // read is therefore an unprotected snapshot of a store that the engine loop mutates
-        // concurrently — see PendingWorkStore.pendingCount()'s own note. Nothing is decided on
-        // it: it feeds a threshold, and the cap that binds is the store's own, applied under the
-        // gate inside enqueue() — which is also why the sync admission profile's max-depth
-        // (SchedulerConfiguration.pendingWorkStore) is the real limit here, not this number.
-        int pendingDepth = store.pendingCount();
+        // Estimate wait with the same per-function reservations used by SOJOURN.
+        // The engine still enforces the global capacity under its gate on enqueue.
+        int pendingDepth = store.reservedCount(task.functionName());
         SyncQueueAdmissionResult result = policy.evaluate(task.functionName(), pendingDepth, now);
         if (!result.accepted()) {
             return result.reason();

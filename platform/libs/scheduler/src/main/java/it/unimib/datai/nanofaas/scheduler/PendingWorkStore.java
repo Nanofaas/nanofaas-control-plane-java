@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * those budgets. The engine serializes all operations on this store; it does not lock
  * internally. Two reads are taken outside the gate: {@link #reservedCount()} and
  * {@link #reservedCount(String)}, which gauges read concurrently and which therefore live in a
- * concurrent map and a volatile total written only by the engine's serialized mutations; and the
- * admission estimate {@link #pendingCount()}, which is a momentary snapshot (see its note).
+ * concurrent map and a volatile total written only by the engine's serialized mutations.
+ * Sync admission also reads the per-function reservation count as a wait estimate.
  */
 public final class PendingWorkStore {
 
@@ -158,20 +158,7 @@ public final class PendingWorkStore {
                 .toList();
     }
 
-    /**
-     * The pending count: entries that are neither claimed nor submitting. Not the reservation
-     * count — {@link #reservedCount()} also includes claims and submits.
-     *
-     * <p>Like every read here this is unprotected, and unlike the others it has one caller that
-     * deliberately takes it OUTSIDE the engine's gate —
-     * {@code EngineSyncQueueGateway.doEnqueueOrThrow}'s admission estimate, which has to run
-     * before it can ask the engine to admit. A concurrent engine pass mutating the maps therefore
-     * makes this a momentary snapshot rather than a linearized one: it can be a few entries stale,
-     * and its three terms are not read atomically. That is tolerable because nothing is decided on
-     * it — it feeds an admission THRESHOLD, and the binding cap is {@link #offer}'s, which runs
-     * under the gate and is exact. Do not promote this read into an authority: reserve against
-     * {@link #offer}'s answer, never against this estimate.
-     */
+    /** Unclaimed entries that are not submitting. Read only under the engine gate. */
     public int pendingCount() {
         return entries.size() - claimed.size() - submitting.size();
     }

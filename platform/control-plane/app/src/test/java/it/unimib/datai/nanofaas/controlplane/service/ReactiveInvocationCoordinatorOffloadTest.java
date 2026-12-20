@@ -78,7 +78,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
         var spec=spec("fn-pressure",null);var lookup=lookup(spec);wireOffloadCompletion(lookup);
         var remote=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
         var route=it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.localThenCloud("edge",remote);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(route);
+        when(offloadGateway.planRoute(any(),any())).thenReturn(java.util.Optional.of(route));
         var queue=mock(AdmissionGateway.class);when(queue.enabled()).thenReturn(true);
         org.mockito.Mockito.doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
                         Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth"))).when(queue).enqueueOrThrow(any());
@@ -92,7 +92,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
     @Test void coldForecastAcceptedLocalWorkDoesNotAlsoRunInCloud() {
         var spec=spec("fn-pressure",null);var lookup=lookup(spec);
         var remote=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"cloud",1,"cloud",Map.of(),null);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.localThenCloud("edge",remote));
+        when(offloadGateway.planRoute(any(),any())).thenReturn(java.util.Optional.of(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.localThenCloud("edge",remote)));
         var queue=mock(AdmissionGateway.class);when(queue.enabled()).thenReturn(true);
         doAnswer(call->{lookup.executionRecord().completion().complete(InvocationResult.success("local-output"));return null;}).when(queue).enqueueOrThrow(any());
         var response=coordinator(queue).invoke(lookup,spec,1000).block();
@@ -103,7 +103,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
     @Test void plannedRemoteFailurePinsDestinationAndNeverFallsBack() {
         var spec=spec("fn-fail",null);var lookup=lookup(spec);wireOffloadCompletion(lookup);
         var route=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,"http://b:8080","b",1,"grant",Map.of(),null);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(route);
+        when(offloadGateway.planRoute(any(),any())).thenReturn(java.util.Optional.of(route));
         when(offloadGateway.invokePlannedRemote(any(),eq(route),any(),anyInt())).thenReturn(Mono.error(new RemoteInvocationException(route.targetUrl(),false,"sent then disconnected")));
         assertThatThrownBy(()->coordinator(null).invoke(lookup,spec,1000).block()).isInstanceOf(RemoteInvocationException.class);
         assertThat(lookup.executionRecord().plannedRoute()).isEqualTo(route);
@@ -114,7 +114,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
     @Test void plannedRemoteTrustedNodeIsRetainedSeparatelyFromFunctionHeaders() {
         var spec=spec("fn-eager",null);var lookup=lookup(spec);wireOffloadCompletion(lookup);
         var route=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,TARGET,"b",1,"grant",Map.of(),null);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(route);
+        when(offloadGateway.planRoute(any(),any())).thenReturn(java.util.Optional.of(route));
         var result=InvocationResult.successWithEnvelope("out",200,Map.of("X-NanoFaaS-Execution-Node","fake"),null);
         when(offloadGateway.invokePlannedRemote(any(),eq(route),any(),anyInt())).thenReturn(Mono.just(new it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRemoteResult(result,"b")));
         var response=coordinator(null).invoke(lookup,spec,1000).block();assertThat(response.executionNode()).isEqualTo("b");
@@ -122,7 +122,7 @@ class ReactiveInvocationCoordinatorOffloadTest {
     }
     @Test void plannedInboundLocalNeverUsesPressureOffload() {
         var spec=spec("fn-hop",new OffloadPolicy(null,null,"always"));var lookup=lookup(spec);
-        when(offloadGateway.planRoute(any(),any())).thenReturn(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.local("b"));
+        when(offloadGateway.planRoute(any(),any())).thenReturn(java.util.Optional.of(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.local("b")));
         var queue=mock(AdmissionGateway.class);when(queue.enabled()).thenReturn(true);
         org.mockito.Mockito.doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
                         Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth"))).when(queue).enqueueOrThrow(any());

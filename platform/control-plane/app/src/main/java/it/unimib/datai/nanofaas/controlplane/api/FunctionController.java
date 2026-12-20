@@ -37,11 +37,6 @@ public class FunctionController {
 
     @PostMapping
     public Mono<ResponseEntity<Object>> register(@Valid @RequestBody FunctionSpec spec) {
-        // Keep legacy catalogs readable. Only new HTTP writes enforce the maximum.
-        if (spec.timeoutMs() != null && spec.timeoutMs() > FunctionUpdateRequest.MAX_TIMEOUT_MS) {
-            return Mono.just(ResponseEntity.badRequest().body(ApiErrorResponses.validationBody(
-                    java.util.List.of("timeoutMs: must be less than or equal to " + FunctionUpdateRequest.MAX_TIMEOUT_MS))));
-        }
         return blocking(() -> functionService.register(spec)
                 .map(registered -> ResponseEntity.status(HttpStatus.CREATED).<Object>body(FunctionResponse.from(registered)))
                 .orElse(ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponses.body(

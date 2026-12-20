@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
 import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
-import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigExtension;
+import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerSelection;
 
@@ -14,16 +14,9 @@ import java.util.Objects;
  * Publishes the engine's active scheduling strategy under the {@code scheduler} runtime
  * config namespace and lets it be hot-switched through {@link SchedulerControl}.
  *
- * <p>The switch is irreversible once activated ({@link SchedulerControl#switchTo(String)}
- * is the linearization point), so this extension is a {@link PreparedRuntimeConfigExtension}:
- * validation and the resulting snapshot are computed up front by {@link #prepare(Map)}, and
- * {@link PreparedRuntimeConfigChange#commit()} does nothing but call {@code switchTo}. The
- * legacy {@code apply} delegates to prepare/commit for callers still on that path; {@code
- * restore} is never invoked by {@link RuntimeConfigService} for a prepared extension, since a
- * committed switch cannot be undone retroactively.</p>
+ * The active strategy is changed only by the prepared commit.
  */
-public final class SchedulerRuntimeConfigExtension implements PreparedRuntimeConfigExtension {
-
+public final class SchedulerRuntimeConfigExtension implements RuntimeConfigExtension {
     private static final String STRATEGY_KEY = "strategy";
     private static final String AVAILABLE_KEY = "available";
     private static final String PERSISTENCE_KEY = "persistence";
@@ -71,53 +64,11 @@ public final class SchedulerRuntimeConfigExtension implements PreparedRuntimeCon
         SchedulerSelection current = control.snapshot();
         Map<String, Object> snapshotAfterCommit = toSnapshot(
                 new SchedulerSelection(target, current.available()));
-        return new SchedulerSwitch(control, target, snapshotAfterCommit);
-    }
-
-    @Override
-    public void apply(Map<String, Object> patch) {
-        try (PreparedRuntimeConfigChange change = prepare(Map.copyOf(patch))) {
-            change.commit();
-        }
-    }
-
-    @Override
-    public void restore(Map<String, Object> snapshot) {
-        throw new UnsupportedOperationException(
-                "scheduler runtime config commits through prepare/commit; restore is never invoked for it");
+        return new PreparedRuntimeConfigChange.Publication(snapshotAfterCommit, () -> control.switchTo(target));
     }
 
     private static Map<String, Object> toSnapshot(SchedulerSelection selection) {
         return Map.of(STRATEGY_KEY, selection.strategy(),
                 AVAILABLE_KEY, selection.available(), PERSISTENCE_KEY, PERSISTENCE);
-    }
-
-    private static final class SchedulerSwitch implements PreparedRuntimeConfigChange {
-        private final SchedulerControl control;
-        private final String target;
-        private final Map<String, Object> snapshotAfterCommit;
-
-        private SchedulerSwitch(SchedulerControl control, String target, Map<String, Object> snapshotAfterCommit) {
-            this.control = control;
-            this.target = target;
-            this.snapshotAfterCommit = snapshotAfterCommit;
-        }
-
-        @Override
-        public Map<String, Object> snapshotAfterCommit() {
-            return snapshotAfterCommit;
-        }
-
-        @Override
-        public void commit() {
-            control.switchTo(target);
-        }
-
-        @Override
-        public void close() {
-            // Nothing to release: prepare() only computed values, it never reserved
-            // engine state. A failed or skipped commit leaves the previous strategy
-            // active on its own; there is nothing here to abort.
-        }
     }
 }

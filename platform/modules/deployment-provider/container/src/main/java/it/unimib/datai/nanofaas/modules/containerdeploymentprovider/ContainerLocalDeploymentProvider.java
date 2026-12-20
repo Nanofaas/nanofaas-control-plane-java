@@ -22,12 +22,6 @@ public class ContainerLocalDeploymentProvider extends LocalManagedDeploymentProv
         }
     }
 
-    @Override
-    protected String legacyContainerNamePrefix(String function) {
-        String prefix = super.containerNamePrefix(function);
-        return namespace == null ? prefix : namespace + "-" + prefix;
-    }
-
     @Override protected String containerFunctionLabel(String function) { return namespace==null?function:namespace+"/"+function; }
     static final String BACKEND_ID = "container-local";
 

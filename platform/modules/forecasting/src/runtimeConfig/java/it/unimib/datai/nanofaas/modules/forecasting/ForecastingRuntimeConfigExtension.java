@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
+import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 
 import java.math.BigDecimal;
@@ -44,7 +45,10 @@ final class ForecastingRuntimeConfigExtension implements RuntimeConfigExtension 
 
     @Override
     public Map<String, Object> snapshot() {
-        ForecastSelection.Settings current = selection.get();
+        return snapshotOf(selection.get());
+    }
+
+    private Map<String, Object> snapshotOf(ForecastSelection.Settings current) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put(PROVIDER, current.provider().id());
         result.put("available", available);
@@ -84,23 +88,17 @@ final class ForecastingRuntimeConfigExtension implements RuntimeConfigExtension 
     }
 
     @Override
-    public void apply(Map<String, Object> patch) {
+    public PreparedRuntimeConfigChange prepare(Map<String, Object> patch) {
         var errors = validate(patch);
         if (!errors.isEmpty()) throw new IllegalArgumentException(String.join("; ", errors));
         Map<String, Object> candidate = new LinkedHashMap<>(snapshot());
         candidate.putAll(patch);
-        restore(candidate);
-    }
-
-    @Override
-    public void restore(Map<String, Object> snapshot) {
-        if (!available.contains(snapshot.get(PROVIDER)))
-            throw new IllegalArgumentException("provider must be one of the available providers");
-        selection.set(new ForecastSelection.Settings(
-                ForecastingProperties.Provider.valueOf(((String) snapshot.get(PROVIDER)).toUpperCase(Locale.ROOT)),
-                new TrendForecastSource.Holt(number(snapshot, HOLT_LEVEL), number(snapshot, HOLT_TREND),
-                        number(snapshot, HOLT_DAMPING)),
-                new TrendForecastSource.Ari(integer(snapshot.get(ARI_ORDER)))));
+        var next = new ForecastSelection.Settings(
+                ForecastingProperties.Provider.valueOf(((String) candidate.get(PROVIDER)).toUpperCase(Locale.ROOT)),
+                new TrendForecastSource.Holt(number(candidate, HOLT_LEVEL), number(candidate, HOLT_TREND),
+                        number(candidate, HOLT_DAMPING)),
+                new TrendForecastSource.Ari(integer(candidate.get(ARI_ORDER))));
+        return new PreparedRuntimeConfigChange.Publication(snapshotOf(next), () -> selection.set(next));
     }
 
     private static double number(Map<String, Object> values, String key) {

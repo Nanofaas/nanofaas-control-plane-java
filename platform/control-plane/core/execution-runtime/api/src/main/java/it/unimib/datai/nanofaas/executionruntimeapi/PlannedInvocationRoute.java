@@ -2,9 +2,8 @@ package it.unimib.datai.nanofaas.executionruntimeapi;
 import java.util.Map;
 /** One admission decision for the entire logical execution, including local retry attempts. */
 public record PlannedInvocationRoute(Kind kind,String targetUrl,String executionNode,long epoch,String assignment,Map<String,String> headers,String reason) {
-    public enum Kind { LEGACY,LOCAL,LOCAL_THEN_CLOUD,REMOTE,REJECT }
+    public enum Kind { LOCAL,LOCAL_THEN_CLOUD,REMOTE,REJECT }
     public PlannedInvocationRoute { headers=headers==null?Map.of():Map.copyOf(headers); }
-    public static PlannedInvocationRoute legacy() { return new PlannedInvocationRoute(Kind.LEGACY,null,null,0,null,Map.of(),null); }
     public static PlannedInvocationRoute local(String node) { return new PlannedInvocationRoute(Kind.LOCAL,null,node,0,null,Map.of(),null); }
     public static PlannedInvocationRoute localThenCloud(String node,PlannedInvocationRoute cloud) {
         if(cloud.kind()!=Kind.REMOTE || !"cloud".equals(cloud.executionNode())) throw new IllegalArgumentException("terminal cloud route required");

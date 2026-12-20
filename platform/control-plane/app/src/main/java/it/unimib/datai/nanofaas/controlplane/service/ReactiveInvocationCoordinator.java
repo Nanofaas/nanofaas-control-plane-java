@@ -179,9 +179,9 @@ public final class ReactiveInvocationCoordinator {
                        FunctionSpec spec,
                        OffloadContext context,
                        AtomicReference<String> offloadedTarget) {
-        var route = offloadGateway.planRoute(executionRecord.task(), context);
-        // Existing external gateways and Mockito mocks may have no planned decision.
-        if(route!=null && route.kind()!=it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.LEGACY) {
+        var planned = offloadGateway.planRoute(executionRecord.task(), context);
+        if (planned.isPresent()) {
+            var route = planned.get();
             executionRecord.pinPlannedRoute(route);
             switch(route.kind()) {
                 case REJECT -> throw new it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException(route.reason());

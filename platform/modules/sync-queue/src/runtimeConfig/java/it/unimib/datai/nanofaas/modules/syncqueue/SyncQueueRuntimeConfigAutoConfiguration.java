@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.syncqueue;
 
+import it.unimib.datai.nanofaas.runtimeconfigapi.PreparedRuntimeConfigChange;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -46,8 +47,12 @@ public class SyncQueueRuntimeConfigAutoConfiguration {
                 }
                 return errors;
             }
-            @Override public void apply(Map<String, Object> patch) { source.apply(patch); }
-            @Override public void restore(Map<String, Object> snapshot) { source.restore(snapshot); }
+            @Override
+            public PreparedRuntimeConfigChange prepare(Map<String, Object> patch) {
+                var next = source.candidate(patch);
+                return new PreparedRuntimeConfigChange.Publication(
+                        MutableSyncQueueConfigSource.snapshotOf(next), () -> source.activate(next));
+            }
         };
     }
 
