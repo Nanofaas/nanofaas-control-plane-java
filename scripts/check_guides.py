@@ -1,11 +1,14 @@
 """Check maintained entry points without network access or a Gradle build."""
 from pathlib import Path
 import re
+import subprocess
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDES = [ROOT / "README.md", ROOT / "docs/README.md", ROOT / "docs/control-plane.md",
-          ROOT / "docs/quickstart.md", ROOT / "docs/operations/upgrade.md"]
+GUIDES = [ROOT / "docs/slo.md", ROOT / "docs/example-function.md",
+          ROOT / "README.md", ROOT / "docs/README.md", ROOT / "docs/control-plane.md",
+          ROOT / "docs/compatibility.md", ROOT / "docs/tutorial-function.md",
+          ROOT / "docs/testing.md", ROOT / "docs/quickstart.md", ROOT / "docs/operations/upgrade.md"]
 
 
 def check():
@@ -19,6 +22,11 @@ def check():
             failures.append(f"{guide.name}: use packaged NanoLab preset names")
         if "./nanolab.sh plan " in content and "NANOFAAS_FUNCTIONS_ROOT" not in content:
             failures.append(f"{guide.name}: specify the standalone functions catalog")
+        for block in re.finditer(r"^```(?:bash|sh)\n(.*?)^```", content, re.MULTILINE | re.DOTALL):
+            result = subprocess.run(["bash", "-n"], input=block[1], text=True, capture_output=True)
+            if result.returncode:
+                line_no = content.count("\n", 0, block.start()) + 1
+                failures.append(f"{guide.relative_to(ROOT)}:{line_no}: {result.stderr.strip()}")
         fenced = False
         for line_no, line in enumerate(content.splitlines(), 1):
             if line.lstrip().startswith("```"):

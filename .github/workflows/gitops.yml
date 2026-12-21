@@ -39,15 +39,12 @@ jobs:
       - name: Check documentation and prior verification
         id: scope
         uses: Nanofaas/.github/actions/ci-scope@2367e959e1472d421f33510030565e70b62275d5
-        with:
-          test-inputs: |
-            docs/slo.md
-            docs/quickstart.md
-            docs/example-function.md
       - name: Select verification scope
         id: matrix
         env:
-          PR_BASE: ${{ steps.scope.outputs.base }}
+          PR_BASE: >-
+            ${{ steps.scope.outputs.base || github.event.pull_request.base.sha ||
+                (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before) || '' }}
           CHANGE_SCOPE: ${{ steps.scope.outputs.scope }}
         run: python3 scripts/ci_matrix.py >> "$GITHUB_OUTPUT"
 

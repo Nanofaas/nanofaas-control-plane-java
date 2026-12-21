@@ -84,60 +84,70 @@ raw manifests under `deploy/k8s` remain in this repository.
 
 ## Quick start
 
-You need Java 25. If it is missing, Gradle downloads a JDK. Start the control
-plane:
+Run one EXTERNAL function on loopback with Git, a JDK 25 and a POSIX shell.
+Reserve ports 8080, 8081 (management) and 9090. No cluster, Docker daemon or registry is needed.
+In an empty directory, clone the two repositories and build the core, CLI
+and example. The first build downloads dependencies.
 
 ```bash
-./gradlew :control-plane:bootRun
+git clone https://github.com/Nanofaas/nanofaas-control-plane-java.git
+git clone --recurse-submodules https://github.com/Nanofaas/nanofaas-functions.git
+cd nanofaas-control-plane-java
+./gradlew :control-plane:bootJar :nanofaas-cli:installDist -PcontrolPlaneModules=none
+(cd ../nanofaas-functions/functions/word-stats/java && ./gradlew bootJar)
 ```
 
-In a second terminal, clone the functions catalog beside this checkout and start word-stats on port 9090:
+Open three terminals in `nanofaas-control-plane-java`. In the first, start
+the server. In the second, start the example. Wait for both to finish startup.
 
 ```bash
-git clone --recurse-submodules https://github.com/Nanofaas/nanofaas-functions.git ../nanofaas-functions
-cd ../nanofaas-functions/functions/word-stats/java
-./gradlew bootRun --args='--server.port=9090'
+java -jar platform/control-plane/app/build/libs/app.jar --server.address=127.0.0.1 --management.server.address=127.0.0.1
 ```
 
-In a third, build the CLI, register the function and invoke it:
+```bash
+java -jar ../nanofaas-functions/functions/word-stats/java/build/libs/word-stats.jar --server.address=127.0.0.1 --server.port=9090
+```
+
+In the third terminal, use the CLI from this build. Use a fresh server with
+an empty catalog so that applying the example cannot replace an existing function.
 
 ```bash
-./gradlew :nanofaas-cli:installDist
-alias nanofaas="$PWD/clients/cli/build/install/nanofaas-cli/bin/nanofaas-cli"
+cli=clients/cli/build/install/nanofaas-cli/bin/nanofaas-cli
+api=http://127.0.0.1:8080
+"$cli" --endpoint "$api" fn list
+```
 
-cat > word-stats.yaml <<'EOF'
+If the list is empty, register and invoke the function.
+
+```bash
+demo=$(mktemp -d)
+cat > "$demo/word-stats.yaml" <<'EOF'
 name: word-stats
 image: nanofaas/java-word-stats
 executionMode: EXTERNAL
-endpointUrl: http://localhost:9090/invoke
+endpointUrl: http://127.0.0.1:9090/invoke
 EOF
-
-nanofaas fn apply -f word-stats.yaml
-nanofaas invoke word-stats -d '{"text": "to be or not to be", "topN": 2}'
+"$cli" --endpoint "$api" fn apply -f "$demo/word-stats.yaml"
+"$cli" --endpoint "$api" invoke word-stats -d '{"text": "to be or not to be", "topN": 2}'
 ```
 
-```json
-{"executionId":"cf9360a6-…","status":"success","output":{"averageWordLength":2.17,"wordCount":6,"topWords":[{"count":2,"word":"be"},{"count":2,"word":"to"}],"uniqueWords":4},…}
-```
+Expect `status` to be `success`, with `wordCount` 6 and `uniqueWords` 4 in
+`output`. The execution ID varies. A refused connection on 8080 means the
+server is unavailable. For upstream errors check the function on 9090.
+If Gradle cannot find the SDK, run `git -C ../nanofaas-functions submodule update --init --recursive`.
 
-Asynchronous invocation returns an execution ID straight away:
+Clean up in the same terminal, then stop both Java processes with Ctrl+C.
 
 ```bash
-nanofaas enqueue word-stats -d '{"text": "hello world"}'
-nanofaas exec get <executionId>
+"$cli" --endpoint "$api" fn delete word-stats
+"$cli" --endpoint "$api" fn list
+rm "$demo/word-stats.yaml"
+rmdir "$demo"
 ```
 
-The CLI wraps the HTTP API, which you can also call directly:
-
-```bash
-curl -X POST http://localhost:8080/v1/functions/word-stats:invoke \
-  -H 'Content-Type: application/json' -d '{"input": {"text": "hello"}}'
-```
-
-To have NanoFaaS run the function itself, register it in `DEPLOYMENT` mode with
-a [deployment backend](#modules). The [quickstart guide](docs/quickstart.md)
-covers Kubernetes. For a new function use the
-[standalone SDK generator](docs/tutorial-function.md#step-1--scaffold-the-project).
+The catalog should be empty again. This core build omits queues and managed
+providers. See [compatibility and API reference](docs/compatibility.md),
+[deployment](docs/quickstart.md) or [write a function](docs/tutorial-function.md).
 
 ## Architecture
 
@@ -196,9 +206,11 @@ are mutually exclusive. See [control-plane modules](docs/control-plane.md#contro
 The [module composition workflow](.github/workflows/selected-java-modules.yml)
 uses the [verifier's cases](scripts/verify-java-selection.py). A PR confined to
 known modules runs their sparse compositions plus the direct selection check
-with all sources installed. Changes limited to this README or Markdown under
-`docs/` skip the composition builds. Pushes to `main`, manual runs, shared
-changes, module descriptors and missing Git history use the full matrix.
+with all sources installed. Changes limited to [maintained guides and their checker](scripts/check_guides.py)
+run guide validation and the CI gates without Gradle, including when fenced
+commands change. Edits to examples outside that list, shared build changes,
+module descriptors, manual builds, release tags and unavailable Git history
+still require the full matrix. A verified merge can reuse PR results.
 Preview committed changes with `PR_BASE=$(git merge-base origin/main HEAD) python3 scripts/ci_matrix.py`.
 
 The composition workflow prepares one Gradle dependency cache before the matrix.

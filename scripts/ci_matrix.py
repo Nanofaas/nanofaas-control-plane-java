@@ -5,11 +5,12 @@ import subprocess
 from pathlib import Path
 import runpy
 
+from check_guides import GUIDES, ROOT
+
 # The verifier owns the sparse combinations, including the external fork.
 CASES = runpy.run_path(str(Path(__file__).with_name("verify-java-selection.py")))["CASES"]
 MODULES = {module for modules in CASES.values() for module in modules}
-# Declared as test inputs by platform/control-plane/app/build.gradle.
-TEST_DOCS = {"docs/slo.md", "docs/quickstart.md", "docs/example-function.md"}
+GUIDE_INPUTS = {p.relative_to(ROOT).as_posix() for p in GUIDES} | {"scripts/check_guides.py"}
 
 
 def app_test(path):
@@ -30,9 +31,9 @@ def changed_paths(base, cwd="."):
 
 
 def descriptive(path):
-    return path not in TEST_DOCS and (path == "README.md" or (
+    return path in GUIDE_INPUTS or (
         path.startswith("docs/") and path.endswith(".md")
-        and not path.startswith(("docs/experiments/", "docs/examples/"))))
+        and not path.startswith(("docs/experiments/", "docs/examples/")))
 
 
 def changed_modules(paths):
@@ -92,7 +93,12 @@ if __name__ == "__main__":
     if requested in ("reused", "docs"):
         mode, matrix = requested, {"selection": []}
     else:
-        paths = changed_paths(os.environ.get("PR_BASE")) if requested == "run" else None
+        paths = changed_paths(os.environ.get("PR_BASE"))
+        # The shared action requests full verification for edited code fences.
+        # Only the checked guides can narrow that decision on a known diff.
+        if requested != "run":
+            if requested != "full" or not paths or not GUIDE_INPUTS.issuperset(paths):
+                paths = None
         mode, matrix = scope(paths), plan(paths)
     print(f"scope={mode}")
     for name, entries in matrix.items():

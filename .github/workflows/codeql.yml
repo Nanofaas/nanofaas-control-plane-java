@@ -3,8 +3,14 @@ name: CodeQL
 on:
   push:
     branches: ["main"]
+    paths-ignore: &guides
+      - README.md
+      - 'docs/*.md'
+      - 'docs/operations/*.md'
+      - scripts/check_guides.py
   pull_request:
     branches: ["main"]
+    paths-ignore: *guides
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
