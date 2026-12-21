@@ -34,6 +34,8 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Check guide links and bundled module inventory
+        run: python3 scripts/check_guides.py
       - name: Check documentation and prior verification
         id: scope
         uses: Nanofaas/.github/actions/ci-scope@2367e959e1472d421f33510030565e70b62275d5
@@ -145,7 +147,7 @@ jobs:
       # --continue: one failing module must not hide the others' results.
       - name: Run Tests
         if: &full needs.plan.outputs.scope == 'full'
-        run: ./gradlew test --continue
+        run: ./gradlew test --continue --parallel --max-workers=3
 
       - name: Run application tests with all modules
         if: needs.plan.outputs.scope == 'app' || needs.plan.outputs.scope == 'modules' || needs.plan.outputs.scope == 'module-tests' || needs.plan.outputs.scope == 'queue-tests'
