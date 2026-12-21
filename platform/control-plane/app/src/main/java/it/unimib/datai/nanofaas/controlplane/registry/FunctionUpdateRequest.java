@@ -17,6 +17,15 @@ public record FunctionUpdateRequest(
         String image,
         java.util.Map<String, String> env
 ) {
+    public FunctionUpdateRequest {
+        if (env != null) env = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(env));
+    }
+
+    @Override
+    public java.util.Map<String, String> env() {
+        return env == null ? null : java.util.Collections.unmodifiableMap(env);
+    }
+
     public FunctionUpdateRequest(Integer concurrency, Integer timeoutMs, Integer maxRetries,
                                 ConcurrencyControlConfig concurrencyControl) {
         this(concurrency, timeoutMs, maxRetries, concurrencyControl, null, null);

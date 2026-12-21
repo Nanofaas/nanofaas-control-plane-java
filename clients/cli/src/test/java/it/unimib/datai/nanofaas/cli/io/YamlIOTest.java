@@ -68,7 +68,7 @@ class YamlIOTest {
         Path p = tmp.resolve("patch.yaml");
         Files.writeString(p, """
                 concurrency: 5
-                image: registry.example/echo:v2
+                queueSize: 10
                 """);
 
         assertThatThrownBy(() -> YamlIO.readStrict(p, FunctionPatch.class))
