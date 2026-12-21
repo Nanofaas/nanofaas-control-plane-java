@@ -1,5 +1,7 @@
 # Quickstart
 
+For a [first local invocation](../README.md#quick-start), use the core with an external function. Continue here for deployment.
+
 This guide separates the application CLI from infrastructure provisioning. The
 `nanofaas` CLI talks only to the control-plane HTTP API; NanoLab provisions
 infrastructure and installs the platform. For application
@@ -88,9 +90,9 @@ scenarios:
 ```bash
 export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
 export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
-cd ../nanolab
-./nanolab.sh doctor
-./nanolab.sh list
+(cd ../nanolab &&
+  ./nanolab.sh doctor &&
+  ./nanolab.sh list)
 ```
 
 Inspect a workflow before running it:
@@ -98,9 +100,9 @@ Inspect a workflow before running it:
 ```bash
 export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
 export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
-cd ../nanolab
-./nanolab.sh plan deployment-lifecycle-container.yaml
-./nanolab.sh run deployment-lifecycle-container.yaml
+(cd ../nanolab &&
+  ./nanolab.sh plan deployment-lifecycle-container.yaml &&
+  ./nanolab.sh run deployment-lifecycle-container.yaml)
 ```
 
 For k3s in Multipass:
@@ -108,9 +110,9 @@ For k3s in Multipass:
 ```bash
 export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
 export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
-cd ../nanolab
-./nanolab.sh plan deployment-lifecycle-k8s.yaml \
-  --environment multipass.yaml
+(cd ../nanolab &&
+  ./nanolab.sh plan deployment-lifecycle-k8s.yaml \
+  --environment multipass.yaml)
 ```
 
 For an SSH-only remote VM, copy `packages/nanolab/src/nanolab/assets/presets/environments/external.yaml.example` (in your `nanolab` checkout), set its host/user/home, provision the checkout with Ansible, then use the same `plan` or `run` command.

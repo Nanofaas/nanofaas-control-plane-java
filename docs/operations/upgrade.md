@@ -27,3 +27,13 @@ for diagnosis and restore the old catalog, configuration, binary and provider
 together. A Helm rollback alone does not revert a persistent volume. Recheck
 readiness and the known invocation before reopening traffic. Reconcile any
 writes accepted since the backup separately.
+
+## Release record
+
+For each rollout link the [Java tag](https://github.com/Nanofaas/nanofaas-control-plane-java/tags)
+and the exact platform BOM commit in the release notes. Include the recipe,
+generated API diff, image digests by architecture, SDK and CLI revisions,
+required migrations and the last compatible snapshot. A source tag alone
+does not guarantee published images. For an existing installation budget
+downtime for draining, backup, startup and validation. Measure these steps
+on a copy before scheduling the window.

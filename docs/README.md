@@ -2,7 +2,7 @@
 
 Start at the [project site](https://nanofaas.github.io/) or choose a task.
 
-- **Function developers** can follow the [first invocation](quickstart.md) and
+- **Function developers** can follow the [first invocation](../README.md#quick-start) and
   [write a function](tutorial-function.md). The [SDK repository](https://github.com/Nanofaas/nanofaas-sdks)
   owns the runtime contract and generator. The [function catalog](https://github.com/Nanofaas/nanofaas-functions)
   owns runnable examples including warm-echo.
@@ -17,11 +17,13 @@ Start at the [project site](https://nanofaas.github.io/) or choose a task.
 
 ## Get started
 
+See [compatibility and the generated API reference](compatibility.md) before choosing a build.
+
 | Doc | What it covers |
 | --- | --- |
 | [Quickstart](quickstart.md) | Build the platform and CLI, provision and validate a platform |
 | [Function lifecycle](function-lifecycle.md) | Write a minimal HTTP function, build, register, invoke and verify restart recovery on Kubernetes, Docker or containerd |
-| [Tutorial: writing a function](tutorial-function.md) | End-to-end walkthrough: scaffold, handler, tests, deploy, invoke, contract tests (Java / Python / JavaScript) |
+| [Tutorial: writing a function](tutorial-function.md) | End-to-end walkthrough: scaffold, handler, tests, deploy, invoke, contract tests (Java / Python / JavaScript / Go / Rust) |
 | [Local development](local.md) | How to run and develop the control plane, nanofaas-cli, and functions locally |
 
 ## Guides

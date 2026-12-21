@@ -7,7 +7,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = [ROOT / "docs/slo.md", ROOT / "docs/example-function.md",
           ROOT / "README.md", ROOT / "docs/README.md", ROOT / "docs/control-plane.md",
-          ROOT / "docs/quickstart.md", ROOT / "docs/operations/upgrade.md"]
+          ROOT / "docs/compatibility.md", ROOT / "docs/tutorial-function.md",
+          ROOT / "docs/testing.md", ROOT / "docs/quickstart.md", ROOT / "docs/operations/upgrade.md"]
 
 
 def check():

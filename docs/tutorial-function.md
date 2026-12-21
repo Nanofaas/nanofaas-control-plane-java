@@ -12,13 +12,13 @@ without an SDK, backend setup and a restart verification, use
 
 | Requirement | Version |
 |---|---|
-| nanofaas CLI (`nanofaas`) | any recent |
+| nanofaas CLI (`nanofaas`) | built from the same revision as the server |
 | Java (SDKMAN recommended) | 25 — *Java only* |
 | Node.js + npm | 24 — *JavaScript only* |
 | Git, uv and Python | Python 3.12 or newer |
 | Go | 1.26 — *Go only* |
 | Rust toolchain (rustup) | 1.85 or newer — *Rust only* |
-| Docker or compatible runtime | any recent |
+| Docker or compatible runtime | required for local image builds only |
 | nanofaas platform running | — |
 
 Start the platform locally:

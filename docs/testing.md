@@ -1,10 +1,24 @@
 # Testing
 
-Run Java tests with `./gradlew test`. Run the nanolab workspace tests from the
+From the Java repository root with JDK 25 run `./gradlew test`.
+Docker-backed integration tests need a running daemon. Run
+`python3 scripts/check_guides.py` for the offline guide checks.
+For a contribution, branch from main, add regression coverage alongside
+the owning module, update its contract and guides, and include the commands
+and results in the pull request.
+
+In the separate [SDK repository](https://github.com/Nanofaas/nanofaas-sdks),
+run `./gradlew check` at the root for Java, Java Lite, Python, Go, JavaScript
+and Rust. Use the [toolchain matrix](compatibility.md), npm and uv.
+The generator and runtime contract fixtures live in that checkout.
+The [function catalog](https://github.com/Nanofaas/nanofaas-functions)
+has its own `./gradlew check` and requires its pinned SDK submodule.
+
+Run the NanoLab workspace tests from the
 separate [nanolab](https://github.com/Nanofaas/nanolab) checkout:
 
 ```bash
-cd ../nanolab && uv run --locked --all-packages --all-groups pytest -c packages/nanolab/pyproject.toml packages/nanolab/tests
+(cd ../nanolab && uv run --locked --all-packages --all-groups pytest -c packages/nanolab/pyproject.toml packages/nanolab/tests)
 ```
 
 Plan tests do not need Docker or a VM:
@@ -12,14 +26,14 @@ Plan tests do not need Docker or a VM:
 ```bash
 export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
 export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
-cd ../nanolab
+(cd ../nanolab || exit 1
 ./nanolab.sh plan deployment-lifecycle-container.yaml
 ./nanolab.sh plan deployment-lifecycle-k8s.yaml \
   --environment multipass.yaml
 ./nanolab.sh plan persistent-recovery-container.yaml
 ./nanolab.sh plan persistent-recovery-k8s.yaml \
   --environment multipass.yaml
-./nanolab.sh plan autoscaling-cycle-container.yaml
+./nanolab.sh plan autoscaling-cycle-container.yaml)
 ```
 
 Actual container validation needs Docker. With `--provision`, Kubernetes validation
