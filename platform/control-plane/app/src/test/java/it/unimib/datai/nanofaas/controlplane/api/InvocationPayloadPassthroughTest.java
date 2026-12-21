@@ -29,6 +29,16 @@ class InvocationPayloadPassthroughTest {
     private final WebTestClient client = WebTestClient.bindToController(new InvocationController(service)).build();
 
     @Test
+    void incompleteOffloadMetadataCannotDispatchAnExternalInvocation() {
+        client.post().uri("/v1/functions/fn:invoke").contentType(MediaType.APPLICATION_JSON)
+                .header("X-NanoFaaS-Offload-Version", "1")
+                .bodyValue(BODY).exchange().expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.error").isEqualTo("INVALID_ONE_SHOT_METADATA")
+                .jsonPath("$.message").isEqualTo("Invalid one-shot metadata");
+        org.mockito.Mockito.verifyNoInteractions(service);
+    }
+
+    @Test
     void aSyncInvocationReachesTheServiceWithItsPayloadAsJsonText() {
         when(service.invokeSyncReactive(eq("fn"), any(), any(), any(), any(), any()))
                 .thenReturn(Mono.just(SyncInvocation.local(new InvocationResponse("id", "success", "out", null))));

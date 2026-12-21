@@ -33,11 +33,23 @@ class ControlPlaneAutoConfigurationImportsTest {
                         "nanofaas.selectedControlPlaneModules", "").split(","))
                 .filter(module -> !module.isBlank())
                 .collect(java.util.stream.Collectors.toSet());
-        Set<String> candidates = Set.copyOf(ImportCandidates.load(
-                AutoConfiguration.class, Thread.currentThread().getContextClassLoader()).getCandidates());
+        var candidates = ImportCandidates.load(
+                AutoConfiguration.class, Thread.currentThread().getContextClassLoader()).getCandidates();
 
-        assertThat(candidates).containsAll(selected.stream()
-                .map(MODULE_CONFIGURATIONS::get)
-                .toList());
+        // Integrations may have separate conditional entries. The primary configuration
+        // of each bundled module must appear exactly once, and only when selected.
+        MODULE_CONFIGURATIONS.forEach((module, configuration) -> {
+            if (selected.contains(module)) {
+                assertThat(candidates).as(module).containsOnlyOnce(configuration);
+            } else {
+                assertThat(candidates).as(module).doesNotContain(configuration);
+            }
+        });
+        String bridge = "it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueRuntimeConfigAutoConfiguration";
+        if (selected.containsAll(Set.of("sync-queue", "runtime-config"))) {
+            assertThat(candidates).containsOnlyOnce(bridge);
+        } else {
+            assertThat(candidates).doesNotContain(bridge);
+        }
     }
 }
