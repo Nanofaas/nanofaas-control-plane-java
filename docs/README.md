@@ -73,10 +73,3 @@ See [compatibility and the generated API reference](compatibility.md) before cho
 retain their original paths so commit references, scripts and checksums remain
 traceable. Use the revision recorded with a measurement to reproduce it.
 Current operational guidance and decisions are indexed above.
-
-
-`plans/` and `superpowers/plans/` hold dated design and implementation plans.
-They are the design record of past work — do not edit them for freshness; if a
-plan contradicts this documentation, this documentation wins.
-
-- [Module boundaries and repository layout](architecture/module-boundaries-and-layout.md) — module roles, naming and intentional dependency boundaries.

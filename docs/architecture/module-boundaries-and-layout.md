@@ -13,13 +13,14 @@ The platform separates host contracts, optional capabilities and shared implemen
 | `platform/control-plane/core/deployment-api` | Shared `:deployment-provider-api` contracts. |
 | `platform/libs/deployment/container-runtime` | Shared deployment backend runtime. |
 | `platform/control-plane/core/api` (`:control-plane-api`) | Host extension contracts, workload observations and capacity control. |
-| `shared/java/common`, `shared/java/logging-runtime` | Shared DTOs, handler contracts, support code and the structured-log encoder, used by the platform, SDKs and functions alike. |
+| `shared/java/common` | Control-plane model and support code. The pinned SDK provides the shared Java libraries. |
 | `platform/control-plane/core/execution-runtime` | Mandatory execution state and lifecycle. The nested `api/` provides `:execution-runtime-api`. Both projects are present in every server build. |
 | `platform/libs/scheduler` | `:scheduler` owns the pending store, active index and worker lifecycle in `it.unimib.datai.nanofaas.scheduler`. Strategies compile against `:scheduler-api` in the nested `api/` directory. |
 | `platform/modules/deployment-provider/` | Container directory of the deployment family (README only, no build file). The backends live in `k8s/`, `container/` and `containerd/` under their unchanged IDs. |
 | `platform/modules/forecasting/api` (`:forecasting-api`), `platform/modules/p2p-discovery/api` (`:p2p-api`) | Consumer contracts for the named capabilities, inside the module that owns them. `api` denotes what consumers may reference. |
 | `platform/modules/<capability>` | Optional implementations, identified by their descriptor ID. Queue, offload, forecasting and configuration names retain their semantics. |
-| `sdks/<language>`, `services/<language>`, `functions/<language>` | SDKs, runnable services and function examples, with their existing execution semantics. |
+| [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks) | `sdks/<language>`, `libraries/java/`, the generator and `runtime-contract/`. |
+| [Function catalog](https://github.com/Nanofaas/nanofaas-functions) | `functions/<name>/<runtime>` for functions and `services/java/warm-echo` for the long-running example. |
 
 Each selectable module has a `module.properties` descriptor and its own
 `api/`, `cli/`, implementation and tests. The plugin resolves selected IDs
@@ -29,6 +30,26 @@ have no module descriptor.
 Optional deployment implementations retain `*-deployment-provider` IDs. The `container-deployment-provider` module implements the `container-local` backend: a module ID and a public runtime backend identifier have different roles.
 
 Gradle composition and recipe JSON Schemas belong to the external [nanofaas-gradle-plugin](https://github.com/Nanofaas/nanofaas-gradle-plugin) repository. NanoFaaS owns recipe packaging templates in `deploy/recipes/`, the shared native builder in `tools/native-java`, and checks of its real build files in `tools/build-tests`. `deploy/` owns operational configuration. `platform/control-plane/app/Dockerfile` packages a prebuilt JAR; `Dockerfile.from-source` compiles from the repository-root context. The source filename now identifies its build semantics, independently of Compose. Recipe Dockerfiles remain filesystem inputs and are not copied into application staging.
+
+## Publication decisions
+
+Keep the wire contract and fixtures with the SDK implementations so SDK and
+watchdog changes can be tested against the same revision. The control plane
+pins that revision through `gradle/protocol-sdk.gradle`. A separate contracts
+repository would add another version to reconcile. The function catalog
+already distinguishes services from functions, so there is no second examples
+tree in the host. The plugin has its own release cycle outside the host.
+
+Keep historical measurements and plans at their [recorded paths](../README.md#historical).
+Moving them would break relative references in retained evidence. Publish
+current guidance through the documentation index and keep generated reports
+out of that navigation.
+
+Keep Java package changes separate from source moves. Before changing a
+remaining shared namespace, map public SPI consumers and reflective lookups,
+then migrate one owner and its tests together. Verify the ArchUnit boundaries,
+Spring AOT registrations, native startup and the affected recipe selections
+before removing old names. Preserve module IDs and published coordinates.
 
 ## Dependency boundaries
 

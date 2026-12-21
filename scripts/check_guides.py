@@ -5,7 +5,9 @@ import subprocess
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDES = [ROOT / "docs/slo.md", ROOT / "docs/example-function.md",
+GUIDES = [ROOT / "deploy/helm/nanofaas/README.md",
+          ROOT / "docs/architecture/module-boundaries-and-layout.md",
+          ROOT / "docs/slo.md", ROOT / "docs/example-function.md",
           ROOT / "README.md", ROOT / "docs/README.md", ROOT / "docs/control-plane.md",
           ROOT / "docs/compatibility.md", ROOT / "docs/tutorial-function.md",
           ROOT / "docs/testing.md", ROOT / "docs/quickstart.md", ROOT / "docs/operations/upgrade.md"]
@@ -23,6 +25,9 @@ def check():
         if "./nanolab.sh plan " in content and "NANOFAAS_FUNCTIONS_ROOT" not in content:
             failures.append(f"{guide.name}: specify the standalone functions catalog")
         for block in re.finditer(r"^```(?:bash|sh)\n(.*?)^```", content, re.MULTILINE | re.DOTALL):
+            for chart in re.findall(r"^helm (?:install|upgrade --install) nanofaas (\S+)", block[1], re.MULTILINE):
+                if chart.startswith(("helm/", "deploy/")) and not (ROOT / chart / "Chart.yaml").is_file():
+                    failures.append(f"{guide.relative_to(ROOT)}: missing chart {chart}")
             result = subprocess.run(["bash", "-n"], input=block[1], text=True, capture_output=True)
             if result.returncode:
                 line_no = content.count("\n", 0, block.start()) + 1
