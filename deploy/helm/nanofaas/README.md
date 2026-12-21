@@ -4,11 +4,26 @@ This chart deploys the Nanofaas control-plane and (optionally) registers demo fu
 
 ## Install
 
+For an installation without a checkout, use the [published Helm repository](https://nanofaas.github.io/charts/index.yaml).
+The 0.24.0 package pins the public Java image and disables demos and bundled
+Prometheus by default.
+
 ```bash
-helm install nanofaas helm/nanofaas --namespace nanofaas
+helm repo add nanofaas https://nanofaas.github.io/charts
+helm repo update nanofaas
+helm install nanofaas nanofaas/nanofaas --version 0.24.0 \
+  --namespace nanofaas --create-namespace --set namespace.create=false
 ```
 
-By default the chart creates the `nanofaas` Namespace object (`namespace.create=true`).
+Alternatively, run the source examples below from the Java repository root.
+Choose one installation method per release. The defaults described below
+refer to the source chart.
+
+```bash
+helm install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false
+```
+
+The source default is `namespace.create=true`. These examples let Helm create the namespace before storing its release record.
 
 ## Rust control plane
 
@@ -22,7 +37,7 @@ python3 scripts/rust-helm-values.py "$ARTIFACT_DIR" \
   --repository registry.example/nanofaas/control-plane-rust --tag verified \
   > rust-values.json
 helm upgrade --install nanofaas deploy/helm/nanofaas -f rust-values.json \
-  --namespace nanofaas --set demos.enabled=false
+  --namespace nanofaas --create-namespace --set namespace.create=false --set demos.enabled=false
 ```
 
 The generator verifies the binary SHA-256, the requested and effective module
@@ -68,7 +83,7 @@ Kubernetes service discovery to scrape any annotated Pods/Services in the Nanofa
 Disable bundled Prometheus:
 
 ```bash
-helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas --set prometheus.create=false
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false --set prometheus.create=false
 ```
 
 ### HPA External Metrics
@@ -78,7 +93,7 @@ The control plane creates an HPA only for functions registered with
 bundled Prometheus when such functions are used:
 
 ```bash
-helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas \
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false \
   --set hpa-metrics-adapter.enabled=true
 ```
 
@@ -94,7 +109,7 @@ The chart adds classic Prometheus scrape annotations to the control-plane Servic
 If you are using Prometheus Operator, you can enable a `ServiceMonitor` (requires the CRD):
 
 ```bash
-helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas --set prometheus.serviceMonitor.enabled=true
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false --set prometheus.serviceMonitor.enabled=true
 ```
 
 ### Container Metrics (cAdvisor)
@@ -108,7 +123,7 @@ The chart exposes an optional `prometheus.containerMetrics` block with two modes
 Enable kubelet mode:
 
 ```bash
-helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas \
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false \
   --set prometheus.containerMetrics.enabled=true \
   --set prometheus.containerMetrics.mode=kubelet
 ```
@@ -116,7 +131,7 @@ helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas \
 Enable daemonset mode:
 
 ```bash
-helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas \
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false \
   --set prometheus.containerMetrics.enabled=true \
   --set prometheus.containerMetrics.mode=daemonset
 ```
@@ -142,7 +157,7 @@ In `DEPLOYMENT` mode the control-plane will provision Kubernetes resources for e
 Disable demos:
 
 ```bash
-helm upgrade --install nanofaas helm/nanofaas --namespace nanofaas --set demos.enabled=false
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false --set demos.enabled=false
 ```
 
 ## Control-plane upgrades
@@ -209,7 +224,7 @@ and the application's listeners. Java uses `SERVER_PORT` and
 values. To use non-default ports, run:
 
 ```bash
-helm upgrade --install nanofaas deploy/helm/nanofaas \
+helm upgrade --install nanofaas deploy/helm/nanofaas --namespace nanofaas --create-namespace --set namespace.create=false \
   --set controlPlane.service.ports.http=18080 \
   --set controlPlane.service.ports.actuator=18081
 ```
