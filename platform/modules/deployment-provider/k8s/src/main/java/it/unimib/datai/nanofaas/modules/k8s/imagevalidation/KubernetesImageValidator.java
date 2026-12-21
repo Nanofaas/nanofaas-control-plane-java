@@ -214,6 +214,7 @@ public class KubernetesImageValidator implements ImageValidator {
                     .withAnnotations(new java.util.HashMap<>())
                 .endMetadata()
                 .withNewSpec()
+                    .withSecurityContext(properties.podSecurityContext())
                     .addNewContainer()
                         .withName("validate")
                         .withImage(spec.image())

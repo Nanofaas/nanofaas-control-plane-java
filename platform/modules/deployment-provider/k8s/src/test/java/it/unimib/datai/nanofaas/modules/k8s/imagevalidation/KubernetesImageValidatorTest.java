@@ -265,6 +265,9 @@ class KubernetesImageValidatorTest {
         var captor = org.mockito.ArgumentCaptor.forClass(Pod.class);
         verify(mocks.pods).resource(captor.capture());
         Pod created = captor.getValue();
+        var context = created.getSpec().getSecurityContext();
+        assertThat(context.getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+        assertThat(context.getAppArmorProfile()).isNull();
         assertThat(created.getSpec().getImagePullSecrets())
                 .extracting(ref -> ref.getName())
                 .containsExactly("regcred-a", "regcred-b");

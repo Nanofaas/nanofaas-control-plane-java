@@ -338,3 +338,18 @@ Provisioning and end-to-end orchestration live in the companion
 ## License
 
 Released under the [MIT License](LICENSE).
+
+## Kubernetes function isolation
+
+The Kubernetes provider requests the runtime default seccomp profile for
+both image validation pods and managed function pods. Test workloads that
+need unusual system calls before upgrading. Existing pods keep their
+settings until replaced.
+
+Set `NANOFAAS_K8S_APPARMOR=true` on the control plane to also request
+the runtime default AppArmor profile. Leave it unset for mixed clusters.
+Use Kubernetes 1.31 or newer with AppArmor enabled on every eligible Linux
+node before opting in. An explicit profile can prevent pod admission on
+unsupported nodes. Verify the pod's `spec.securityContext` after rollout.
+These settings do not isolate tenants or change standalone runtimes.
+See the [Kubernetes security context guide](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).

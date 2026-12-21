@@ -86,6 +86,7 @@ public class KubernetesDeploymentBuilder {
                             .addToAnnotations(NanofaasDeploymentConstants.ANNOTATION_PORT, "8080")
                         .endMetadata()
                         .withNewSpec()
+                            .withSecurityContext(properties.podSecurityContext())
                             .addNewContainer()
                                 .withName(FUNCTION_LABEL)
                                 .withImage(spec.image())

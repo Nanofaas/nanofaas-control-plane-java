@@ -40,6 +40,20 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
+    void podProfilesFollowOperatorPolicy() {
+        for (boolean enabled : List.of(false, true)) {
+            var configured = new KubernetesDeploymentBuilder(new KubernetesProperties("default", null, enabled));
+            var context = configured.buildDeployment(spec(null)).getSpec().getTemplate().getSpec().getSecurityContext();
+            assertEquals("RuntimeDefault", context.getSeccompProfile().getType());
+            if (enabled) {
+                assertEquals("RuntimeDefault", context.getAppArmorProfile().getType());
+            } else {
+                assertNull(context.getAppArmorProfile());
+            }
+        }
+    }
+
+    @Test
     void buildDeployment_correctMetadata() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 2, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
