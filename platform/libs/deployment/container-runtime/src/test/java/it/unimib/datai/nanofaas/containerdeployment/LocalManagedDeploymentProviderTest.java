@@ -136,6 +136,48 @@ class LocalManagedDeploymentProviderTest {
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(3);
     }
 
+    @Test
+    void restartReplacesThePreviousTemplateAndThenAdoptsTheNewOne() {
+        var adapter = mock(ContainerRuntimeAdapter.class);
+        var probe = mock(EndpointProbe.class);
+        var proxy = mock(ManagedReplicaSet.class);
+        var old = new ManagedContainer("nanofaas-echo-r1", 1, "http://old:8080", true, "old");
+        when(adapter.listManagedContainers("echo")).thenReturn(List.of(old));
+        when(adapter.runContainer(any())).thenAnswer(call -> {
+            ContainerInstanceSpec instance = call.getArgument(0);
+            return new ManagedContainer(instance.containerName(), 1, "http://new:8080", true);
+        });
+        var settings = new LocalDeploymentSettings(Duration.ofSeconds(5), Duration.ofMillis(10));
+        var provider = new LocalManagedDeploymentProvider("test", settings, adapter, probe, factoryReturning(proxy));
+        var first = provider.reconcile(updated(), 1, Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
+        var started = org.mockito.ArgumentCaptor.forClass(ContainerInstanceSpec.class);
+        verify(adapter).runContainer(started.capture());
+        verify(adapter).removeContainer(old.name());
+        String template = started.getValue().labels().get("io.nanofaas.template");
+        assertThat(template).isNotBlank();
+        when(adapter.listManagedContainers("echo")).thenReturn(List.of(
+                new ManagedContainer(old.name(), 1, "http://new:8080", true, template)));
+        var restarted = new LocalManagedDeploymentProvider("test", settings, adapter, probe, factoryReturning(proxy));
+        restarted.reconcile(updated(), 1, first.deploymentObjects());
+        verify(adapter).runContainer(any());
+    }
+
+    @Test
+    void sameEnvironmentWithNewImageReplacesOnlyOnce() {
+        var adapter = mock(ContainerRuntimeAdapter.class);
+        var provider = recoveredWithAFailedRollout(adapter);
+        provider.updateSpec(updated());
+        org.mockito.Mockito.clearInvocations(adapter);
+        var base = updated();
+        var next = new FunctionSpec(base.name(), "example:v2", base.command(), base.env(), base.resources(),
+                base.timeoutMs(), base.concurrency(), base.queueSize(), base.maxRetries(), null, base.executionMode(),
+                base.runtimeMode(), null, base.scalingConfig());
+        provider.updateSpec(next);
+        provider.updateSpec(next);
+        verify(adapter, org.mockito.Mockito.times(3)).runContainer(org.mockito.ArgumentMatchers.argThat(c ->
+                "example:v2".equals(c.image()) && c.labels().containsKey("io.nanofaas.template")));
+    }
+
     /** #316: retrying the same spec finishes the rollout: index 2 comes back and replica 1 gets the new spec. */
     @Test
     void retryingTheSameSpecFinishesAFailedRollout() {

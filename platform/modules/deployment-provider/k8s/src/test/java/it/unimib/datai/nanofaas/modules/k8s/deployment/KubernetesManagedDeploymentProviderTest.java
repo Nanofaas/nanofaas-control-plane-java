@@ -152,6 +152,26 @@ class KubernetesManagedDeploymentProviderTest {
      * through the rollout a template change starts; the replica count is not the template's.
      */
     @Test
+    void imageUpdatePatchesTheTemplateWithoutResettingReplicas() {
+        var base = spec("echo", 4);
+        provider.provision(base);
+        provider.setReplicas("echo", 5);
+        var next = new FunctionSpec(base.name(), "example:v2", base.command(), java.util.Map.of("A", "B"),
+                base.resources(), base.timeoutMs(), base.concurrency(), base.queueSize(), base.maxRetries(),
+                null, base.executionMode(), base.runtimeMode(), null, base.scalingConfig());
+        provider.updateSpec(next);
+        var deployments = client.apps().deployments().inNamespace("default").withName("fn-echo");
+        Deployment deployment = deployments.get();
+        assertThat(env(deployment)).containsEntry("A", "B");
+        assertThat(deployment.getSpec().getTemplate().getSpec().getContainers().getFirst().getImage())
+                .isEqualTo("example:v2");
+        assertThat(deployment.getSpec().getReplicas()).isEqualTo(5);
+        provider.updateSpec(next);
+        assertThat(deployments.get().getMetadata().getResourceVersion())
+                .isEqualTo(deployment.getMetadata().getResourceVersion());
+    }
+
+    @Test
     void updateSpecGivesThePodsTheNewTimeout() {
         provider.provision(spec("echo", 4));
         provider.setReplicas("echo", 5);

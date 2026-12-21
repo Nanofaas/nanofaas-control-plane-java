@@ -386,12 +386,23 @@ class FunctionControllerTest {
     }
 
     @Test
+    void update_acceptsManagedTemplateAndPreservesEmptyEnvironment() {
+        when(functionService.update(any(), any())).thenReturn(java.util.Optional.empty());
+        webClient.patch().uri("/v1/functions/echo").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"image\":\"echo:v2\",\"env\":{}}")
+                .exchange().expectStatus().isNotFound();
+        verify(functionService).update(org.mockito.ArgumentMatchers.eq("echo"),
+                org.mockito.ArgumentMatchers.argThat(request ->
+                        "echo:v2".equals(request.image()) && request.env().isEmpty()));
+    }
+
+    @Test
     void update_immutableField_returns400InsteadOfSilentlyIgnoringIt() {
         webClient.patch()
                 .uri("/v1/functions/echo")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"image": "ghcr.io/example/echo:v2"}
+                        {"queueSize": 100}
                         """)
                 .exchange()
                 .expectStatus().isBadRequest();

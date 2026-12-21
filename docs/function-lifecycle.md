@@ -308,10 +308,10 @@ and component restarts.
 
 ## Updates, secrets and cleanup
 
-The current PATCH can change only concurrency, timeoutMs, maxRetries and
-concurrencyControl; a new timeoutMs restarts the managed replicas. Image/env changes require delete/register (`--replace` in
-the CLI), with possible downtime; [#249](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/249)
-requests deployment updates without removing registration.
+Managed image and environment changes use
+[PATCH without removing registration](function-definition.md#registration-and-updates).
+A supplied environment replaces all user variables. Check the pending
+header and retry a failed rollout before assuming the new version is live.
 
 Function env is literal and is persisted in plaintext. Kubernetes Secret refs
 are not supported, and Docker standalone/containerd need their own delivery

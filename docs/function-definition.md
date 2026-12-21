@@ -123,19 +123,48 @@ containing credentials and do not publish catalog/registration output.
 ## Registration and updates
 
 POST `/v1/functions` registers a function (201); an existing name returns 409.
-PATCH `/v1/functions/{name}` accepts only `concurrency`, `timeoutMs`,
-`maxRetries` and `concurrencyControl`. Omitted fields keep their values;
-`concurrencyControl` replaces the whole block. Other fields are rejected
-with 400, including image, env, resources and queueSize. A new `timeoutMs`
-restarts the managed replicas so that their runtimes apply it: a rolling
-update on Kubernetes, one container at a time on Docker and containerd.
+PATCH `/v1/functions/{name}` keeps the registration. Omitted fields keep their
+values. All functions accept `concurrency`, `timeoutMs`, `maxRetries` and
+`concurrencyControl` (whole block). Managed deployments also accept `image`
+and `env`. Use a new image digest or immutable tag. Supplying `env` replaces
+the user map. Include every variable to keep, omit keys to remove them or
+send `{}` to clear the map. Use string values. Runtime-owned keys are
+reserved. Never put secrets in examples or print the response.
 
-CLI `fn apply`/`deploy --replace` can delete and register a replacement
-when immutable fields change. It is not atomic and can cause downtime.
-If deletion reports pending removal, retry cleanup before registering again.
-An identical deployment need not replace the function. Image/env updates
-without deleting registration are requested in
-[issue #249](https://github.com/Nanofaas/nanofaas-control-plane-java/issues/249).
+```sh
+curl --fail --silent --show-error -o /dev/null -X PATCH \
+  -H 'Content-Type: application/json' --data-binary @patch.json \
+  "$API/v1/functions/echo"
+```
+
+For example, `patch.json` can contain
+`{"image":"registry.example/echo:v2","env":{"MODE":"web"}}`.
+
+Updates are serialized per function. Input checks and configured image
+validation precede persistence. The catalog then holds the desired state.
+GET returns this state with `X-Nanofaas-Update-Pending: true` while a PATCH
+is applying or needs retry. A provider failure can return HTTP 409
+`FUNCTION_APPLICATION_PENDING`. Retry the same PATCH to converge, or apply
+the previous image and complete environment to roll back. Restart restores
+from the desired catalog. A failed restore can temporarily hide the function
+until reconciliation succeeds. There is no automatic version history.
+
+Kubernetes changes the function container in the existing Deployment and
+keeps its Service and replica target. A deployment PATCH waits up to 60
+seconds for the observed generation, updated and available replicas.
+Docker and containerd drain and replace local replicas one at a time,
+checking readiness before publishing each endpoint. Recovery compares a
+template fingerprint on owned containers. Older running instances may be
+replaced during migration. Zero replicas defers startup to the next scale-up.
+
+Concurrency and retry changes alone do not replace instances. Timeout changes
+can restart them. A rollout can briefly mix versions or interrupt service,
+especially with one replica. Queues are not recreated. Work already dispatched
+may complete on the old version or fail. Normal invocation retry policy still
+applies. Use idempotency keys for operations with side effects.
+
+Other immutable fields still require explicit destructive replacement with
+`--replace`. See [CLI updates](nanofaas-cli.md).
 
 ## CLI build metadata
 

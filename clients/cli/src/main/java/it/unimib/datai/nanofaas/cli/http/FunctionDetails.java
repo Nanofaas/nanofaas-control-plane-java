@@ -103,7 +103,10 @@ public record FunctionDetails(
         ConcurrencyControlConfig concurrencyControl =
                 requestedCc != null && !Objects.equals(currentCc, expected) ? requestedCc : null;
 
-        return new FunctionPatch(concurrency, timeoutMs, maxRetries, concurrencyControl);
+        // Repeat the desired state even when GET already shows it: a failed rollout is retryable.
+        boolean managed = deployment && managedDeployment();
+        return new FunctionPatch(concurrency, timeoutMs, maxRetries, concurrencyControl,
+                managed ? requested.image() : null, managed ? requested.env() : null);
     }
 
     public boolean hasImmutableDifferences(FunctionSpec requested) {
@@ -120,9 +123,10 @@ public record FunctionDetails(
                         || !matchesIfSpecified(scalingConfig == null ? null : scalingConfig.maxReplicas(), requestedScaling.maxReplicas())
                         || !matchesIfSpecified(scalingConfig == null ? null : scalingConfig.metrics(), requestedScaling.metrics()));
 
-        return !matchesIfSpecified(image, requested.image())
+        boolean managed = requestedMode == ExecutionMode.DEPLOYMENT && managedDeployment();
+        return (!managed && (!matchesIfSpecified(image, requested.image())
+                || !matchesIfSpecified(env, requested.env())))
                 || !matchesIfSpecified(command, requested.command())
-                || !matchesIfSpecified(env, requested.env())
                 || !matchesIfSpecified(resources, requested.resources())
                 || !matchesIfSpecified(queueSize, requested.queueSize())
                 || !endpointMatches
@@ -132,6 +136,11 @@ public record FunctionDetails(
                 || scalingImmutableDiffers
                 || !matchesIfSpecified(imagePullSecrets, requested.imagePullSecrets())
                 || !matchesIfSpecified(offload, requested.offload());
+    }
+
+    private boolean managedDeployment() {
+        return effectiveExecutionMode == ExecutionMode.DEPLOYMENT
+                && deploymentBackend != null && !deploymentBackend.isBlank();
     }
 
     public FunctionSpec toSpec() {

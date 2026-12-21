@@ -9,8 +9,24 @@ public record FunctionPatch(
         Integer concurrency,
         Integer timeoutMs,
         Integer maxRetries,
-        ConcurrencyControlConfig concurrencyControl
+        ConcurrencyControlConfig concurrencyControl,
+        String image,
+        java.util.Map<String, String> env
 ) {
+    public FunctionPatch {
+        if (env != null) env = java.util.Map.copyOf(env);
+    }
+
+    @Override
+    public java.util.Map<String, String> env() {
+        return env == null ? null : java.util.Map.copyOf(env);
+    }
+
+    public FunctionPatch(Integer concurrency, Integer timeoutMs, Integer maxRetries,
+                                ConcurrencyControlConfig concurrencyControl) {
+        this(concurrency, timeoutMs, maxRetries, concurrencyControl, null, null);
+    }
+
     /**
      * Whether this patch changes nothing.
      *
@@ -22,6 +38,6 @@ public record FunctionPatch(
     @JsonIgnore
     public boolean isEmpty() {
         return concurrency == null && timeoutMs == null && maxRetries == null
-                && concurrencyControl == null;
+                && concurrencyControl == null && image == null && env == null;
     }
 }

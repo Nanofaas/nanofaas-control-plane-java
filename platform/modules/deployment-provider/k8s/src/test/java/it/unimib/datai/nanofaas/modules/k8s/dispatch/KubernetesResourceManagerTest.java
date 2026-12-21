@@ -67,6 +67,23 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
+    void rolloutRequiresObservedGenerationAndOnlyNewAvailableReplicas() {
+        var deployment = new io.fabric8.kubernetes.api.model.apps.DeploymentBuilder()
+                .withNewMetadata().withGeneration(2L).endMetadata()
+                .withNewSpec().withReplicas(1).endSpec()
+                .withNewStatus().withObservedGeneration(1L).withUpdatedReplicas(1)
+                    .withAvailableReplicas(1).withReplicas(1).endStatus().build();
+        org.junit.jupiter.api.Assertions.assertFalse(KubernetesResourceManager.rolloutComplete(deployment));
+        deployment.getStatus().setObservedGeneration(2L);
+        deployment.getStatus().setReplicas(2);
+        org.junit.jupiter.api.Assertions.assertFalse(KubernetesResourceManager.rolloutComplete(deployment));
+        deployment.getStatus().setReplicas(1);
+        org.junit.jupiter.api.Assertions.assertTrue(KubernetesResourceManager.rolloutComplete(deployment));
+        deployment.getStatus().setAvailableReplicas(0);
+        org.junit.jupiter.api.Assertions.assertFalse(KubernetesResourceManager.rolloutComplete(deployment));
+    }
+
+    @Test
     void provision_createsDeploymentAndService() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));

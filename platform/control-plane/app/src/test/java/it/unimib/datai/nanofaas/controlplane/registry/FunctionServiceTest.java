@@ -374,6 +374,42 @@ class FunctionServiceTest {
     }
 
     @Test
+    void invalidDeploymentPatchLeavesTheProviderAndCatalogAlone() {
+        when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
+        service.register(new FunctionSpec("fn", "img:v1", null, null, null,
+                null, 4, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
+        reset(provider);
+        var original = registry.getRegistered("fn");
+        assertThrows(IllegalArgumentException.class, () -> service.update("fn",
+                new FunctionUpdateRequest(null, null, null, null, " ", null)));
+        assertThrows(IllegalArgumentException.class, () -> service.update("fn",
+                new FunctionUpdateRequest(null, null, null, null, null, java.util.Map.of("TIMEOUT_MS", "42"))));
+        assertEquals(original, registry.getRegistered("fn"));
+        verify(provider, never()).updateSpec(any());
+    }
+
+    @Test
+    void updateManagedImageAndReplaceEnvironmentWithoutReprovisioning() {
+        when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
+        service.register(new FunctionSpec("fn", "img:v1", null, java.util.Map.of("A", "1"), null,
+                null, 4, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
+        reset(provider);
+        when(provider.backendId()).thenReturn("k8s");
+        var patch = new FunctionUpdateRequest(null, null, null, null, "img:v2", null);
+        var changed = service.update("fn", patch).orElseThrow().spec();
+        assertEquals("img:v2", changed.image());
+        assertEquals(java.util.Map.of("A", "1"), changed.env());
+        assertEquals(4, changed.concurrency());
+        service.update("fn", patch);
+        verify(provider).updateSpec(any());
+        var cleared = service.update("fn", new FunctionUpdateRequest(null, null, null, null, null,
+                java.util.Map.of())).orElseThrow().spec();
+        assertEquals("img:v2", cleared.image());
+        assertTrue(cleared.env().isEmpty());
+        verify(provider, never()).deprovision(any());
+    }
+
+    @Test
     void update_appliesConcurrencyWithoutRedeployingTheFunction() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,

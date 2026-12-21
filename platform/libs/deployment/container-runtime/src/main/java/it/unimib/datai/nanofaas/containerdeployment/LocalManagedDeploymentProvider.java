@@ -33,6 +33,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
 
     private static final String PROXY_RESOURCE = "local invocation proxy";
 
+    public static final String TEMPLATE_LABEL = "io.nanofaas.template";
     public static final String MANAGED_LABEL = "io.nanofaas.managed";
     public static final String FUNCTION_LABEL = "io.nanofaas.function";
     public static final String REPLICA_LABEL = "io.nanofaas.replica";
@@ -165,11 +166,12 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 for (ManagedContainer container : discovered) {
                     if (container.replicaIndex() > desiredReplicas) {
                         adapter.removeContainer(container.name());
-                    } else if (adoptable(container)) {
+                    } else if (adoptable(container) && (template(spec).equals(container.template())
+                            || (container.template() == null && !deploymentObjects.containsKey(DEPLOYMENT_INSTANCE)))) {
                         String url = container.baseUrl();
                         endpointProbe.awaitReady(url, settings.readinessTimeout(), settings.readinessPollInterval());
                         state.replicas.put(container.replicaIndex(),
-                                new ReplicaState(container.name(), url, buildEnv(spec)));
+                                new ReplicaState(container.name(), url, template(spec)));
                     } else {
                         adapter.removeContainer(container.name());
                         addReplica(state, container.replicaIndex());
@@ -232,9 +234,9 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     // spec replaces what is still outdated and fills the index back up to the count it started with.
     private void replaceReplicas(FunctionState state) {
         if (state.rolloutTarget == 0) state.rolloutTarget = state.replicas.size();
-        Map<String, String> env = buildEnv(state.spec);
+        String desired = template(state.spec);
         for (int replicaIndex : List.copyOf(state.replicas.descendingKeySet())) {
-            if (state.replicas.get(replicaIndex).env().equals(env)) continue;
+            if (state.replicas.get(replicaIndex).template().equals(desired)) continue;
             try {
                 removeReplica(state, replicaIndex);
                 addReplica(state, replicaIndex);
@@ -249,8 +251,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     private boolean outdated(FunctionState state) {
-        Map<String, String> env = buildEnv(state.spec);
-        return state.replicas.values().stream().anyMatch(replica -> !replica.env().equals(env));
+        String desired = template(state.spec);
+        return state.replicas.values().stream().anyMatch(replica -> !replica.template().equals(desired));
     }
 
     /**
@@ -631,6 +633,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     /** Starts one replica's container without tracking it; the caller tracks it once it is ready. */
     private ReplicaState startReplica(FunctionState state, int replicaIndex) {
         String containerName = containerName(state.spec.name(), replicaIndex);
+        String template = template(state.spec);
         ContainerInstanceSpec instanceSpec = new ContainerInstanceSpec(
                 containerName,
                 state.spec.image(),
@@ -639,11 +642,12 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 state.spec.resources(),
                 Map.of(
                         MANAGED_LABEL, "true",
+                        TEMPLATE_LABEL, template,
                         FUNCTION_LABEL, containerFunctionLabel(state.spec.name()),
                         REPLICA_LABEL, Integer.toString(replicaIndex))
         );
         try {
-            return new ReplicaState(containerName, adapter.runContainer(instanceSpec).baseUrl(), instanceSpec.env());
+            return new ReplicaState(containerName, adapter.runContainer(instanceSpec).baseUrl(), template);
         } catch (RuntimeException e) {
             if (!(e instanceof ContainerNameConflictException)) {
                 suppressCleanupFailure(e, () -> {
@@ -878,7 +882,23 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         }
     }
 
-    /** {@code env} is the environment the replica was started with; assumed to be its spec's when recovered. */
-    private record ReplicaState(String containerName, String baseUrl, Map<String, String> env) {
+    // Stable across catalog map reordering. Never put literal environment values in labels.
+    private String template(FunctionSpec spec) {
+        try {
+            var hash = java.security.MessageDigest.getInstance("SHA-256");
+            hash.update(spec.image().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            new java.util.TreeMap<>(buildEnv(spec)).forEach((key, value) -> {
+                hash.update((byte) 0);
+                hash.update(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                hash.update((byte) 0);
+                hash.update(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            });
+            return java.util.HexFormat.of().formatHex(hash.digest());
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private record ReplicaState(String containerName, String baseUrl, String template) {
     }
 }

@@ -30,6 +30,11 @@ final class FunctionApplicationState {
         mutateDurable(function.name(), current -> current.withUpdate(function));
     }
 
+    synchronized boolean hasPendingUpdate(String name) {
+        Applications current = byFunction.get(name);
+        return current != null && current.update() != null;
+    }
+
     synchronized boolean isUpdatePending(RegisteredFunction function) {
         Applications current = byFunction.get(function.name());
         if (current == null || current.update() == null) {

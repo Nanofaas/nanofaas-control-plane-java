@@ -83,6 +83,25 @@ class FunctionApplicationPendingRecoveryTest {
     }
 
     @Test
+    void failedImageRolloutIsVisibleAndIdenticalRetryWaitsAgain() {
+        CountingFailingCatalog catalog = new CountingFailingCatalog(tempDir.resolve("rollout.json"));
+        var registry = new FunctionRegistry(catalog);
+        var provider = provider();
+        var service = service(registry, provider, mock(FunctionRegistrationListener.class));
+        service.register(spec("fn"));
+        doThrow(new IllegalStateException("not ready")).doNothing().when(provider).awaitRollout(any());
+        var patch = new FunctionUpdateRequest(null, null, null, null, "example:v2", null);
+        assertThatThrownBy(() -> service.update("fn", patch)).isInstanceOf(FunctionApplicationPendingException.class);
+        assertThat(service.updatePending("fn")).isTrue();
+        assertThat(catalog.load().getFirst().spec().image()).isEqualTo("example:v2");
+        service.update("fn", patch);
+        assertThat(service.updatePending("fn")).isFalse();
+        service.update("fn", patch);
+        verify(provider, times(2)).awaitRollout(any());
+        assertThat(catalog.writes()).isEqualTo(2);
+    }
+
+    @Test
     void identicalPatchAfterProviderFailureReappliesWithoutAnotherCatalogWrite() {
         CountingFailingCatalog catalog = new CountingFailingCatalog(tempDir.resolve("patch-provider.json"));
         FunctionRegistry registry = new FunctionRegistry(catalog);

@@ -165,7 +165,8 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
                     running = baseUrl != null;
                 }
             }
-            managed.add(new ManagedContainer(container.id(), index, baseUrl, running));
+            managed.add(new ManagedContainer(container.id(), index, baseUrl, running,
+                    container.labels().get(LocalManagedDeploymentProvider.TEMPLATE_LABEL)));
         }
         return managed;
     }

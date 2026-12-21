@@ -105,9 +105,9 @@ class FnUpdateCommandTest {
     @Test
     void updateRejectsImmutableFieldsLocally() throws Exception {
         Path patch = tmp.resolve("patch.yaml");
-        java.nio.file.Files.writeString(patch, "concurrency: 5\nimage: registry.example/echo:v2\n");
+        java.nio.file.Files.writeString(patch, "concurrency: 5\nqueueSize: 200\n");
 
-        // Only the capability probe; strict parsing rejects the immutable `image` field
+        // Only the capability probe; strict parsing rejects the immutable `queueSize` field
         // before any PATCH is issued.
         server.enqueue(new MockResponse()
                 .setResponseCode(200)

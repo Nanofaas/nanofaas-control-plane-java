@@ -47,6 +47,10 @@ public interface ManagedDeploymentProvider {
         // Nothing derived from the spec is held between calls.
     }
 
+    /** Block until the new template is available. Local providers already wait in updateSpec. */
+    default void awaitRollout(FunctionSpec spec) {
+    }
+
     /**
      * Removes every resource this backend owns for the function, attempting all of them even when
      * one removal fails.
