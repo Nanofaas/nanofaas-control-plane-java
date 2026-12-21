@@ -60,6 +60,24 @@ class KubernetesManagedDeploymentProviderTest {
     }
 
     @Test
+    void rolloutRequiresNewRoutesEvenWhenEndpointCountIsUnchanged() {
+        var old = new io.fabric8.kubernetes.api.model.PodBuilder()
+                .withNewMetadata().withDeletionTimestamp("2026-12-21T00:00:00Z").endMetadata()
+                .withNewStatus().withPodIP("10.0.0.1").endStatus().build();
+        var current = new io.fabric8.kubernetes.api.model.PodBuilder()
+                .withNewMetadata().endMetadata()
+                .withNewStatus().withPodIP("10.0.0.2").endStatus().build();
+        var pods = List.of(old, current);
+        String stale = "http://10.0.0.1:8080";
+        String ready = "http://10.0.0.2:8080";
+        assertThat(KubernetesManagedDeploymentProvider.routesMatch(pods, 1, List.of(stale))).isFalse();
+        assertThat(KubernetesManagedDeploymentProvider.routesMatch(pods, 1, List.of(stale, ready))).isFalse();
+        assertThat(KubernetesManagedDeploymentProvider.routesMatch(pods, 1, List.of(ready))).isTrue();
+        assertThat(KubernetesManagedDeploymentProvider.routesMatch(pods, 2, List.of(ready))).isFalse();
+        assertThat(KubernetesManagedDeploymentProvider.routesMatch(List.of(old), 0, List.of())).isTrue();
+    }
+
+    @Test
     void dispatchGoesToTheReadyPodsInTurn() {
         var result = provider.provision(spec("echo", 4));
         pods("fn-echo", ready("10.0.0.1"), ready("10.0.0.2"));

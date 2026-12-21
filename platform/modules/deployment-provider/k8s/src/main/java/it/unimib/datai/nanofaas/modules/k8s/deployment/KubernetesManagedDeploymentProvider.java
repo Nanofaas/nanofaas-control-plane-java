@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.k8s.deployment;
 
+import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -121,7 +122,45 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
 
     @Override
     public void awaitRollout(FunctionSpec spec) {
-        resourceManager.awaitRollout(spec);
+        int desired = resourceManager.awaitRollout(spec);
+        String service = KubernetesDeploymentBuilder.serviceName(spec.name());
+        var pods = functions.get(service);
+        if (pods == null || watcher == null) throw new IllegalStateException("Function pool missing");
+        // Deployment availability can precede removal of the old pod from the informer.
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        do {
+            var current = clients.getObject().pods().inNamespace(resourceManager.getResolvedNamespace())
+                    .withLabel("function", spec.name()).list().getItems();
+            if (routesMatch(current, desired, refresh(service))) return;
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted waiting for function routes", interrupted);
+            }
+        } while (System.nanoTime() < deadline);
+        throw new IllegalStateException("Function routes have not converged");
+    }
+
+    static boolean routesMatch(List<Pod> pods, int desired, List<String> backends) {
+        var addresses = new java.util.HashSet<String>();
+        for (String backend : backends) {
+            String host = java.net.URI.create(backend).getHost();
+            addresses.add(host.startsWith("[") ? host.substring(1, host.length() - 1) : host);
+        }
+        int active = 0;
+        for (Pod pod : pods) {
+            if (pod.getMetadata().getDeletionTimestamp() != null) continue;
+            var status = pod.getStatus();
+            if (status == null) return false;
+            boolean found = addresses.remove(status.getPodIP());
+            if (status.getPodIPs() != null) {
+                for (var ip : status.getPodIPs()) found |= addresses.remove(ip.getIp());
+            }
+            if (!found) return false;
+            active++;
+        }
+        return active == desired && addresses.isEmpty();
     }
 
     @Override
@@ -200,12 +239,12 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
      * function's lock, never an event's payload: whatever order events are handled in, the last
      * refresh applies the latest state.
      */
-    private void refresh(String service) {
+    private List<String> refresh(String service) {
         var pods = functions.get(service);
         var current = watcher;
-        if (pods == null || current == null) return;
+        if (pods == null || current == null) return List.of();
         synchronized (pods) {
-            if (functions.get(service) != pods) return;   // removed meanwhile
+            if (functions.get(service) != pods) return List.of();   // removed meanwhile
             List<String> backends = current.readyBackends(service);
             int perPod = perPodConcurrency(pods.spec);
             // getReplicaStatus reads the count without this lock: lower it before the pool drops a
@@ -216,6 +255,7 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
             int global = (int) Math.clamp((long) backends.size() * perPod, 1, Integer.MAX_VALUE);
             pods.pool.updateLimits(global, perPod, timeout(pods.spec));
             pods.backends = backends.size();
+            return backends;
         }
     }
 
