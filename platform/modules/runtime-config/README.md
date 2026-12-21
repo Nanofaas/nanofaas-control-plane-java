@@ -62,6 +62,20 @@ curl -X PATCH http://localhost:8080/v1/admin/runtime-config/control-plane \
   constructs the full response before activating the change with `commit()`.
   A failed metric or cleanup after activation cannot undo the update.
 
+## HTTP errors
+
+When the controller is enabled, use the stable `error` code for decisions and
+`message` for display. A disabled controller can return a plain 404.
+
+| Status | Code | Additional fields |
+| --- | --- | --- |
+| 400 | `INVALID_RUNTIME_CONFIG_REQUEST` | Check the JSON body and required fields |
+| 404 | `RUNTIME_CONFIG_NAMESPACE_NOT_FOUND` | Check the selected modules |
+| 409 | `RUNTIME_CONFIG_REVISION_CONFLICT` | `currentRevision` |
+| 422 | `RUNTIME_CONFIG_VALIDATION_FAILED` | `errors` |
+| 503 | `RUNTIME_CONFIG_BUSY` | Retry after the pending change completes |
+| 503 | `RUNTIME_CONFIG_APPLY_FAILED` | `detail` |
+
 ## Notes
 
 - The API is unauthenticated like the rest of the control plane (project
