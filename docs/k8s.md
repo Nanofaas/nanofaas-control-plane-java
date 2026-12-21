@@ -106,9 +106,10 @@ Deploy the control plane with the Helm chart (`deploy/helm/nanofaas`), then
 run the `validate-k8s` scenario for end-to-end validation:
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
-(cd ../nanolab && ./nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml \
-  --environment packages/nanolab/environments/multipass.yaml --provision)
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
+(cd ../nanolab && ./nanolab.sh run deployment-lifecycle-k8s.yaml \
+  --environment multipass.yaml --provision)
 ```
 
 See `docs/e2e-tutorial.md` for the Multipass and external-SSH variants.

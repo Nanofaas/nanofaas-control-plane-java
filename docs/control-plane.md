@@ -16,29 +16,27 @@ use Helm:
 helm upgrade --install nanofaas deploy/helm/nanofaas
 ```
 
-The nanolab tool coordinates validation and experiments without owning task
-implementations. Scenarios under `packages/nanolab/scenarios-v2` (in the nanolab
-checkout) compose tasks from `workflow-tasks`; environment files bind host,
-stack, and load-generator roles.
+Use [NanoLab](https://github.com/Nanofaas/nanolab) for validation.
+Start in the Java checkout with the platform and NanoLab cloned alongside it.
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
 cd ../nanolab
-./nanolab.sh inspect packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml
-./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml \
-  --environment packages/nanolab/environments/multipass.yaml
-./nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml \
-  --environment packages/nanolab/environments/external.yaml.example
+./nanolab.sh plan deployment-lifecycle-k8s.yaml --environment multipass.yaml
 ```
 
-Remote commands run through SSH and assume the repository at `<home>/nanofaas`.
-VM provisioning remains an explicit Ansible/provider concern.
+Review the plan and [environment requirements](e2e-tutorial.md) before running it.
 
 ## Control-plane modules
 
 The control plane has a minimal core and optional modules under
 `platform/modules`. Each module publishes its entry-point configuration through
-Spring Boot's `AutoConfiguration.imports` convention.
+Spring Boot's `AutoConfiguration.imports` convention. A module has one primary
+configuration. Additional Spring entries isolate integrations that require a
+specific selection or ordering. For example, the sync queue publishes its
+runtime configuration bridge only when runtime-config is selected. Gradle
+excludes both the bridge classes and their import otherwise.
 
 Select modules at build time with Gradle:
 

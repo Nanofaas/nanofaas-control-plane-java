@@ -10,16 +10,26 @@
 
 ---
 
+## Implemented design
+
+The active [module guide](../../platform/modules/runtime-config/README.md) and
+[selection rules](../control-plane.md) supersede the historical tasks below.
+Spring Boot discovers the primary configuration through
+`AutoConfiguration.imports`. A separate bridge entry is compiled from
+`src/runtimeConfig/java` only when both modules are selected. The dependency
+is on `:runtime-config-api`. No runtime module lookup is required.
+The scheduler extension is selected separately when a queue needs the engine.
+
 ## Decisions and scope
 
-- Keep `RuntimeConfigExtension` in the `runtime-config` module. Do not move the SPI into `common` or `control-plane`.
+- Keep `RuntimeConfigExtension` in the module-owned `:runtime-config-api` library. Do not move the SPI into `common` or `control-plane`.
 - Keep one centrally owned API. Extensions register handlers and values, never arbitrary Spring controllers or paths.
 - Use one namespace per extension and one namespace per PATCH. This avoids an unnecessary distributed transaction across modules.
 - Keep one global revision for compatibility with the current optimistic-concurrency model. Successful changes increment it; validation failures, unknown namespaces, stale revisions, and rolled-back applies do not.
 - Replace the fixed request/response shape with namespaced maps. This is an intentional breaking change to the experimental admin API and must update `openapi.yaml` and documentation in the same change.
 - Keep the control-plane rate limiter as the built-in `control-plane` extension because `runtime-config` is allowed to know core types.
 - Move all sync-queue-specific state, validation, and mutation into `sync-queue`; `runtime-config` must have no imports from `..sync..` or references to `SyncQueue*`.
-- Implement the currently needed weak dependency for `sync-queue` with `compileOnly`. Document strong dependency as Gradle `implementation`, which transitively includes `runtime-config` and fails dependency resolution if it is unavailable. Do not add a custom dependency DSL until a real hard-dependent module needs selector-level validation.
+- Use the selected module list to include the sync-queue bridge and its Spring Boot import together.
 - Do not add JSON Schema generation, runtime registration after Spring startup, extension ordering, persistence, or multi-module PATCH.
 
 ## Required execution discipline
@@ -474,13 +484,15 @@ gitnexus_impact({target: "SyncQueueConfiguration", direction: "upstream", includ
 
 Stop on HIGH/CRITICAL.
 
-**Step 2: Add the compile-only dependency and failing behavior tests**
+**Step 2: Add the conditional API dependency and failing behavior tests**
 
 Add:
 
 ```groovy
-compileOnly project(':control-plane-modules:runtime-config')
-testImplementation project(':control-plane-modules:runtime-config')
+if (withRuntimeConfig) {
+    implementation project(':runtime-config-api')
+    testImplementation project(':control-plane-modules:runtime-config')
+}
 ```
 
 Test namespace `sync-queue`, complete snapshot, all five mutable fields, ISO-8601 duration parsing, unknown fields, wrong JSON types, positive durations, `maxEstimatedWait <= maxQueueWait`, retry seconds `>= 1`, partial apply, and exact restore.
@@ -631,14 +643,11 @@ Document all four routes, status codes, namespace semantics, global revision beh
 Add concise examples to `platform/modules/runtime-config/README.md`:
 
 ```groovy
-// Strong: runtime-config is transitively required at runtime.
-implementation project(':control-plane-modules:runtime-config')
-
-// Weak: compile the bridge, omit it safely from the runtime artifact.
-compileOnly project(':control-plane-modules:runtime-config')
+if (withRuntimeConfig) implementation project(':runtime-config-api')
 ```
 
-State that weak bridge code must be isolated behind `@ConditionalOnClass(name = ...)` and tested with runtime-config absent. Explain that a future hard-dependent module may add explicit selector validation if transitive inclusion is not desired; do not create that machinery now.
+Declare the weak dependency in the module descriptor. Include the bridge
+source set and its Spring Boot import together. Test with runtime-config absent.
 
 **Step 3: Update the E2E script**
 

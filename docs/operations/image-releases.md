@@ -1,5 +1,10 @@
 # Image releases
 
+> Historical procedure for the former monorepo. Do not execute the commands
+> below against the split repositories. Use the [platform release instructions](https://github.com/Nanofaas/nanofaas#readme)
+> and [qualification workflow](https://github.com/Nanofaas/nanofaas/blob/main/.github/workflows/release-qualification.yml)
+> for current image inputs and evidence. Qualification does not publish images.
+
 Official NanoFaaS images are built, benchmarked, and published by the
 nanolab release workflow (`nanolab.sh run packages/nanolab/scenarios-v2/release.yaml`)
 from a controlled Azure run. **Azure is the only
