@@ -118,16 +118,16 @@ expected response.
 
 ## Provisioning and validation
 
-The platform CLI lifecycle is represented by
-`packages/nanolab/scenarios-v2/cli.yaml` (in the nanolab checkout) and uses the
-same workflow engine as platform validation:
+Start in the Java checkout for CLI builds from source. Use
+`cli-contract-k8s.yaml` in the NanoLab checkout with the functions catalog alongside it.
 
 ```bash
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
 export NANOFAAS_ROOT="$(pwd)"
 cd ../nanolab
-./nanolab.sh plan packages/nanolab/scenarios-v2/cli.yaml
-./nanolab.sh run packages/nanolab/scenarios-v2/cli.yaml \
-  --environment packages/nanolab/environments/external.yaml.example
+./nanolab.sh plan cli-contract-k8s.yaml
+./nanolab.sh run cli-contract-k8s.yaml \
+  --environment multipass.yaml
 ```
 
 The scenario builds the CLI, applies selected function manifests, lists functions,

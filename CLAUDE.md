@@ -5,8 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Development Commands
 
 ```bash
-# The ops/provisioning tool lives in a separate checkout: https://github.com/miciav/nanolab
-export NANOFAAS_ROOT="$(pwd)"   # nanolab commands below read nanoFaaS source from here
+# The ops/provisioning tool lives in a separate checkout: https://github.com/Nanofaas/nanolab
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"   # platform checkout owning the BOM
 
 # Canonical control-plane orchestration wrapper
 (cd ../nanolab && ./nanolab.sh --help)
@@ -21,11 +22,11 @@ export NANOFAAS_ROOT="$(pwd)"   # nanolab commands below read nanoFaaS source fr
 
 # E2E scenarios (run from NanoLab checkout)
 # Container validation (requires Docker)
-(cd ../nanolab && ./nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml --environment packages/nanolab/environments/local.yaml)
+(cd ../nanolab && ./nanolab.sh run deployment-lifecycle-container.yaml --environment local.yaml)
 # Kubernetes validation (requires Multipass; provisions k3s VM, deploys Helm, validates via HTTP + K8s assertions)
-(cd ../nanolab && ./nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml --environment packages/nanolab/environments/multipass.yaml)
+(cd ../nanolab && ./nanolab.sh run deployment-lifecycle-k8s.yaml --environment multipass.yaml)
 # Plan (dry-run) to preview the workflow without executing
-(cd ../nanolab && ./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml --environment packages/nanolab/environments/local.yaml)
+(cd ../nanolab && ./nanolab.sh plan deployment-lifecycle-k8s.yaml --environment local.yaml)
 
 # Build JVM OCI images on Distroless Java 25
 docker build -f platform/control-plane/app/Dockerfile -t nanofaas/control-plane platform/control-plane/app

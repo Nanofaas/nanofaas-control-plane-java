@@ -35,6 +35,10 @@ paths:
                     persistence: restart
         '404':
           description: Namespace or admin runtime-config API not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
     patch:
       summary: Patch one runtime configuration namespace
       requestBody:
@@ -61,11 +65,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuntimeConfigPatchResponse'
         '400':
-          description: Request body is missing `expectedRevision` or `values`
+          description: Invalid JSON or request body is missing `expectedRevision` or `values`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '404':
           description: Namespace or admin runtime-config API not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '409':
           description: Revision mismatch; retry with the current revision from GET
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeConfigRevisionConflict'
         '422':
           description: Validation failed (for `scheduler`, an id not in `available`)
           content:
@@ -78,8 +94,11 @@ paths:
             prepare/apply failure, or the admin request queue was full) and no new revision
             was published. For the `scheduler` namespace that is the whole story — a switch is
             not a partial update, so a refused one simply leaves the previous strategy active
-            and there is nothing to roll back — while a namespace on the legacy restore
-            semantics attempts its own restore first. Retry is safe.
+            and there is nothing to roll back. Retry is safe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeConfigUnavailable'
   /v1/admin/runtime-config/{namespace}/validate:
     parameters:
       - $ref: '#/components/parameters/RuntimeConfigNamespace'
@@ -95,8 +114,18 @@ paths:
       responses:
         '200':
           description: Patch is valid
+        '400':
+          description: Invalid runtime-config body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '404':
           description: Namespace or admin runtime-config API not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '422':
           description: Validation failed
           content:
@@ -191,9 +220,27 @@ components:
             type: string
     ValidationErrors:
       type: object
-      required: [errors]
+      required: [error, message, errors]
       properties:
+        error: {type: string, enum: [RUNTIME_CONFIG_VALIDATION_FAILED]}
+        message: {type: string}
         errors:
           type: array
           items:
             type: string
+    RuntimeConfigRevisionConflict:
+      type: object
+      required: [error, message, currentRevision]
+      properties:
+        error: {type: string, enum: [RUNTIME_CONFIG_REVISION_CONFLICT]}
+        message: {type: string}
+        currentRevision: {type: integer, format: int64}
+    RuntimeConfigUnavailable:
+      type: object
+      required: [error, message]
+      properties:
+        error: {type: string, enum: [RUNTIME_CONFIG_BUSY, RUNTIME_CONFIG_APPLY_FAILED]}
+        message: {type: string}
+        detail:
+          type: string
+          description: Failure details for RUNTIME_CONFIG_APPLY_FAILED.

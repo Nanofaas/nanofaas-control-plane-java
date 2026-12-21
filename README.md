@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](docs/README.md) · [Write a function](docs/tutorial-function.md)
+[Project website](https://nanofaas.github.io/) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](docs/README.md) · [Write a function](docs/tutorial-function.md)
 
 </div>
 
@@ -58,7 +58,7 @@ raw manifests under `deploy/k8s` remain in this repository.
 
 ## Highlights
 
-- **Build-time modularity.** Twelve optional modules with declared defaults,
+- **Build-time modularity.** Optional modules with declared defaults,
   requirements and conflicts, validated before a single task runs.
 - **One API, three execution modes.** Managed deployments, passthrough to
   external endpoints, and in-process execution share the same invocation
@@ -185,6 +185,7 @@ It goes through `sync-queue` if that module is present, otherwise through
 | `container-deployment-provider` | Docker-compatible local backend | |
 | `containerd-deployment-provider` | Rootless containerd backend | |
 | `forecasting` | Per-function arrival-rate forecasts (EWMA or an uploaded trace) and the shared Holt update | ✓ |
+| `forecasting-wasm` | WebAssembly algorithms for the forecasting module | |
 | `p2p-discovery` | Peer discovery, latency measurement and messaging between nodes | |
 
 Select a set with `-PcontrolPlaneModules=<list|all|none>`; the three providers

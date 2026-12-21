@@ -18,8 +18,8 @@
 - `docker build -f platform/control-plane/app/Dockerfile -t nanofaas/control-plane platform/control-plane/app` — create a JVM image on Distroless Java 25.
 - `scripts/native-java-image.sh control-plane` — create a native control-plane image on Distroless.
 - `scripts/native-build.sh` — build the Java control plane and CLI with the configured GraalVM release.
-- `nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml` (run from a `nanolab` checkout with `NANOFAAS_ROOT` set to this repo) — run local container E2E validation.
-- `nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml --environment packages/nanolab/environments/multipass.yaml` — provision a VM with k3s, deploy via Helm, and validate the platform through HTTP and Kubernetes resource assertions (requires NanoLab and a VM environment).
+- `./nanolab.sh run deployment-lifecycle-container.yaml` (run from a `nanolab` checkout with `NANOFAAS_ROOT` set to the platform checkout and `NANOFAAS_FUNCTIONS_ROOT` to its pinned functions catalog) — run local container E2E validation.
+- `./nanolab.sh run deployment-lifecycle-k8s.yaml --environment multipass.yaml` — provision a VM with k3s, deploy via Helm, and validate the platform through HTTP and Kubernetes resource assertions (requires NanoLab and a VM environment).
 
 ## Coding Style & Naming Conventions
 

@@ -3,7 +3,9 @@ package it.unimib.datai.nanofaas.modules.runtimeconfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.server.ServerWebInputException;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +36,23 @@ public class AdminRuntimeConfigController {
         this.adminExecutor = adminExecutor;
     }
 
+    private static ResponseEntity<Object> unknownNamespace() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                ERROR, "RUNTIME_CONFIG_NAMESPACE_NOT_FOUND", "message", "Runtime configuration namespace not found"));
+    }
+
+    private static ResponseEntity<Object> invalidValues(List<String> errors) {
+        return ResponseEntity.unprocessableEntity().body(Map.of(
+                ERROR, "RUNTIME_CONFIG_VALIDATION_FAILED", "message", "Runtime configuration validation failed",
+                "errors", errors));
+    }
+
+    @ExceptionHandler(ServerWebInputException.class)
+    public ResponseEntity<Object> invalidBody() {
+        return ResponseEntity.badRequest().body(Map.of(
+                ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", "message", "Invalid runtime-config body"));
+    }
+
     @GetMapping
     public RuntimeConfigSnapshot get() {
         return service.getSnapshot();
@@ -44,7 +63,7 @@ public class AdminRuntimeConfigController {
         RuntimeConfigSnapshot snapshot = service.getSnapshot();
         return snapshot.namespaces().containsKey(namespace)
                 ? ResponseEntity.ok(snapshot.namespaces().get(namespace))
-                : ResponseEntity.notFound().build();
+                : unknownNamespace();
     }
 
     // 422 without an exception is the point of this endpoint: it reports whether a
@@ -57,9 +76,9 @@ public class AdminRuntimeConfigController {
             List<String> errors = service.validate(namespace, values);
             return errors.isEmpty()
                     ? ResponseEntity.ok(Map.of("valid", true))
-                    : ResponseEntity.unprocessableEntity().body(Map.of("errors", errors));
+                    : invalidValues(errors);
         } catch (UnknownRuntimeConfigNamespaceException _) {
-            return ResponseEntity.notFound().build();
+            return unknownNamespace();
         }
     }
 
@@ -74,14 +93,16 @@ public class AdminRuntimeConfigController {
     @PatchMapping("/{namespace}")
     public Mono<ResponseEntity<Object>> patch(@PathVariable("namespace") String namespace, @RequestBody PatchRequest request) {
         if (request.expectedRevision() == null || request.values() == null) {
-            return Mono.just(ResponseEntity.badRequest().body(Map.of(ERROR, "expectedRevision and values are required")));
+            return Mono.just(ResponseEntity.badRequest().body(Map.of(
+                    ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", "message", "expectedRevision and values are required")));
         }
         CompletableFuture<ResponseEntity<Object>> future;
         try {
             future = CompletableFuture.supplyAsync(() -> applyPatch(namespace, request), adminExecutor);
         } catch (RejectedExecutionException _) {
             return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of(ERROR, "Admin runtime-config is busy processing another change; retry shortly")));
+                    .body(Map.of(ERROR, "RUNTIME_CONFIG_BUSY",
+                            "message", "Admin runtime-config is busy processing another change; retry shortly")));
         }
         return Mono.fromFuture(future);
     }
@@ -92,15 +113,17 @@ public class AdminRuntimeConfigController {
             return ResponseEntity.ok(new PatchResponse(updated.revision(), updated, Instant.now().toString(),
                     UUID.randomUUID().toString(), List.of()));
         } catch (UnknownRuntimeConfigNamespaceException _) {
-            return ResponseEntity.notFound().build();
+            return unknownNamespace();
         } catch (RevisionMismatchException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(Map.of(ERROR, e.getMessage(), "currentRevision", e.getActual()));
+                    .body(Map.of(ERROR, "RUNTIME_CONFIG_REVISION_CONFLICT",
+                            "message", e.getMessage(), "currentRevision", e.getActual()));
         } catch (RuntimeConfigValidationException e) {
-            return ResponseEntity.unprocessableEntity().body(Map.of("errors", e.errors()));
+            return invalidValues(e.errors());
         } catch (RuntimeConfigApplyException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of(ERROR, "Apply failed; not committed", "detail", e.getMessage()));
+                    .body(Map.of(ERROR, "RUNTIME_CONFIG_APPLY_FAILED", "message", "Apply failed; not committed",
+                            "detail", java.util.Objects.toString(e.getMessage(), "Unknown failure")));
         }
     }
 

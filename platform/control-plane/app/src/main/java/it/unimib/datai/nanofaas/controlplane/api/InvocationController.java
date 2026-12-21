@@ -212,13 +212,16 @@ public class InvocationController {
         IngressInvocationRequest request = read(body);
         if (request.input() == null) return inputRequired();
         OffloadContext offloadContext = OffloadContextHeaders.fromHttp(offloadHop,traceparent,tracestate,allHeaders);
-        if(offloadContext.invalidMetadata()) return Mono.just(ResponseEntity.badRequest().body(Map.of("error","INVALID_ONE_SHOT_METADATA")));
+        if (offloadContext.invalidMetadata()) {
+            return Mono.just(ResponseEntity.badRequest().body(
+                    ApiErrorResponses.body("INVALID_ONE_SHOT_METADATA", "Invalid one-shot metadata")));
+        }
         InvocationRequest requestWithHeaders = withCallerHeaders(request, allHeaders);
         observeExternalArrival(name, offloadContext.offloadedHop());
         // defer: a synchronously thrown service exception must flow through onErrorResume
         return Mono.defer(() -> invocationService.invokeSyncReactive(name, requestWithHeaders, idempotencyKey, traceId, timeoutMs, offloadContext))
                 .map(InvocationController::toResponse)
-                .onErrorResume(it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(Map.of("error","ONE_SHOT_ADMISSION_REJECTED","message",ex.getMessage()))))
+                .onErrorResume(it.unimib.datai.nanofaas.controlplaneapi.routing.PlannedRouteRejectedException.class, ex -> Mono.just(ResponseEntity.status(429).body(ApiErrorResponses.body("ONE_SHOT_ADMISSION_REJECTED", ex.getMessage()))))
                 .onErrorResume(FunctionNotFoundException.class, ex ->
                         Mono.just(ResponseEntity.notFound().<Object>build()))
                 .onErrorResume(AdmissionRejectedException.class, ex ->
@@ -395,7 +398,7 @@ public class InvocationController {
         if (ex.targetUrl() != null) {
             builder.header("X-NanoFaaS-Offloaded", ex.targetUrl());
         }
-        return builder.body(Map.of("error", "OFFLOAD_FAILED", "message",
+        return builder.body(ApiErrorResponses.body("OFFLOAD_FAILED",
                 ex.getMessage() == null ? "remote offload failed" : ex.getMessage()));
     }
 

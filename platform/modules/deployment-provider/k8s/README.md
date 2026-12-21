@@ -33,5 +33,5 @@ when more than one is on the classpath.
 - Requires cluster access (fabric8 mock server in unit tests).
 - E2E validation is owned by NanoLab. Run the `validate-k8s` scenario:
   ```bash
-  NANOFAAS_ROOT=/path/to/nanofaas ./nanolab.sh run packages/nanolab/scenarios-v2/validate-k8s.yaml --environment packages/nanolab/environments/multipass.yaml
+  NANOFAAS_ROOT=/path/to/nanofaas NANOFAAS_FUNCTIONS_ROOT=/path/to/nanofaas-functions ./nanolab.sh run deployment-lifecycle-k8s.yaml --environment multipass.yaml
   ```

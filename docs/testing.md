@@ -1,7 +1,7 @@
 # Testing
 
 Run Java tests with `./gradlew test`. Run the nanolab workspace tests from the
-separate [nanolab](https://github.com/miciav/nanolab) checkout:
+separate [nanolab](https://github.com/Nanofaas/nanolab) checkout:
 
 ```bash
 cd ../nanolab && uv run --locked --all-packages --all-groups pytest -c packages/nanolab/pyproject.toml packages/nanolab/tests
@@ -10,16 +10,16 @@ cd ../nanolab && uv run --locked --all-packages --all-groups pytest -c packages/
 Plan tests do not need Docker or a VM:
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
 cd ../nanolab
-./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml
-./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml \
-  --environment packages/nanolab/environments/multipass.yaml
-./nanolab.sh plan packages/nanolab/scenarios-v2/persistent-recovery-container.yaml
-./nanolab.sh plan packages/nanolab/scenarios-v2/persistent-recovery-k8s.yaml \
-  --environment packages/nanolab/environments/multipass.yaml
-./nanolab.sh plan packages/nanolab/scenarios-v2/loadtest.yaml \
-  --environment packages/nanolab/environments/external.yaml.example
+./nanolab.sh plan deployment-lifecycle-container.yaml
+./nanolab.sh plan deployment-lifecycle-k8s.yaml \
+  --environment multipass.yaml
+./nanolab.sh plan persistent-recovery-container.yaml
+./nanolab.sh plan persistent-recovery-k8s.yaml \
+  --environment multipass.yaml
+./nanolab.sh plan autoscaling-cycle-container.yaml
 ```
 
 Actual container validation needs Docker. With `--provision`, Kubernetes validation

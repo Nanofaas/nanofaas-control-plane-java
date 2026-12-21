@@ -68,10 +68,7 @@ def test_compose_persists_function_registry_to_a_named_volume():
 
 
 def test_compose_build_paths_use_the_repository_root_and_source_entrypoint():
-    for filename, names in [("compose.yaml", ["control-plane"]),
-                            ("offload-loadtest.yaml", ["edge-control-plane", "cloud-control-plane"])]:
-        config = yaml.safe_load((COMPOSE.parent / filename).read_text())
-        for name in names:
-            build = config["services"][name]["build"]
-            assert build["context"] == "../.."
-            assert build["dockerfile"] == "platform/control-plane/app/Dockerfile.from-source"
+    config = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
+    build = config["services"]["control-plane"]["build"]
+    assert build["context"] == "../.."
+    assert build["dockerfile"] == "platform/control-plane/app/Dockerfile.from-source"

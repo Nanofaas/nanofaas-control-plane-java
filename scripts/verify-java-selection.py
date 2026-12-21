@@ -138,13 +138,16 @@ public final class ExternalStrategy implements SchedulingStrategy {
 
 def verify_scheduler_failures(root, gradle):
     def rejected(reason, *args):
-        result = subprocess.run([*gradle, *args, "assembleRecipe"], cwd=root,
+        # Request the same prerequisite first, keeping the complete recipe in the
+        # graph. An invalid suite then fails before application tests can run.
+        result = subprocess.run([*gradle, *args, "verifySchedulerEvidence", "assembleRecipe"], cwd=root,
                                 text=True, capture_output=True)
         output = result.stdout + result.stderr
         assert result.returncode != 0 and ":scheduler:test" in output and reason in output, output
 
     # Start with a successful assembly so its reports are still present.
     rejected("missing successful suites", "-x", ":scheduler:test")
+    rejected("missing scheduler verification", "-x", ":verifySchedulerEvidence")
     rejected("test filters", ":scheduler:test", "--tests", "*PendingWorkStoreTest")
     rejected("test filters", ":scheduler:test", "--tests",
              "*PendingWorkStoreTest.reservationsFollowEntriesAcrossSubmitAndRepeatedSettlement")

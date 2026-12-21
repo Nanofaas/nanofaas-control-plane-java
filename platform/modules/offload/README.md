@@ -82,7 +82,7 @@ proves the `depth` pressure trigger end-to-end: overflow requests return 200
 with `X-NanoFaaS-Offloaded` instead of 429, queued local work still completes,
 no retries, offload metrics recorded. Runs in `./gradlew test`.
 
-The `offload` scenario (`nanolab.sh run packages/nanolab/scenarios-v2/offload.yaml`)
+The `offload` scenario (`nanolab.sh run edge-cloud-offload-contract.yaml`)
 exercises the eager path against two real JVM instances and a real function
 container. It requires a managed cloud function and an EXTERNAL edge registration
 with `offload.mode=always`. Check the offload header,

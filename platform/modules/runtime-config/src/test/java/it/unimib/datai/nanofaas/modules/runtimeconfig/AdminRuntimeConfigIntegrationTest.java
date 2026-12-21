@@ -49,10 +49,36 @@ class AdminRuntimeConfigIntegrationTest {
                 .header("Content-Type", "application/json")
                 .exchange()
                 .expectStatus().isEqualTo(422)
-                .expectBody().jsonPath("$.errors").isArray();
+                .expectBody()
+                .jsonPath("$.error").isEqualTo("RUNTIME_CONFIG_VALIDATION_FAILED")
+                .jsonPath("$.message").isEqualTo("Runtime configuration validation failed")
+                .jsonPath("$.errors").isArray();
 
         webTestClient.get().uri("/v1/admin/runtime-config/missing")
                 .exchange()
-                .expectStatus().isNotFound();
+                .expectStatus().isNotFound()
+                .expectBody()
+                .jsonPath("$.error").isEqualTo("RUNTIME_CONFIG_NAMESPACE_NOT_FOUND")
+                .jsonPath("$.message").isEqualTo("Runtime configuration namespace not found");
+    }
+
+    @Test
+    void distinguishesInvalidRequestsFromConflicts() {
+        for (String invalid : java.util.List.of("{}", "{")) {
+            patch(invalid).expectStatus().isBadRequest().expectBody()
+                    .jsonPath("$.error").isEqualTo("INVALID_RUNTIME_CONFIG_REQUEST")
+                    .jsonPath("$.message").isNotEmpty();
+        }
+        long current = configService.getSnapshot().revision();
+        patch("{\"expectedRevision\":%d,\"values\":{}}".formatted(current + 1))
+                .expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.error").isEqualTo("RUNTIME_CONFIG_REVISION_CONFLICT")
+                .jsonPath("$.message").isNotEmpty()
+                .jsonPath("$.currentRevision").isEqualTo(current);
+    }
+
+    private WebTestClient.ResponseSpec patch(String body) {
+        return webTestClient.patch().uri("/v1/admin/runtime-config/control-plane")
+                .header("Content-Type", "application/json").bodyValue(body).exchange();
     }
 }

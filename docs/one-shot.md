@@ -173,7 +173,7 @@ the `one-shot-catalog` checkout in `.github/workflows/gitops.yml`.
 ```sh
 catalog=$(mktemp -d)
 git clone --no-checkout https://github.com/Nanofaas/nanofaas-functions.git "$catalog"
-git -C "$catalog" checkout --detach b201849f6743f651ad9ca6486cf68db73da379ee
+git -C "$catalog" checkout --detach 314d6dac41107b4a13db32a39fcad28ac3322caf
 git -C "$catalog" submodule update --init --depth 1
 python3 "$catalog/scripts/prepare.py" one-shot-workload/rust
 workload="$catalog/functions/one-shot-workload/rust"

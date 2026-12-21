@@ -81,12 +81,13 @@ The smoke test starts a temporary local HTTP stub and verifies `--help`,
 
 ## Provision and validate a platform
 
-The nanolab tool (a separate checkout) owns this lifecycle. It uses a locked
+Start each block in the Java checkout with the [platform](https://github.com/Nanofaas/nanofaas) in `../nanofaas`, the [function catalog](https://github.com/Nanofaas/nanofaas-functions) at the BOM revision in `../nanofaas-functions` and [NanoLab](https://github.com/Nanofaas/nanolab) in `../nanolab`. NanoLab owns this lifecycle. It uses a locked
 uv environment; first verify its local prerequisites and list the available
 scenarios:
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
 cd ../nanolab
 ./nanolab.sh doctor
 ./nanolab.sh list
@@ -95,32 +96,35 @@ cd ../nanolab
 Inspect a workflow before running it:
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
 cd ../nanolab
-./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml
-./nanolab.sh run packages/nanolab/scenarios-v2/deployment-lifecycle-container.yaml
+./nanolab.sh plan deployment-lifecycle-container.yaml
+./nanolab.sh run deployment-lifecycle-container.yaml
 ```
 
 For k3s in Multipass:
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
 cd ../nanolab
-./nanolab.sh plan packages/nanolab/scenarios-v2/deployment-lifecycle-k8s.yaml \
-  --environment packages/nanolab/environments/multipass.yaml
+./nanolab.sh plan deployment-lifecycle-k8s.yaml \
+  --environment multipass.yaml
 ```
 
-For an SSH-only remote VM, copy `packages/nanolab/environments/external.yaml.example` (in your `nanolab` checkout), set its host/user/home, provision the checkout with Ansible, then use the same `plan` or `run` command.
+For an SSH-only remote VM, copy `packages/nanolab/src/nanolab/assets/presets/environments/external.yaml.example` (in your `nanolab` checkout), set its host/user/home, provision the checkout with Ansible, then use the same `plan` or `run` command.
 
 Azure and Proxmox use the same workflow. Copy the matching example from
-`packages/nanolab/environments/`, fill in provider values, and run with
+`packages/nanolab/src/nanolab/assets/presets/environments/`, fill in provider values, and run with
 `--provision`. The tool deletes managed VMs when the workflow exits; use `--keep`
 only when they must remain available for inspection. External VMs are never deleted.
 
 Start the interactive client with:
 
 ```bash
-export NANOFAAS_ROOT="$(pwd)"
+export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"
+export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"
 (cd ../nanolab && ./nanolab.sh tui)
 ```
 
@@ -141,11 +145,11 @@ outside YAML: run `az login` for Azure, and provide the Proxmox password through
 the environment variable named by `password_env`. Do not store secrets in YAML.
 
 For the complete command reference, provider configuration, VM cleanup rules,
-and load-test workflow, read the [nanolab guide](https://github.com/miciav/nanolab#readme).
+and load-test workflow, read the [nanolab guide](https://github.com/Nanofaas/nanolab#readme).
 
 ## Where to go next
 
 - [CLI guide](nanofaas-cli.md) for function operations and deploy semantics.
-- [nanolab guide](https://github.com/miciav/nanolab#readme) for provisioning and scenarios.
+- [nanolab guide](https://github.com/Nanofaas/nanolab#readme) for provisioning and scenarios.
 - [Testing guide](testing.md) for the appropriate test layer.
 - [E2E tutorial](e2e-tutorial.md) for scenario-specific validation.

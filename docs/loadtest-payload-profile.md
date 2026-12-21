@@ -4,6 +4,9 @@ Load tests use deterministic, repository-owned JSON corpora. The
 same inputs can therefore be replayed against Java, Java Lite, Go, Python,
 JavaScript, exec/bash, and Rust implementations without runtime-specific generators.
 
+[NanoLab](https://github.com/Nanofaas/nanolab/blob/main/docs/benchmark-campaigns.md)
+owns campaign execution, the offload Compose stack and reporting.
+
 ## Corpus layout and schema
 
 In the [functions catalog](https://github.com/Nanofaas/nanofaas-functions), each family owns these files under `functions/<family>/payloads/`.
