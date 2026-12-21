@@ -184,8 +184,8 @@ class ContainerdRuntimeAdapterTest {
                 new NetworkAttachment(List.of("10.90.0.2/24"), List.of(), List.of(), List.of(), null));
 
         assertThat(adapter.listManagedContainers("echo"))
-                .containsExactly(new ManagedContainer(owned.id(), 1, "http://10.90.0.2:8080", true),
-                        new ManagedContainer(pending.id(), 2, null, false));
+                .containsExactly(new ManagedContainer(owned.id(), 1, "http://10.90.0.2:8080", true, "revision"),
+                        new ManagedContainer(pending.id(), 2, null, false, "revision"));
         verify(containers, never()).inspect(pending.id());
     }
 
@@ -216,6 +216,7 @@ class ContainerdRuntimeAdapterTest {
         return new Container(id, "echo:1", "native", id, Instant.EPOCH,
                 Map.of("io.nanofaas.backend", owned ? "containerd" : "other",
                         "io.nanofaas.managed", "true", "io.nanofaas.function", function,
+                        "io.nanofaas.template", "revision",
                         "io.nanofaas.replica", Integer.toString(ContainerdDeploymentProvider.replicaIndex(id))));
     }
 

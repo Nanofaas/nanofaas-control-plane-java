@@ -188,7 +188,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                 runtimeAdapter, "ps", "-a",
                 "--filter", "label=" + LocalManagedDeploymentProvider.MANAGED_LABEL + "=true",
                 "--filter", "label=" + LocalManagedDeploymentProvider.FUNCTION_LABEL + "=" + functionName,
-                "--format", "{{.Names}}\t{{.State}}"));
+                "--format", "{{.Names}}\t{{.State}}\t{{.Label \"io.nanofaas.template\"}}"));
         if (!listing.isSuccess()) {
             throw new IllegalStateException("Failed to list managed containers of '" + functionName + "': " + listing.output());
         }
@@ -198,14 +198,15 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             if (line.isBlank()) {
                 continue;
             }
-            int tab = line.indexOf('\t');
-            String name = tab < 0 ? line.strip() : line.substring(0, tab);
-            boolean running = tab >= 0 && running(line.substring(tab + 1).strip());
+            String[] fields = line.split("\t", -1);
+            String name = fields[0].strip();
+            boolean running = fields.length >= 2 && running(fields[1].strip());
+            String template = fields.length >= 3 && !fields[2].isBlank() ? fields[2].strip() : null;
             containers.add(new ManagedContainer(
                     name,
                     LocalManagedDeploymentProvider.replicaIndex(name),
                     running ? baseUrl(publishedPort(name)) : null,
-                    running));
+                    running, template));
         }
         return containers;
     }

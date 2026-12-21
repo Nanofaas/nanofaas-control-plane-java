@@ -90,6 +90,10 @@ public class FunctionService {
         return registry.get(name);
     }
 
+    public boolean updatePending(String name) {
+        return applicationState.hasPendingUpdate(name);
+    }
+
     public Optional<RegisteredFunction> getRegistered(String name) {
         if (applicationState.isUnavailable(name)) {
             return Optional.empty();
@@ -130,9 +134,7 @@ public class FunctionService {
     }
 
     /**
-     * Applies a partial update to a registered function. Only control-plane knobs are mutable
-     * (see {@link FunctionUpdateRequest}), so the deployment is left untouched and the function
-     * keeps serving throughout.
+     * Persist desired state before applying it. Identical retries finish pending work.
      *
      * @return the updated function, or empty if it is not registered
      */
@@ -146,9 +148,16 @@ public class FunctionService {
             }
 
             managedDeploymentCoordinator.requireReplicaControlUnowned(name);
+            boolean deploymentPatch = request.image() != null || request.env() != null;
+            if (deploymentPatch && existing.managedDeploymentTarget().isEmpty()) {
+                throw new IllegalArgumentException("Image and env updates require a managed deployment");
+            }
             FunctionSpec updatedSpec = resolver.resolve(request.applyTo(existing.spec()));
+            if (!java.util.Objects.equals(updatedSpec.image(), existing.spec().image())) {
+                imageValidator.validate(updatedSpec);
+            }
             RegisteredFunction updated = new RegisteredFunction(updatedSpec, existing.deploymentMetadata());
-            boolean applicationPending = applicationState.isUpdatePending(updated);
+            boolean applicationPending = applicationState.isUpdatePending(existing);
             if (updated.equals(existing) && !applicationPending) {
                 return Optional.of(existing);
             }
@@ -160,8 +169,16 @@ public class FunctionService {
             // the container proxy's single-hop timeout and admission bound are exactly that. Without
             // this the deployment keeps enforcing the original values while the caller believes the
             // patched ones — a 30 s hop cut on a function the operator just gave 120 s.
-            managedDeploymentTarget(updated).ifPresent(target ->
-                    managedDeploymentCoordinator.requireProvider(target).updateSpec(updatedSpec));
+            managedDeploymentTarget(updated).ifPresent(target -> {
+                var provider = managedDeploymentCoordinator.requireProvider(target);
+                try {
+                    provider.updateSpec(updatedSpec);
+                    if (deploymentPatch || applicationPending) provider.awaitRollout(updatedSpec);
+                } catch (RuntimeException failure) {
+                    if (!deploymentPatch) throw failure;
+                    throw new FunctionApplicationPendingException(name, "retry the deployment PATCH");
+                }
+            });
             // ponytail: no rollback on listener failure — the registration rollback path deletes the
             // function's queue, which is far worse than a listener missing one update. Listeners are
             // idempotent, so replaying the same PATCH converges.

@@ -35,7 +35,7 @@ class FunctionApplierTest {
 
     private static FunctionSpec desired() {
         return new FunctionSpec("echo", "registry.example/echo:2",
-                List.of(), Map.of(), null, null, null, null, null, null,
+                List.of("different-command"), Map.of(), null, null, null, null, null, null,
                 ExecutionMode.DEPLOYMENT, null, null, null, null);
     }
 
@@ -62,6 +62,22 @@ class FunctionApplierTest {
                 .setResponseCode(200)
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"function\":\"echo\",\"replicas\":4}");
+    }
+
+    @Test
+    void managedImageChangeUsesPatchWithoutDelete() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(409));
+        server.enqueue(existing());
+        server.enqueue(new MockResponse().setResponseCode(200)
+                .setBody("{\"name\":\"echo\",\"image\":\"img:v2\"}"));
+        var next = new FunctionSpec("echo", "img:v2", null, Map.of("MODE", "new"), null,
+                null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null);
+        FunctionApplier.apply(client, next, false);
+        server.takeRequest();
+        server.takeRequest();
+        RecordedRequest patch = server.takeRequest();
+        assertThat(patch.getMethod()).isEqualTo("PATCH");
+        assertThat(patch.getBody().readUtf8()).contains("img:v2", "MODE");
     }
 
     @Test

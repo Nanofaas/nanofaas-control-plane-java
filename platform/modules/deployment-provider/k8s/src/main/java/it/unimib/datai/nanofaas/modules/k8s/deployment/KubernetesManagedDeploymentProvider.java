@@ -120,6 +120,11 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
     }
 
     @Override
+    public void awaitRollout(FunctionSpec spec) {
+        resourceManager.awaitRollout(spec);
+    }
+
+    @Override
     public void verifyDeploymentObjects(String functionName, Map<String, String> deploymentObjects) {
         resourceManager.verifyDeploymentObjects(functionName, deploymentObjects);
     }

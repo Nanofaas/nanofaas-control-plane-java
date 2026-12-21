@@ -69,7 +69,12 @@ paths:
         - $ref: '#/components/parameters/FunctionName'
       responses:
         '200':
-          description: Function details
+          description: Desired function configuration
+          headers:
+            X-Nanofaas-Update-Pending:
+              description: True while applying a saved PATCH or awaiting a retry.
+              schema:
+                type: boolean
           content:
             application/json:
               schema:
@@ -84,9 +89,12 @@ paths:
       summary: Update the mutable settings of a function
       operationId: updateFunction
       description: |
-        Applies a partial update without re-registering the function and without touching its
-        deployment: the function keeps serving throughout. Only control-plane knobs are mutable;
-        any other property is rejected with 400 rather than silently ignored.
+        Keep the registration and update the supplied fields. Image and env are
+        restricted to managed deployments. A changed pod template may cause downtime.
+        The catalog records the desired configuration before rollout. Retry the
+        same PATCH after a provider failure. Concurrent updates are serialized
+        per function. A successful response for a deployment change means that
+        replacement completed at the current scale, including scale zero.
       parameters:
         - $ref: '#/components/parameters/FunctionName'
       requestBody:
@@ -115,7 +123,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '409':
-          description: Function removal, deployment update or replica control is pending
+          description: Function removal, application (FUNCTION_APPLICATION_PENDING) or replica control is pending
           content:
             application/json:
               schema:
@@ -548,6 +556,15 @@ components:
         Partial update of a registered function. A field left out keeps its current value.
         `queueSize` is not mutable: the queue is sized when the function is first registered.
       properties:
+        image:
+          type: string
+          description: Managed function image. Prefer an immutable digest.
+          pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:/@-]*$'
+        env:
+          type: object
+          description: Complete user environment. Omit to keep it or supply {} to clear it.
+          additionalProperties:
+            type: string
         concurrency:
           type: integer
           nullable: true

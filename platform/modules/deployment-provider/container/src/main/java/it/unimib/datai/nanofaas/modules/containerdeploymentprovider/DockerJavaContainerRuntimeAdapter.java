@@ -165,7 +165,8 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
                 name,
                 LocalManagedDeploymentProvider.replicaIndex(name),
                 baseUrl(name, publishedHostPort(container)),
-                "running".equalsIgnoreCase(container.getState()));
+                "running".equalsIgnoreCase(container.getState()),
+                container.getLabels() == null ? null : container.getLabels().get(LocalManagedDeploymentProvider.TEMPLATE_LABEL));
     }
 
     private String baseUrl(String name, Integer hostPort) {

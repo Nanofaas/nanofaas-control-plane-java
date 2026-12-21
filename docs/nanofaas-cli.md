@@ -87,8 +87,12 @@ with `push: false` uses `--load`, so its image is available to the local Docker
 daemon rather than silently discarded.
 
 `fn update` sends a partial patch for the mutable function settings
-(`concurrency`, `timeoutMs`, `maxRetries`, `concurrencyControl`) without
-re-registering or restarting the deployment. `fn replicas get`/`set` read and
+(`concurrency`, `timeoutMs`, `maxRetries`, `concurrencyControl`) and, on managed
+Java deployments, `image` and `env`. A supplied environment replaces the
+entire user map. Use `env: {}` to clear it. A timeout or template change can
+restart replicas. `fn apply` uses PATCH for managed image and env changes.
+Retry the same manifest after a pending rollout. See
+[update semantics](function-definition.md#registration-and-updates). `fn replicas get`/`set` read and
 change the desired replica count of a managed deployment. `control-plane info`
 prints the build identity and the capabilities derived from the OpenAPI
 contract; `control-plane contract` prints that contract unchanged.

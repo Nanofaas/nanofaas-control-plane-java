@@ -48,7 +48,9 @@ public class FunctionController {
             @PathVariable @NotBlank(message = "Function name is required") String name) {
         return functionService.getRegistered(name)
                 .map(FunctionResponse::from)
-                .map(response -> ResponseEntity.<Object>ok(response))
+                .map(response -> ResponseEntity.ok()
+                        .header("X-Nanofaas-Update-Pending", Boolean.toString(functionService.updatePending(name)))
+                        .<Object>body(response))
                 .orElse(notFound());
     }
 

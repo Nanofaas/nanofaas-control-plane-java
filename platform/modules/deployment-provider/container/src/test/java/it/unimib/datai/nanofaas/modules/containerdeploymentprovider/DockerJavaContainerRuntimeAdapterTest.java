@@ -210,6 +210,7 @@ class DockerJavaContainerRuntimeAdapterTest {
         Container running = mock(Container.class);
         when(running.getNames()).thenReturn(new String[]{"/nanofaas-echo-r1"});
         when(running.getState()).thenReturn("running");
+        when(running.getLabels()).thenReturn(Map.of("io.nanofaas.template", "revision"));
         when(running.getPorts()).thenReturn(new ContainerPort[]{
                 new ContainerPort().withType("tcp").withPrivatePort(8080).withPublicPort(31001)
         });
@@ -222,7 +223,7 @@ class DockerJavaContainerRuntimeAdapterTest {
         DockerJavaContainerRuntimeAdapter adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
 
         assertThat(adapter.listManagedContainers("echo")).containsExactly(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true, "revision"),
                 new ManagedContainer("nanofaas-echo-r2", 2, null, false)
         );
         verify(list).withShowAll(true);

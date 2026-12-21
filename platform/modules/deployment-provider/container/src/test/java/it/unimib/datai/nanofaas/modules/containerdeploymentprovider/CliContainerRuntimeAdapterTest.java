@@ -352,12 +352,12 @@ class CliContainerRuntimeAdapterTest {
     @Test
     void listManagedContainers_returnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
-                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\nnanofaas-echo-r2\texited\n"))
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\trevision\nnanofaas-echo-r2\texited\n"))
                 .withResult(ExecutionResult.success("0.0.0.0:31001"));
         CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
 
         assertThat(adapter.listManagedContainers("echo")).containsExactly(
-                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true),
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true, "revision"),
                 new ManagedContainer("nanofaas-echo-r2", 2, null, false)
         );
 
@@ -366,7 +366,7 @@ class CliContainerRuntimeAdapterTest {
                         "docker", "ps", "-a",
                         "--filter", "label=io.nanofaas.managed=true",
                         "--filter", "label=io.nanofaas.function=echo",
-                        "--format", "{{.Names}}\t{{.State}}"),
+                        "--format", "{{.Names}}\t{{.State}}\t{{.Label \"io.nanofaas.template\"}}"),
                 List.of("docker", "port", "nanofaas-echo-r1", "8080/tcp")
         );
     }

@@ -347,18 +347,41 @@ public class KubernetesResourceManager {
     private void rollOutEnvironment(io.fabric8.kubernetes.client.dsl.RollableScalableResource<Deployment> deployment,
                                     Deployment current, FunctionSpec spec) {
         List<EnvVar> env = builder.buildEnvVars(spec);
-        if (current == null || env.equals(functionContainer(current).getEnv())) {
-            return;
-        }
+        if (current == null) throw new IllegalStateException("Managed Deployment is missing");
+        var container = functionContainer(current);
+        if (env.equals(container.getEnv()) && spec.image().equals(container.getImage())) return;
         deployment.edit(edited -> {
+            functionContainer(edited).setImage(spec.image());
             functionContainer(edited).setEnv(env);
             return edited;
         });
-        log.info("Rolling out function {} with its new environment", spec.name());
+        log.info("Rolling out function {} with its new pod template", spec.name());
     }
 
     private static Container functionContainer(Deployment deployment) {
-        return deployment.getSpec().getTemplate().getSpec().getContainers().getFirst();
+        return deployment.getSpec().getTemplate().getSpec().getContainers().stream()
+                .filter(container -> "function".equals(container.getName()))
+                .findFirst().orElseThrow(() -> new IllegalStateException("Function container missing"));
+    }
+
+    public void awaitRollout(FunctionSpec spec) {
+        var env = builder.buildEnvVars(spec);
+        clientProvider.getObject().apps().deployments().inNamespace(resolvedNamespace)
+                .withName(KubernetesDeploymentBuilder.deploymentName(spec.name()))
+                .waitUntilCondition(current -> current != null && rolloutComplete(current)
+                        && spec.image().equals(functionContainer(current).getImage())
+                        && env.equals(functionContainer(current).getEnv()), 60, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    static boolean rolloutComplete(Deployment current) {
+        var status = current.getStatus();
+        Long generation = current.getMetadata().getGeneration();
+        if (generation == null || status == null || status.getObservedGeneration() == null
+                || status.getObservedGeneration() < generation) return false;
+        int desired = Objects.requireNonNullElse(current.getSpec().getReplicas(), 1);
+        return Objects.requireNonNullElse(status.getUpdatedReplicas(), 0) == desired
+                && Objects.requireNonNullElse(status.getReplicas(), 0) == desired
+                && Objects.requireNonNullElse(status.getAvailableReplicas(), 0) == desired;
     }
 
     /**
