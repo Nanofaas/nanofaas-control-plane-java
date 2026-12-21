@@ -37,7 +37,7 @@
 
 - Language: Java with Spring Boot; native image support via GraalVM build tools.
 - A single control-plane pod handles direct dispatch. Queue strategies add in-memory queueing and a dedicated scheduler thread.
-- Function execution runs in managed warm instances (Kubernetes Deployments via the `k8s` provider, or local containers via `container-local`), as external passthroughs (`EXTERNAL`), or in-process (`LOCAL`).
+- Functions run through a selected deployment provider (Kubernetes, Docker or rootless containerd) in `DEPLOYMENT` mode, or at a supplied endpoint in `EXTERNAL` mode.
 - No authentication/authorization in scope.
 - Prometheus metrics exposed via Micrometer/Actuator.
 - Retry default is 3 and must be user-configurable; clients handle idempotency.
