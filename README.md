@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](docs/README.md) · [Write a function](docs/tutorial-function.md)
+[Project website](https://nanofaas.github.io/) · [Quick start](#quick-start) · [Architecture](#architecture) · [Documentation](docs/README.md) · [Write a function](docs/tutorial-function.md)
 
 </div>
 
