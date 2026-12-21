@@ -151,7 +151,9 @@ until reconciliation succeeds. There is no automatic version history.
 
 Kubernetes changes the function container in the existing Deployment and
 keeps its Service and replica target. A deployment PATCH waits up to 60
-seconds for the observed generation, updated and available replicas.
+seconds for the observed generation, updated and available replicas,
+then up to 10 seconds for the dispatch pool to route only to current pods.
+If routes are stale, retry the pending PATCH.
 Docker and containerd drain and replace local replicas one at a time,
 checking readiness before publishing each endpoint. Recovery compares a
 template fingerprint on owned containers. Older running instances may be

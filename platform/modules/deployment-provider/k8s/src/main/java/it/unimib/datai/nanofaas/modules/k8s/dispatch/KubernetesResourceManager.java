@@ -364,13 +364,14 @@ public class KubernetesResourceManager {
                 .findFirst().orElseThrow(() -> new IllegalStateException("Function container missing"));
     }
 
-    public void awaitRollout(FunctionSpec spec) {
+    public int awaitRollout(FunctionSpec spec) {
         var env = builder.buildEnvVars(spec);
-        clientProvider.getObject().apps().deployments().inNamespace(resolvedNamespace)
+        var rolled = clientProvider.getObject().apps().deployments().inNamespace(resolvedNamespace)
                 .withName(KubernetesDeploymentBuilder.deploymentName(spec.name()))
                 .waitUntilCondition(current -> current != null && rolloutComplete(current)
                         && spec.image().equals(functionContainer(current).getImage())
                         && env.equals(functionContainer(current).getEnv()), 60, java.util.concurrent.TimeUnit.SECONDS);
+        return Objects.requireNonNullElse(rolled.getSpec().getReplicas(), 1);
     }
 
     static boolean rolloutComplete(Deployment current) {
