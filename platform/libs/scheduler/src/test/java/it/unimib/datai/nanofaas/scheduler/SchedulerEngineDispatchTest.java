@@ -95,6 +95,39 @@ class SchedulerEngineDispatchTest {
     }
 
     @Test
+    void failingExpiryStillNotifiesTheBatchAndDoesNotStrandAClaim() {
+        for (int i = 1; i <= 2; i++) {
+            var expired = new SchedulingTicket(new TicketId("expired" + i, 1), GENERATION, i,
+                    NOW.minusSeconds(10), NOW.minusSeconds(10), NOW.minusSeconds(i));
+            engine.enqueue(new PendingEntry(expired, task));
+        }
+        engine.enqueue(new PendingEntry(ticket, task));
+        var failure = new IllegalStateException("expiry callback failed");
+        doThrow(failure).doNothing().when(dispatch).expired(task);
+
+        assertThatThrownBy(engine::tick).isSameAs(failure);
+
+        verify(dispatch, times(2)).expired(task);
+        assertThat(store.claimedCount()).isZero();
+        engine.tick();
+        verify(dispatch).submit(leasedTask);
+    }
+
+    @Test
+    void failingRemovalStillNotifiesAllRetiredTasks() {
+        engine.enqueue(new PendingEntry(ticket, task));
+        var other = new SchedulingTicket(new TicketId("other", 1), GENERATION, 1, NOW, NOW, null);
+        engine.enqueue(new PendingEntry(other, task));
+        var failure = new IllegalStateException("removal callback failed");
+        doThrow(failure).when(dispatch).removed(task);
+
+        assertThatThrownBy(() -> engine.removeAllFor("echo")).isSameAs(failure);
+
+        verify(dispatch, times(2)).removed(task);
+        assertThat(store.pendingCount()).isZero();
+    }
+
+    @Test
     void selectionWithoutCapacityKeepsTheTicketAndItsReservation() {
         when(dispatch.tryAcquire(ticket)).thenReturn(null);
 

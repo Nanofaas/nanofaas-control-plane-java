@@ -465,23 +465,12 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
      */
     public void removeAllFor(String functionName) {
         Objects.requireNonNull(functionName, FUNCTION_NAME_REQUIRED);
-        List<PendingEntry> removed = new ArrayList<>();
+        List<PendingEntry> removed;
         synchronized (gate) {
             queueCaps.remove(functionName);
-            for (PendingEntry entry : store.snapshotAll()) {
-                if (entry.ticket().generation().functionName().equals(functionName)) {
-                    PendingEntry taken = store.remove(entry.ticket().id());
-                    if (taken != null) {
-                        retire(taken.ticket());
-                        removed.add(taken);
-                    }
-                }
-            }
+            removed = removeMatching(entry -> entry.ticket().generation().functionName().equals(functionName));
         }
-        for (PendingEntry entry : removed) {
-            QueueObservation.record("REMOVED", entry.task(), System.nanoTime());
-            dispatch.removed(entry.task());
-        }
+        notifyRetired(removed, "REMOVED", dispatch::removed);
     }
 
     /**
@@ -560,10 +549,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             removed = removeMatching(entry -> true);
         }
         close();
-        for (PendingEntry entry : removed) {
-            QueueObservation.record("REMOVED", entry.task(), System.nanoTime());
-            dispatch.removed(entry.task());
-        }
+        notifyRetired(removed, "REMOVED", dispatch::removed);
     }
 
     /** Terminal execution cleanup, including a removal racing a committed submit. */
@@ -584,9 +570,26 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
                 }
             }
         }
-        for (PendingEntry entry : removed) {
-            QueueObservation.record("REMOVED", entry.task(), System.nanoTime());
-            dispatch.removed(entry.task());
+        notifyRetired(removed, "REMOVED", dispatch::removed);
+    }
+
+    /** Outside the gate. Retired entries cannot be rediscovered by a later pass. */
+    private void notifyRetired(List<PendingEntry> entries, String event, Consumer<InvocationTask> callback) {
+        RuntimeException first = null;
+        for (PendingEntry entry : entries) {
+            try {
+                QueueObservation.record(event, entry.task(), System.nanoTime());
+                callback.accept(entry.task());
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else if (first != failure) {
+                    first.addSuppressed(failure);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
         }
     }
 
@@ -707,7 +710,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
     private long pass() {
         Instant now = clock.instant();
         List<PendingEntry> expired = List.of();
-        Claim claim;
+        Claim claim = null;
         int promoted;
         try {
             synchronized (gate) {
@@ -719,9 +722,18 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             }
         } finally {
             // Even a failing promotion must deliver the expiries already removed from the store.
-            for (PendingEntry entry : expired) {
-                QueueObservation.record("EXPIRED", entry.task(), System.nanoTime());
-                dispatch.expired(entry.task());
+            if (!expired.isEmpty()) {
+                try {
+                    notifyRetired(expired, "EXPIRED", dispatch::expired);
+                } catch (RuntimeException | Error failure) {
+                    // carry() will never see this provisional claim. Restore it for the next pass.
+                    if (claim != null) {
+                        synchronized (gate) {
+                            abortClaim(claim);
+                        }
+                    }
+                    throw failure;
+                }
             }
         }
         long budgetMs;
