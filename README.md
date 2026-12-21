@@ -124,7 +124,7 @@ Asynchronous invocation returns an execution ID straight away:
 
 ```bash
 nanofaas enqueue word-stats -d '{"text": "hello world"}'
-nanofaas exec get <executionId>
+nanofaas exec get "$execution_id"  # Set execution_id to the ID returned above.
 ```
 
 The CLI wraps the HTTP API, which you can also call directly:
@@ -196,9 +196,11 @@ are mutually exclusive. See [control-plane modules](docs/control-plane.md#contro
 The [module composition workflow](.github/workflows/selected-java-modules.yml)
 uses the [verifier's cases](scripts/verify-java-selection.py). A PR confined to
 known modules runs their sparse compositions plus the direct selection check
-with all sources installed. Changes limited to this README or Markdown under
-`docs/` skip the composition builds. Pushes to `main`, manual runs, shared
-changes, module descriptors and missing Git history use the full matrix.
+with all sources installed. Changes limited to [maintained guides and their checker](scripts/check_guides.py)
+run guide validation and the CI gates without Gradle, including when fenced
+commands change. Edits to examples outside that list, shared build changes,
+module descriptors, manual builds, release tags and unavailable Git history
+still require the full matrix. A verified merge can reuse PR results.
 Preview committed changes with `PR_BASE=$(git merge-base origin/main HEAD) python3 scripts/ci_matrix.py`.
 
 The composition workflow prepares one Gradle dependency cache before the matrix.

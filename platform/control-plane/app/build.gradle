@@ -139,15 +139,10 @@ tasks.named('test') {
             systemProperty "nanofaas.containerd.${it}", sandbox.absolutePath
         }
     }
-    // IssueCoverageTest reads these repo files directly; OpenApiRouteCoverageTest reads the
-    // composed contract from the test classpath instead. Without declaring these inputs the
-    // task stays UP-TO-DATE when only the spec or a doc changes, and never notices the drift.
+    // Guide existence is checked by scripts/check_guides.py before CI selection.
     inputs.files(
             rootProject.file('openapi/core.yaml'),
-            selectedOptionalControlPlaneModuleProjects.collect { it.file('openapi.yaml') },
-            rootProject.file('docs/slo.md'),
-            rootProject.file('docs/quickstart.md'),
-            rootProject.file('docs/example-function.md')
+            selectedOptionalControlPlaneModuleProjects.collect { it.file('openapi.yaml') }
     ).withPathSensitivity(PathSensitivity.RELATIVE)
     reservedContractApis.each { id ->
         def artifact = rootProject.project(":${id}").tasks.named('jar', Jar).flatMap { it.archiveFile }

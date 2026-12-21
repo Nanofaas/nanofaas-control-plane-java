@@ -1,5 +1,7 @@
 """Keep selective verification conservative and exercise the real Git diff."""
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,9 +26,42 @@ class MatrixTest(unittest.TestCase):
         for paths in (None, [], ["README.md"], [module], ["docs/note.md", test]):
             self.assertFalse(ci.plan(paths)["app_tests_only"])
 
-    def test_docs_used_by_application_tests_are_not_descriptive_only(self):
+    def test_required_guides_are_checked_without_gradle(self):
+        import check_guides
         for name in ("slo", "quickstart", "example-function"):
-            self.assertEqual(ci.plan([f"docs/{name}.md"]), ci.plan(None))
+            path = f"docs/{name}.md"
+            self.assertIn(check_guides.ROOT / path, check_guides.GUIDES)
+            self.assertEqual(ci.scope([path]), "docs")
+            self.assertEqual(ci.plan([path])["selection"], [])
+
+    def test_changed_examples_only_narrow_full_checks_for_checked_guides(self):
+        guides = ["README.md", "docs/quickstart.md", "scripts/check_guides.py"]
+        with tempfile.TemporaryDirectory() as work:
+            def commit(paths):
+                for name in paths:
+                    target = Path(work) / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.touch()
+                subprocess.run(["git", "add", "."], cwd=work, check=True)
+                subprocess.run(["git", "-c", "user.name=CI", "-c", "user.email=ci@example.org",
+                                "commit", "-qm", "change"], cwd=work, check=True)
+
+            def output(base, requested):
+                env = dict(os.environ, PR_BASE=base, CHANGE_SCOPE=requested)
+                return subprocess.check_output([sys.executable, ci.__file__], env=env,
+                                               cwd=work, text=True).splitlines()
+
+            subprocess.run(["git", "init", "-q"], cwd=work, check=True)
+            commit(["base"])
+            commit(guides)
+            for requested in ("full", "run"):
+                result = output("HEAD^", requested)
+                self.assertIn("scope=docs", result)
+                self.assertIn("selection=[]", result)
+            for base in ("", "missing", "HEAD"):
+                self.assertIn("scope=full", output(base, "full"))
+            commit(["platform/modules/offload/src/X.java"])
+            self.assertIn("scope=full", output("HEAD^^", "full"))
 
     def test_unknown_paths_and_shared_changes_run_everything(self):
         for path in ["platform/modules/unknown/src/x", "platform/control-plane/core/x",
@@ -104,7 +139,7 @@ class JobScopeTest(unittest.TestCase):
         for scope, paths in [
             ("docs", ["README.md"]), ("app", [app, "docs/note.md"]),
             ("module-tests", [tests, app]), ("modules", [tests, "platform/modules/offload/api/src/main/X.java"]),
-            ("full", ["docs/quickstart.md"]), ("full", ["docs/examples/demo.md"]),
+            ("docs", ["docs/quickstart.md"]), ("full", ["docs/examples/demo.md"]),
             ("full", [app, "platform/libs/scheduler/file"]), ("full", []), ("full", None),
         ]:
             with self.subTest(paths=paths):
