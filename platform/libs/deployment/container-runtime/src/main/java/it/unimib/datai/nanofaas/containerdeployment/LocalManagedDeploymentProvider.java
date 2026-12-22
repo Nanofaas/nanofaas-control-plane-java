@@ -191,7 +191,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 for (String createdName : createdDuringReconcile) {
                     suppressCleanupFailure(failure, () -> adapter.removeContainer(createdName));
                 }
-                safeClose(proxy);
+                suppressCleanupFailure(failure, proxy::close);
                 throw failure;
             }
         } finally {
@@ -851,7 +851,10 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         try {
             cleanup.run();
         } catch (RuntimeException cleanupFailure) {
-            provisioningFailure.addSuppressed(cleanupFailure);
+            // An unavailable adapter may rethrow the same failure on every operation.
+            if (cleanupFailure != provisioningFailure) {
+                provisioningFailure.addSuppressed(cleanupFailure);
+            }
         }
     }
 

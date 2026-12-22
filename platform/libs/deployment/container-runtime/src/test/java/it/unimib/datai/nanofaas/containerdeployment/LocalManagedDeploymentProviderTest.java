@@ -24,6 +24,29 @@ import static org.mockito.Mockito.when;
 
 class LocalManagedDeploymentProviderTest {
     @Test
+    void failedRecoveryPreservesTheCauseAndClosesTheProxyEvenWhenCleanupFails() {
+        var adapter = mock(ContainerRuntimeAdapter.class);
+        var proxy = mock(ManagedReplicaSet.class);
+        var failure = new IllegalStateException("adapter unavailable");
+        var closeFailure = new IllegalStateException("close failed");
+        when(adapter.runContainer(any()))
+                .thenReturn(new ManagedContainer("nanofaas-echo-r1", 1, "http://localhost:1234", true))
+                .thenThrow(failure);
+        org.mockito.Mockito.doThrow(failure).when(adapter).removeContainer("nanofaas-echo-r1");
+        org.mockito.Mockito.doThrow(closeFailure).when(proxy).close();
+        var provider = new LocalManagedDeploymentProvider("test-runtime",
+                new LocalDeploymentSettings(Duration.ofSeconds(1), Duration.ofMillis(10)),
+                adapter, mock(EndpointProbe.class), factoryReturning(proxy));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                provider.reconcile(spec(), 2, Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo")))
+                .isSameAs(failure)
+                .hasSuppressedException(closeFailure);
+        verify(adapter).removeContainer("nanofaas-echo-r1");
+        verify(proxy).close();
+    }
+
+    @Test
     void runFailureDoesNotRemoveForeignResource() {
         var adapter = mock(ContainerRuntimeAdapter.class);
         var proxy = mock(ManagedReplicaSet.class);
