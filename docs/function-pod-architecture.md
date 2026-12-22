@@ -152,17 +152,18 @@ write JSON to stdout, exit.
 
 ## Compiling Java functions natively
 
-Java functions can be compiled ahead-of-time with GraalVM `native-image`:
+Build the Java Lite example with GraalVM 25 from the
+[functions catalog](https://github.com/Nanofaas/nanofaas-functions).
+Initialize its pinned SDK first.
 
 ```bash
-./gradlew :functions:java:word-stats-lite:nativeCompile
+git submodule update --init .nanofaas/sdk
+cd functions/word-stats/java-lite
+./gradlew nativeCompile
 ```
 
-The resulting binary embeds SubstrateVM, Spring Boot (AOT-processed), the
-Java SDK, and the handler; typical size 40-80 MB with sub-100 ms startup. The
-native build for the host and bundled examples runs with
-`NANOFAAS_LEGACY_CATALOG=true scripts/native-build.sh`, and
-`scripts/native-java-image.sh <service>` builds Distroless native images.
+The example embeds the Java Lite SDK and its handler. For the control plane
+and CLI, run `scripts/native-build.sh` from the Java checkout.
 
 | Scenario | JVM | Native |
 |---|---|---|
