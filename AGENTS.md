@@ -7,7 +7,7 @@
 - `platform/modules/` contains the selectable implementations, APIs, CLI extensions and tests. The queue engine and its API live in `platform/libs/scheduler/`.
 - The SDKs, watchdog and generator live in `Nanofaas/nanofaas-sdks`. Functions and warm-echo live in `Nanofaas/nanofaas-functions`.
 - `docs/` holds architecture and operational documentation; the API spec is composed at build time from `openapi/core.yaml` plus per-module `platform/modules/<id>/openapi.yaml` fragments into a generated `/openapi.yaml` packaged into each artifact (see `docs/control-plane.md`).
-- `deploy/helm/nanofaas/` contains the Helm chart; `deploy/compose/` a Docker Compose stack; `scripts/` provides helper workflows.
+- The platform repository (`Nanofaas/nanofaas`) owns Helm and Compose. This checkout keeps raw manifests in `deploy/k8s/` and helper workflows in `scripts/`.
 - Tests live in `*/src/test/java` with E2E tests under `platform/control-plane/app/src/test/java/.../e2e`.
 
 ## Build, Test, and Development Commands

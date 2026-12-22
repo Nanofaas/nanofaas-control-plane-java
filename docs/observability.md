@@ -136,7 +136,7 @@ Several signals below are per-function `sync_queue_*` series and
 ## Example PromQL queries
 
 Metrics are exposed at `/actuator/prometheus` on port 8081. The bundled
-Prometheus (installed by the Helm chart, see `deploy/helm/nanofaas/README.md`)
+Prometheus (installed by the [platform Helm chart](https://github.com/Nanofaas/nanofaas/tree/main/deploy/helm/nanofaas))
 discovers them via service annotations; without the chart, point Prometheus at
 the actuator endpoint directly.
 

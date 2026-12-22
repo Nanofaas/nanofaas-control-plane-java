@@ -9,11 +9,11 @@ See [the module guide](../platform/modules/p2p-discovery/README.md#node-informat
 for defaults, freshness, units, deployment variables and optional Kubernetes node-inventory RBAC.
 
 The Java control plane is built directly with Gradle. Kubernetes deployments
-use Helm:
+use the Helm chart from the platform checkout. Set `NANOFAAS_PLATFORM_ROOT` to its absolute path.
 
 ```bash
 ./gradlew :control-plane:bootJar
-helm upgrade --install nanofaas deploy/helm/nanofaas
+helm upgrade --install nanofaas "$NANOFAAS_PLATFORM_ROOT/deploy/helm/nanofaas"
 ```
 
 Use [NanoLab](https://github.com/Nanofaas/nanolab) for validation.

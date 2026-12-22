@@ -8,9 +8,7 @@ ARG NANOFAAS_CONTROL_PLANE_MODULES=container-deployment-provider
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 
 # .dockerignore strips .git from the host sources, so the build cannot work out its
-# own revision. compose.yaml forwards the host's values when they are exported; left empty the
-# properties are simply omitted and /modules/build-metadata reports null, as it does for any
-# build that cannot establish provenance.
+# own revision. Pass provenance as build arguments or /modules/build-metadata reports null.
 ARG NANOFAAS_BUILD_REVISION=
 ARG NANOFAAS_BUILD_DIRTY=
 
