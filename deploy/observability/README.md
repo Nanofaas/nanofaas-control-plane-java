@@ -42,8 +42,10 @@ never a fabricated request or epoch ID. Restrict service names to a stable finit
 
 ## Kubernetes
 
+Set `NANOFAAS_PLATFORM_ROOT` to the platform checkout.
+
 ```sh
-helm upgrade --install nanofaas ../helm/nanofaas \
+helm upgrade --install nanofaas "$NANOFAAS_PLATFORM_ROOT/deploy/helm/nanofaas" \
   --set observability.logs.enabled=true \
   --set observability.logs.loki.url=http://logs.internal:3100/loki/api/v1/push
 ```

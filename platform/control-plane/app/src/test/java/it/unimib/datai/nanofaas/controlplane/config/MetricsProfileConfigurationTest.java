@@ -114,7 +114,7 @@ class MetricsProfileConfigurationTest {
                 // (KubernetesMetricsTranslator) name nanofaas_in_flight,
                 // nanofaas_rps and nanofaas_queue_depth, which prometheus-adapter
                 // maps from these three series - see the rules in
-                // deploy/helm/nanofaas/values.yaml. Deny one and the HPA stops
+                // the platform chart values. Deny one and the HPA stops
                 // scaling, with nothing in this process to say why.
                 new ControlInput("function_inFlight", "HPA via nanofaas_in_flight"),
                 new ControlInput("function_queue_depth", "HPA via nanofaas_queue_depth"),

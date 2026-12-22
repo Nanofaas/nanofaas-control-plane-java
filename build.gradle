@@ -167,58 +167,6 @@ subprojects {
     }
 }
 
-tasks.register('verifyHelmVersionSync') {
-    group = 'verification'
-    description = 'Verify Helm chart/image versions are aligned with the Gradle project version.'
-    doLast {
-        def expectedVersion = version.toString()
-        def expectedTag = "v${expectedVersion}"
-        def chartFile = file('deploy/helm/nanofaas/Chart.yaml')
-        def valuesFile = file('deploy/helm/nanofaas/values.yaml')
-
-        if (!chartFile.exists() || !valuesFile.exists()) {
-            throw new GradleException("Helm chart files not found under deploy/helm/nanofaas")
-        }
-
-        def chart = chartFile.text
-        def values = valuesFile.text
-        def errors = []
-
-        if (!(chart =~ /(?m)^version:\s*${java.util.regex.Pattern.quote(expectedVersion)}\s*$/)) {
-            errors << "deploy/helm/nanofaas/Chart.yaml version is not ${expectedVersion}"
-        }
-        if (!(chart =~ /(?m)^appVersion:\s*\"${java.util.regex.Pattern.quote(expectedVersion)}\"\s*$/)) {
-            errors << "deploy/helm/nanofaas/Chart.yaml appVersion is not ${expectedVersion}"
-        }
-        // A shared tag default would silently give Rust the Java version.
-        // Java follows the appVersion verified above when no override is set.
-        def imageTemplate = file('deploy/helm/nanofaas/templates/_control-plane-runtime.tpl')
-        def controlPlane = (values =~ /(?ms)^controlPlane:[ \t]*\n(.*?)(?=^\S|\z)/)
-        if (!controlPlane.find() || !(controlPlane.group(1) =~ /(?m)^    tag: ""\s*$/)) {
-            errors << "controlPlane.image.tag must be empty by default"
-        }
-        if (!imageTemplate.isFile() ||
-                !imageTemplate.text.contains('$image.tag | default (printf "v%s" .Chart.AppVersion)')) {
-            errors << "The default Java image tag must follow Chart.appVersion (${expectedTag})"
-        }
-
-        def imageTagMatcher = (values =~ /ghcr\.io\/miciav\/nanofaas\/[a-z0-9-]+:(v[0-9]+\.[0-9]+\.[0-9]+)/)
-        imageTagMatcher.each { match ->
-            if (match[1] != expectedTag) {
-                errors << "deploy/helm/nanofaas/values.yaml image tag mismatch: found ${match[1]}, expected ${expectedTag}"
-            }
-        }
-
-        if (!errors.isEmpty()) {
-            throw new GradleException("Helm/Gradle version mismatch:\n - " + errors.unique().join("\n - "))
-        }
-    }
-}
-
-tasks.named('build') {
-    dependsOn 'verifyHelmVersionSync'
-}
-
 // Keep checks of NanoFaaS's real descriptors and build scripts in the consumer repository.
 tasks.named('test') {
     dependsOn gradle.includedBuild('nanofaas-build-tests').task(':test')
@@ -227,8 +175,7 @@ tasks.named('test') {
 // Static analysis covers the full project graph, including optional modules.
 tasks.register('releaseChecks') {
     group = 'verification'
-    description = 'Run mandatory version and static-analysis checks for the full project graph.'
-    dependsOn 'verifyHelmVersionSync'
+    description = 'Run mandatory static-analysis checks for the full project graph.'
     dependsOn subprojects.collect { it.tasks.named('spotbugsMain') }
 }
 

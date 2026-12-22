@@ -251,3 +251,11 @@ def test_native_builder_decodes_the_aot_configuration_byte_for_byte(tmp_path):
     target.unlink()
     assert run({}) == ""
     assert not target.exists()
+
+
+def test_source_image_build():
+    dockerfile = (REPO_ROOT / "platform/control-plane/app/Dockerfile.from-source").read_text()
+    assert ":control-plane:bootJar" in dockerfile
+    assert "ARG NANOFAAS_CONTROL_PLANE_MODULES" in dockerfile
+    assert "-PcontrolPlaneModules=${NANOFAAS_CONTROL_PLANE_MODULES}" in dockerfile
+    assert "**/.venv" in (REPO_ROOT / ".dockerignore").read_text().splitlines()

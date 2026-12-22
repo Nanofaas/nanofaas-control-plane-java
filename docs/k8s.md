@@ -102,7 +102,7 @@ write, build, register, invoke and check after restart, follow
 [Function lifecycle](function-lifecycle.md). The workflow below validates
 infrastructure through NanoLab rather than developing an application.
 
-Deploy the control plane with the Helm chart (`deploy/helm/nanofaas`), then
+Deploy the control plane with the [platform Helm chart](https://github.com/Nanofaas/nanofaas/tree/main/deploy/helm/nanofaas), then
 run the `validate-k8s` scenario for end-to-end validation:
 
 ```bash

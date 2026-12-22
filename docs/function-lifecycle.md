@@ -170,12 +170,10 @@ docker build --label "org.opencontainers.image.revision=$SOURCE_REVISION" \
 docker push "$REGISTRY/nanofaas/control-plane:$CONTROL_PLANE_TAG"
 ```
 
-Install the local chart, including its locked dependency:
+Set `NANOFAAS_PLATFORM_ROOT` to the platform checkout and install its chart with vendored dependencies.
 
 ```bash
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm dependency build deploy/helm/nanofaas
-helm upgrade --install nanofaas-demo deploy/helm/nanofaas \
+helm upgrade --install nanofaas-demo "$NANOFAAS_PLATFORM_ROOT/deploy/helm/nanofaas" \
   --set namespace.name=function-demo --set namespace.create=true \
   --set demos.enabled=false --set prometheus.create=false \
   --set controlPlane.persistence.enabled=true \

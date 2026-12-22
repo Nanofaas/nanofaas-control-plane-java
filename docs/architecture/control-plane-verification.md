@@ -54,9 +54,9 @@ python3 scripts/verify-recipe-cli.py
 app=platform/control-plane/app
 docker build -f "$app/Dockerfile" -t nanofaas/check-jvm "$app"
 docker build -f "$app/Dockerfile.from-source" --build-arg NANOFAAS_CONTROL_PLANE_MODULES=none -t nanofaas/check-source .
-helm lint deploy/helm/nanofaas
-helm template base deploy/helm/nanofaas
-helm template queues deploy/helm/nanofaas --set controlPlane.scheduler.strategy=shared-queue
+helm lint "$NANOFAAS_PLATFORM_ROOT/deploy/helm/nanofaas"
+helm template base "$NANOFAAS_PLATFORM_ROOT/deploy/helm/nanofaas"
+helm template queues "$NANOFAAS_PLATFORM_ROOT/deploy/helm/nanofaas" --set controlPlane.scheduler.strategy=shared-queue
 ./gradlew :control-plane:nativeCompile -PcontrolPlaneModules=all -PnativeBuildMemory=9g -PnativeParallelism=4
 scripts/assert-native-executable.sh "$app/build/native/nativeCompile/control-plane"
 python3 scripts/assert-native-api-errors.py "$app/build/native/nativeCompile/control-plane"
