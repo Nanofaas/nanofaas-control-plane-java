@@ -207,7 +207,7 @@ Structured logging uses [logging schema v1](https://github.com/Nanofaas/nanofaas
 
 `NANOFAAS_LOG_FORMAT=json|text` selects the application format (default text); `NANOFAAS_LOG_SERVICE` optionally selects its service name. SDK embedding does not automatically replace the host logger. Python JSON output migrates `execution_id`/`trace_id` to the canonical camelCase names. Modules in one process share its backend; independent executables configure their own logging. No runtime sends directly to the log backend.
 
-The optional [edge logging deployment](../deploy/observability/README.md) provides
+The optional [edge logging deployment](https://github.com/Nanofaas/nanofaas/blob/main/deploy/observability/README.md) provides
 one Fluent Bit per Docker/CRI node and a separately hosted Loki/Grafana backend.
 It is disabled by default in Helm, supports an existing push endpoint, persists
 checkpoints/chunks and exposes collector metrics. Select JSON separately in each
@@ -225,7 +225,7 @@ precede this event if a blocking handler still holds capacity. The receipt recor
 the resolved response outcome, including output-validation errors.
 
 For Docker experiment VMs, use
-[`fluent-bit-journal.conf`](../deploy/observability/fluent-bit-journal.conf) with
+[`fluent-bit-journal.conf`](https://github.com/Nanofaas/nanofaas/blob/main/deploy/observability/fluent-bit-journal.conf) with
 Docker's `journald` log driver and a persistent host journal. Mount the journal and
 machine ID read-only into the collector; keep its cursor and chunk directory on
 persistent storage. Container removal then does not delete unread receipt logs.

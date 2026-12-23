@@ -9,12 +9,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mode", ["jvm", "native"])
-def test_published_plugin_resolves_same_file(mode):
-    name = f"Dockerfile.{mode}"
-    assert (REPO_ROOT / "deploy/recipes" / name).samefile(REPO_ROOT / "packaging" / name)
-
-
 @pytest.mark.parametrize("mask", [0o077, 0o022], ids=["077", "022"])
 def test_jvm_recipe_permissions(tmp_path, mask):
     """Run the recipe's permission step against both Spring Boot and Java Lite inputs."""

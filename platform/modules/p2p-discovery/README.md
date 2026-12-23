@@ -69,8 +69,9 @@ Function summaries expose name, effective execution mode, image and backend, exc
 Docker Java and Docker-compatible CLI query the local engine cache, retaining untagged image identities.
 Containerd lists the configured client's namespace. Kubernetes reads `Node.status.images` with node IDs;
 it always reports PARTIAL and SOURCE_AGE_UNKNOWN because query time does not establish kubelet data age.
-It needs cluster-wide `list nodes`: use Helm `rbac.nodeImageInventory=true`, or adapt
-`deploy/k8s/p2p-image-inventory-rbac.yaml`. Permission is independent of startup sharing flags,
+It needs cluster-wide `list nodes`. Set `rbac.nodeImageInventory=true` in the
+[platform Helm chart](https://github.com/Nanofaas/nanofaas/tree/main/deploy/helm/nanofaas).
+Permission is independent of startup sharing flags,
 allowing later runtime enablement. A denied query makes only images UNAVAILABLE.
 
 Resources describe the control-plane-visible environment, process CPU, JVM heap and

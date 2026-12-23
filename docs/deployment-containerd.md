@@ -141,7 +141,7 @@ the recorded checks. The lifecycle run used NanoFaaS `18d7b98f`; recovery and
 the focused JVM async run used `00ab7ac9`. Keep these revisions in the receipt
 when reproducing a run.
 
-The checked-in [`10-nanofaas.conflist`](../deploy/containerd-rootless/10-nanofaas.conflist)
+The platform's [`10-nanofaas.conflist`](https://github.com/Nanofaas/nanofaas/blob/main/deploy/containerd-rootless/10-nanofaas.conflist)
 is the CNI network template. Replace `@ROOTLESS_HOME@` with the user's absolute
 home before installing it under `~/.config/cni/net.d`. Its bridge gateway
 `10.90.0.1` is the callback target on port 8080, while DNS uses `10.0.2.3` and
@@ -174,15 +174,16 @@ names):
 | `NANOFAAS_CONTAINERD_READINESSTIMEOUT`, `NANOFAAS_CONTAINERD_READINESSPOLLINTERVAL` | Function readiness window and polling; defaults `20s`, `250ms` |
 
 All configured paths must be absolute; plugin and config directories must
-exist. The launcher [`start-control-plane.sh`](../deploy/containerd-rootless/start-control-plane.sh)
+exist. The shared launcher [`start-control-plane.sh`](https://github.com/Nanofaas/nanofaas/blob/main/deploy/containerd-rootless/start-control-plane.sh)
 checks these paths, enters the RootlessKit namespaces with `nsenter`, and runs
 the JVM JAR by default. Set `NANOFAAS_CONTROL_PLANE_MODE=native` and
 `NANOFAAS_CONTROL_PLANE_ARTIFACT` to the absolute executable path to launch a
 native build. `JAVA_TOOL_OPTIONS` tunes JVM mode;
 `NANOFAAS_CONTROL_PLANE_NATIVE_ARGS` supplies whitespace-separated native
 arguments (shell quoting is not interpreted). NanoLab renders the
-[`nanofaas.service`](../deploy/containerd-rootless/nanofaas.service) placeholders
-`@NANOFAAS_ROOT@` and `@NANOLAB_ENV_FILE@` to per-run absolute paths and adds
+[`nanofaas.service`](https://github.com/Nanofaas/nanofaas/blob/main/deploy/containerd-rootless/nanofaas.service) placeholders
+`@NANOFAAS_PLATFORM_ROOT@`, `@NANOFAAS_ROOT@` and `@NANOLAB_ENV_FILE@` to
+absolute paths for the platform, Java checkout and environment file. It adds
 `CPUQuota`/`MemoryMax` for load runs where needed.
 
 Function images must be pushed to a registry reachable *inside* RootlessKit;

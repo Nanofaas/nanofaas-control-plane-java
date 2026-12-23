@@ -31,15 +31,11 @@ class IssueCoverageTest {
     }
 
     @Test
-    void issue004_k8sManifestsExist() {
+    void issue004_javaOwnsPackagingOnly() {
         Path root = repoRoot();
-        assertTrue(Files.exists(root.resolve("deploy/k8s/namespace.yaml")));
-        assertTrue(Files.exists(root.resolve("deploy/k8s/serviceaccount.yaml")));
-        assertTrue(Files.exists(root.resolve("deploy/k8s/rbac.yaml")));
-        assertTrue(Files.exists(root.resolve("deploy/k8s/control-plane-deployment.yaml")));
-        assertTrue(Files.exists(root.resolve("deploy/k8s/control-plane-service.yaml")));
-        assertFalse(Files.exists(root.resolve("deploy/helm")));
-        assertFalse(Files.exists(root.resolve("deploy/compose")));
+        assertTrue(Files.isRegularFile(root.resolve("packaging/Dockerfile.jvm")));
+        assertTrue(Files.isRegularFile(root.resolve("packaging/Dockerfile.native")));
+        assertFalse(Files.exists(root.resolve("deploy")));
     }
 
     @Test

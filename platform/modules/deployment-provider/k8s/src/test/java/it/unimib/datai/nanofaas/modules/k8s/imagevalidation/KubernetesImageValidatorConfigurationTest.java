@@ -22,7 +22,7 @@ class KubernetesImageValidatorConfigurationTest {
                 .run(context -> assertThat(context).hasSingleBean(KubernetesImageValidator.class));
     }
 
-    /** The chart and deploy/k8s leave the backend empty: k8s is then the only provider this build has. */
+    /** Kubernetes is the only provider in this build when the backend is unset. */
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "K8S"})
     void anUnsetOrCaseInsensitiveBackendStillSelectsTheKubernetesImageValidator(String backend) {

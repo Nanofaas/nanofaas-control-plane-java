@@ -7,7 +7,7 @@
 - `platform/modules/` contains the selectable implementations, APIs, CLI extensions and tests. The queue engine and its API live in `platform/libs/scheduler/`.
 - The SDKs, watchdog and generator live in `Nanofaas/nanofaas-sdks`. Functions and warm-echo live in `Nanofaas/nanofaas-functions`.
 - `docs/` holds architecture and operational documentation; the API spec is composed at build time from `openapi/core.yaml` plus per-module `platform/modules/<id>/openapi.yaml` fragments into a generated `/openapi.yaml` packaged into each artifact (see `docs/control-plane.md`).
-- The platform repository (`Nanofaas/nanofaas`) owns Helm and Compose. This checkout keeps raw manifests in `deploy/k8s/` and helper workflows in `scripts/`.
+- The platform repository (`Nanofaas/nanofaas`) owns Helm, Compose, observability and the rootless containerd launcher. This checkout owns the Java recipe Dockerfiles in `packaging/` and build helpers in `scripts/`.
 - Tests live in `*/src/test/java` with E2E tests under `platform/control-plane/app/src/test/java/.../e2e`.
 
 ## Build, Test, and Development Commands
@@ -46,7 +46,7 @@
 ## Commit & Pull Request Guidelines
 
 - Use short, imperative commits (e.g., `Add queue backpressure`).
-- PRs should include a summary, tests run, and updates to `docs/`, the relevant `openapi/core.yaml` or module `openapi.yaml` fragment, and `deploy/` when behavior changes.
+- PRs should include a summary, tests run, and updates to `docs/` and the relevant `openapi/core.yaml` or module `openapi.yaml` fragment when behavior changes. Coordinate deployment changes in `Nanofaas/nanofaas`.
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence

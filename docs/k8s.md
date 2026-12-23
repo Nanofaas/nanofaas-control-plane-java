@@ -102,8 +102,14 @@ write, build, register, invoke and check after restart, follow
 [Function lifecycle](function-lifecycle.md). The workflow below validates
 infrastructure through NanoLab rather than developing an application.
 
-Deploy the control plane with the [platform Helm chart](https://github.com/Nanofaas/nanofaas/tree/main/deploy/helm/nanofaas), then
-run the `validate-k8s` scenario for end-to-end validation:
+Deploy the control plane with the [platform Helm chart](https://github.com/Nanofaas/nanofaas/tree/main/deploy/helm/nanofaas).
+To render the six standalone Kubernetes resources, follow the
+[platform instructions](https://github.com/Nanofaas/nanofaas#readme) with
+[`values-raw.yaml`](https://github.com/Nanofaas/nanofaas/blob/main/deploy/helm/values-raw.yaml)
+and the values generated from your distribution. Review resource ownership and
+storage before replacing an existing deployment. This profile uses `emptyDir`.
+
+Run the `deployment-lifecycle-k8s` scenario for end-to-end validation:
 
 ```bash
 export NANOFAAS_FUNCTIONS_ROOT="$(cd ../nanofaas-functions && pwd)"

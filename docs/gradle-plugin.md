@@ -42,9 +42,8 @@ Java uses `nanofaasGradlePluginVersion` for the published marker and
 | `tools/build-tests/` | Tests of NanoFaaS's actual module descriptors and PMD dead-code rules |
 
 The schemas are included in the plugin JAR; recipe validation reads them locally.
-Each control plane owns the static Dockerfiles for its runtime. The Java
-checkout retains compatibility links under `deploy/recipes/` for plugin
-0.2.1 during the deployment migration.
+Each control plane owns the static Dockerfiles for its runtime. Java recipe
+images require plugin 0.3.0 or later to read the files in `packaging/`.
 
 ## Versioned dependency
 
