@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import io.nanofaas.containerd.cni.CniContainerNetwork;
 import io.nanofaas.containerd.spi.ContainerdClient;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
@@ -79,10 +80,20 @@ public record ContainerdProperties(
                 null, null, null, null, null);
     }
 
-    /** Called once by the selected module's Spring configuration; the client is shared by all replicas. */
+    /** Standalone clients retain the library's own journal and cache. */
     public ContainerdClient newClient() {
+        return newClient(null);
+    }
+
+    ContainerdClient newClient(ModuleRecordStore records) {
         requireDirectory(cniPluginDirectory, "nanofaas.containerd.cni-plugin-directory");
         requireDirectory(cniConfigDirectory, "nanofaas.containerd.cni-config-directory");
+        var network = CniContainerNetwork.builder()
+                .pluginDir(cniPluginDirectory)
+                .configDir(cniConfigDirectory)
+                .cacheDir(cniCacheDirectory)
+                .pluginTimeout(cniPluginTimeout)
+                .build();
         var builder = ContainerdClient.builder()
                 .socketPath(socketPath)
                 .namespace(namespace)
@@ -94,12 +105,7 @@ public record ContainerdProperties(
                 .systemdCgroup(systemdCgroup)
                 .stopTimeout(stopTimeout)
                 .stateDirectory(stateDirectory)
-                .network(CniContainerNetwork.builder()
-                        .pluginDir(cniPluginDirectory)
-                        .configDir(cniConfigDirectory)
-                        .cacheDir(cniCacheDirectory)
-                        .pluginTimeout(cniPluginTimeout)
-                        .build());
+                .network(records == null ? network : new CniAttachmentNetwork(network, records, this));
         if (registryHostsDirectory != null) builder.registryHostsDirectory(registryHostsDirectory);
         return builder.build();
     }

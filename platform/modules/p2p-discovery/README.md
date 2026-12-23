@@ -23,7 +23,7 @@ The build composes its `openapi.yaml` fragment into the artifact’s `/openapi.y
 nanofaas:
   p2p:
     enabled: false              # master switch; the module is inert when false
-    node-id: edge-1             # generated when absent; persisted only with a state-file
+    node-id: edge-1             # generated when absent
     port: 7946                  # cluster transport port (0 = ephemeral)
     external-host: 10.0.0.5     # address advertised to peers (containers, NAT)
     seeds: ["10.0.0.9:7946"]    # nodes to join through; one reachable seed is enough
@@ -31,7 +31,7 @@ nanofaas:
     max-latency-ms: 80          # unset = the latency filter is not applied
     ping-interval: 1s
     ping-timeout: 2s
-    state-file: /var/lib/nanofaas/p2p.yaml   # unset = nothing is persisted
+    state-file: /var/lib/nanofaas/p2p.yaml   # alternatively use state-record
     share-functions: false     # collect and publish registered function summaries
     share-images: false        # query the selected backend's actual image inventory
     share-resources: false     # collect and publish observed utilization and workload
@@ -106,11 +106,25 @@ For each peer, in order:
 
 RTT is measured with an application ping (one per peer per `ping-interval`), median over the last 9 samples. Vivaldi coordinates (3 dimensions) are updated from the same pings.
 
+## State persistence
+
+Choose at most one storage location. Leaving both settings empty keeps the
+node state in memory. Either mode saves a generated node ID during startup.
+
+- Set `nanofaas.p2p.state-record=edge-1` to store the node state under the
+  key `edge-1` in the control plane's `p2p-discovery` namespace. The key must
+  stay stable across restarts. The [module record limits](../../../docs/control-plane.md#persistent-records-for-java-modules)
+  apply, including 1 MiB per record. Keep operator settings in application
+  configuration. An unreadable record stops startup to protect the saved identity.
+- Set `nanofaas.p2p.state-file` for the existing operator-managed YAML format.
+  The reader and writer enforce a 4 MiB limit. Oversized files are left untouched.
+
+Switching locations does not migrate state. Keep the existing setting when
+upgrading a node that already has a YAML file.
+
 ## State file
 
-One YAML file, two sections with different owners:
-
-When a `state-file` is configured, a newly generated node ID is saved during startup, before startup returns.
+The YAML file has separate sections for operator configuration and node state.
 
 ```yaml
 config:            # yours: the node reads it and never changes its meaning

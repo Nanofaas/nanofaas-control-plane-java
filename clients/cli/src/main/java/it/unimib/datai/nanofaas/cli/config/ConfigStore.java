@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.cli.config;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import it.unimib.datai.nanofaas.common.persistence.AtomicFile;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -44,11 +45,9 @@ public final class ConfigStore {
 
     public void save(Config config) {
         try {
-            Path parent = path.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            yaml.writerWithDefaultPrettyPrinter().writeValue(path.toFile(), config);
+            byte[] bytes = yaml.writerWithDefaultPrettyPrinter().writeValueAsBytes(config);
+            // Replace the configured file, preserving a user's symlink to it.
+            AtomicFile.replace(Files.isSymbolicLink(path) ? path.toRealPath() : path, bytes);
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to write config: " + path, e);
         }

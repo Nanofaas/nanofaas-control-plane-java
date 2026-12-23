@@ -226,6 +226,21 @@ Invocation failure retries are controlled by each function's `maxRetries`
 (default `3` in the control-plane configuration). Clients must make their
 functions idempotent; the cleanup retry state is a separate lifecycle concern.
 
+Before CNI ADD, the built-in Java provider saves an ownership record in the
+[`containerd-deployment-provider` namespace](control-plane.md#persistent-records-for-java-modules).
+The key is the client's attachment ID. CNI DEL checks the socket path,
+containerd namespace, cache directory, attachment ID and network name.
+On a mismatch, restore the original settings before retrying cleanup.
+A failed DEL keeps the record for retry. A successful DEL removes it.
+The 1,024-record limit includes attachments awaiting cleanup. A failed
+record write prevents ADD.
+
+Keep the catalog's sibling `.records` directory in the same backup as the
+catalog, client journal and CNI cache. Older attachments without records
+still use the client's recovery procedure. The client owns the ADD result
+and cached CNI configuration. A custom `ContainerdClient` supplies its own
+network implementation.
+
 Recorded runtime evidence is deliberately split by artifact and scenario:
 the lifecycle scenario passed on NanoFaaS `18d7b98f`, recovery passed on
 `00ab7ac91796069832fd8b85f313e766ea4e7889`, and the focused JVM async run

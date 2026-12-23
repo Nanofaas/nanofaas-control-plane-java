@@ -659,8 +659,10 @@ Only `resources.requests` and `resources.limits` are accepted. Before upgrading,
 back up any existing catalog and remove `resources.requestWithinLimit` from
 each affected specification. Validation uses the configured quantities.
 
-The catalog and P2P state use the same atomic replacement procedure. The writer
-syncs a temporary file before renaming it and syncs its directory afterwards.
+The catalog, P2P state, CLI configuration and module records use the same atomic
+replacement procedure. When creating a directory, the writer syncs its parent
+before proceeding. It syncs the temporary file before renaming it and syncs
+the containing directory afterwards.
 `NotCommitted` means replacement failed before the file became visible.
 `CommitUncertain` means the replacement is visible but the directory sync
 failed. Check the on-disk state before retrying.
@@ -689,6 +691,48 @@ can leave a catalog entry whose backing resources were never created (an
 orphan). Restoration only reconciles the functions recorded in the catalog;
 unrelated residual Kubernetes resources or containers left over from an
 earlier run are not swept at startup.
+
+### Persistent records for Java modules
+
+Inject `it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore` into a
+Spring bean. The control plane provides one local store. Its API project
+exports the contract through its public dependency on `:common`. Deployment
+providers access the same interface directly through `:common`.
+A module owns its namespace and the encoding of its values.
+These operations block on disk I/O. Run them off the event loop.
+
+```java
+// Inside a module with an injected ModuleRecordStore records
+records.put("chain", "run-42", snapshot);
+Optional<byte[]> saved = records.get("chain", "run-42");
+List<String> keys = records.list("chain");
+boolean removed = records.delete("chain", "run-42");
+```
+
+Use the module ID as a constant namespace. Names start with a lowercase ASCII
+letter or digit and can include hyphens and underscores. Keys also allow dots.
+The limits are 64 characters per namespace, 128 per key, 1 MiB per value and
+1,024 records per namespace. A full namespace still accepts replacements.
+Listing returns sorted keys. A missing key yields `Optional.empty()` on read
+and `false` on deletion. Zero-length values are valid.
+
+Invalid names and oversized writes raise `IllegalArgumentException`. Handle
+`IOException` for storage and capacity checks. The atomic writer can report
+`AtomicFile.NotCommitted` or `AtomicFile.CommitUncertain` for both writes
+and deletions. On an uncertain result, read the key and reconcile it with
+the intended state before continuing. Each change affects one key. There
+are no transactions across keys or replicas.
+
+The first write creates a sibling directory by appending `.records` to
+`nanofaas.registry.path`, for example `/var/lib/nanofaas/functions.json.records/`.
+Keep it with the catalog when backing up or moving the volume. Use one control
+plane per directory and restrict filesystem access to that process. Namespaces
+organize trusted modules, and the store exposes no HTTP routes.
+
+[P2P discovery](../platform/modules/p2p-discovery/README.md#state-persistence)
+can use a record for node identity, peer hints and administrative overrides.
+The built-in [containerd provider](deployment-containerd.md) uses a record
+per CNI attachment to check ownership during cleanup.
 
 ### Function-management error responses
 

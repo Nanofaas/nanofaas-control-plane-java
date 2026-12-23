@@ -5,6 +5,7 @@ import it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter;
 import it.unimib.datai.nanofaas.containerdeployment.EndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.HttpEndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -24,8 +25,8 @@ public class ContainerdDeploymentProviderConfiguration {
 
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean(ContainerdClient.class)
-    ContainerdClient containerdClient(ContainerdProperties properties) {
-        return properties.newClient();
+    ContainerdClient containerdClient(ContainerdProperties properties, ModuleRecordStore records) {
+        return properties.newClient(records);
     }
 
     @Bean

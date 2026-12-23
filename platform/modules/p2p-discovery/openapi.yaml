@@ -101,8 +101,8 @@ paths:
         The peer does not need to be known yet. `AUTO` removes a previous runtime
         mode.
 
-        When a `state-file` is configured, the change is written to it (asynchronously,
-        shortly after the response).
+        With `state-record` or `state-file` configured, the node saves the change
+        asynchronously after the response.
 
         '
       operationId: setP2pPeerMode
@@ -159,9 +159,9 @@ paths:
         A key set to `null` means "not applied" (for example `maxLatencyMs: null`
         removes the latency threshold).
 
-        Overrides win over the state file''s `config` section and over `application.yml`,
-        and, when a `state-file` is configured, are written to it (asynchronously,
-        shortly after the response).
+        Overrides win over the state file''s `config` section and over `application.yml`.
+        With `state-record` or `state-file` configured, the node saves the overrides
+        asynchronously after the response.
 
         '
       operationId: patchP2pConfig

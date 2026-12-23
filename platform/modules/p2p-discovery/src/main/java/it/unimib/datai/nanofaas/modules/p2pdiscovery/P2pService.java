@@ -54,7 +54,7 @@ public class P2pService implements SmartLifecycle {
     private LatencyMonitor monitor;
     private final AtomicReference<PeerCluster> cluster = new AtomicReference<>();
     private final AtomicReference<PeerMessaging> messaging = new AtomicReference<>();
-    private final AtomicReference<P2pStateFile> stateFile = new AtomicReference<>();
+    private final AtomicReference<P2pStateStore> stateFile = new AtomicReference<>();
     private volatile String nodeId;
     private volatile String incarnation;
     private final Object persistLock = new Object();
@@ -71,6 +71,12 @@ public class P2pService implements SmartLifecycle {
     public P2pService(P2pProperties props, PeerTable table, P2pSettings settings, MeterRegistry meters,
                       NodeInformationCollector collector) {
         this(props, table, settings, meters, PERSIST_EVERY, HINT_TTL, collector);
+    }
+
+    P2pService(P2pProperties props, PeerTable table, P2pSettings settings, MeterRegistry meters,
+               NodeInformationCollector collector, P2pStateRecord record) {
+        this(props, table, settings, meters, collector);
+        stateFile.set(record);
     }
 
     P2pService(P2pProperties props, PeerTable table, P2pSettings settings, MeterRegistry meters,
@@ -209,6 +215,8 @@ public class P2pService implements SmartLifecycle {
     }
 
     private P2pFile openStateFile() {
+        P2pStateStore configured = stateFile.get();
+        if (configured != null) return configured.load();
         String path = props.stateFile();
         if (path == null || path.isBlank()) {
             return new P2pFile(null, null);
@@ -331,7 +339,7 @@ public class P2pService implements SmartLifecycle {
     }
 
     public void persistNow() {
-        P2pStateFile f = stateFile.get();
+        P2pStateStore f = stateFile.get();
         if (f == null || nodeId == null) {
             return;
         }
