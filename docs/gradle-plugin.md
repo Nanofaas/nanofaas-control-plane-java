@@ -37,13 +37,14 @@ Java uses `nanofaasGradlePluginVersion` for the published marker and
 | Location | Responsibility |
 | --- | --- |
 | External plugin repository | Module discovery and constraints, OpenAPI composition, recipe build logic, recipe v3 JSON Schema and plugin tests |
-| `deploy/recipes/Dockerfile.jvm` and `Dockerfile.native` | NanoFaaS packaging and runtime-image policy |
+| `packaging/Dockerfile.jvm` and `packaging/Dockerfile.native` | NanoFaaS packaging and runtime-image policy |
 | `tools/native-java/` and `scripts/install-graalvm.sh` | NanoFaaS native container builder and GraalVM installation |
 | `tools/build-tests/` | Tests of NanoFaaS's actual module descriptors and PMD dead-code rules |
 
 The schemas are included in the plugin JAR; recipe validation reads them locally.
-Dockerfiles are read from the consuming NanoFaaS checkout. Changing packaging
-policy therefore does not require releasing the Gradle plugin.
+Each control plane owns the static Dockerfiles for its runtime. The Java
+checkout retains compatibility links under `deploy/recipes/` for plugin
+0.2.1 while the platform qualifies the new paths.
 
 ## Versioned dependency
 
