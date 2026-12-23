@@ -12,13 +12,18 @@ export NANOFAAS_ROOT="$(cd ../nanofaas && pwd)"   # platform checkout owning the
 # Canonical control-plane orchestration wrapper
 (cd ../nanolab && ./nanolab.sh --help)
 
-# Build all modules. The containerd provider's dependencies are not on Maven Central:
-# stage them once with scripts/bootstrap-containerd-dependencies.sh (docs/deployment-containerd.md),
-# then pass the staged repo, or compilation fails with "Could not find io.nanofaas:containerd-java-cni".
-./gradlew build -PcontainerdMavenLocal=true -Dmaven.repo.local="$PWD/.gradle/containerd-m2"
+# Build all modules. The containerd provider's libraries resolve from Maven Central.
+./gradlew build
+
+# Only to test containerd libraries built from source: stage them with
+# scripts/bootstrap-containerd-dependencies.sh (docs/deployment-containerd.md) and add
+#   -PcontainerdMavenLocal=true -Dmaven.repo.local="$PWD/.gradle/containerd-m2"
+# Gradle then reads them from that directory alone. If it fails with "Could not find
+# io.github.nanofaas:containerd-java-cni", the staged versions are out of date: drop both
+# flags to fall back to Maven Central, or stage them again.
 
 # Run all tests (unit + integration; E2E validation is owned by NanoLab)
-./gradlew test --no-parallel -PcontainerdMavenLocal=true -Dmaven.repo.local="$PWD/.gradle/containerd-m2"
+./gradlew test --no-parallel
 
 # E2E scenarios (run from NanoLab checkout)
 # Container validation (requires Docker)
