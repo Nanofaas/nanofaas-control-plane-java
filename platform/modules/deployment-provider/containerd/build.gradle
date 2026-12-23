@@ -13,6 +13,7 @@ dependencyManagement {
 dependencies {
     api project(':container-deployment-runtime')
     implementation project(':common')
+    implementation project(':control-plane-api')
     implementation project(':deployment-provider-api')
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'io.github.nanofaas:containerd-java-cni:0.26.0'

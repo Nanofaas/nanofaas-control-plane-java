@@ -167,6 +167,23 @@ class P2pStateFileTest {
     }
 
     @Test
+    void refusesOversizedInputOrOutputWithoutReplacingTheOperatorFile() throws Exception {
+        Path path = dir.resolve("p2p.yaml");
+        var state = new P2pStateFile(path);
+        String large = "x".repeat(4 * 1024 * 1024);
+        Files.writeString(path, "#" + large);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> state.saveState(new P2pFile(null, null).state()))
+                .isInstanceOf(java.io.UncheckedIOException.class);
+        assertThat(Files.size(path)).isEqualTo(large.length() + 1L);
+        assertThat(backups()).isEmpty();
+        Files.writeString(path, OPERATOR_YAML);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                state.saveState(new State(large, null, null, null, null, null)))
+                .isInstanceOf(java.io.UncheckedIOException.class);
+        assertThat(Files.readString(path)).isEqualTo(OPERATOR_YAML);
+    }
+
+    @Test
     void savingLeavesNoTemporaryFileBehind() throws Exception {
         new P2pStateFile(dir.resolve("p2p.yaml")).saveState(new State("n", null, null, Map.of(), Map.of(), List.of()));
         try (var files = Files.list(dir)) {

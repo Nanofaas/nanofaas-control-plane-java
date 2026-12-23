@@ -3,11 +3,15 @@ package it.unimib.datai.nanofaas.cli.config;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Collections;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConfigStoreTest {
 
@@ -125,5 +129,34 @@ class ConfigStoreTest {
 
         assertThat(resolved.contextName()).isNull();
         assertThat(resolved.endpoint()).isNull();
+    }
+
+    @Test
+    void saveReplacesTheFileAndPreservesTheOldContentsOnSerializationFailure() throws Exception {
+        Path file = tmp.resolve("config.yaml");
+        var store = new ConfigStore(file);
+        Config cfg = new Config();
+        cfg.setCurrentContext("original");
+        store.save(cfg);
+        var original = Files.readString(file);
+        cfg.setContexts(Collections.singletonMap(null, new Context()));
+        assertThatThrownBy(() -> store.save(cfg))
+                .isInstanceOf(UncheckedIOException.class);
+        assertThat(Files.readString(file)).isEqualTo(original);
+    }
+
+    @Test
+    void savesThroughAnExistingSymlinkWithoutReplacingTheLink() throws Exception {
+        Path target = Files.createFile(tmp.resolve("managed.yaml"));
+        Path link = Files.createSymbolicLink(tmp.resolve("config.yaml"), target.getFileName());
+        var cfg = new Config();
+        cfg.setCurrentContext("selected");
+        new ConfigStore(link).save(cfg);
+        assertThat(Files.isSymbolicLink(link)).isTrue();
+        assertThat(new ConfigStore(target).load().getCurrentContext()).isEqualTo("selected");
+        if (Files.getFileStore(target).supportsFileAttributeView("posix")) {
+            assertThat(Files.getPosixFilePermissions(target))
+                    .isEqualTo(PosixFilePermissions.fromString("rw-------"));
+        }
     }
 }
