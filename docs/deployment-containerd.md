@@ -36,7 +36,7 @@ documents the namespace, signing key and GitHub Actions release workflow.
 `io.github.nanofaas:libcni-java` can also be built from recorded revisions of their public
 repositories for reproducible source builds. The revisions, and the
 Maven coordinates they produce, are in
-[`dependencies.env`](../deploy/containerd-rootless/dependencies.env); each is a
+[`dependencies.env`](../scripts/containerd/dependencies.env); each is a
 commit on its repository's default branch. Supply checkouts containing those
 commits -- the script exports the recorded trees to a temporary directory and
 never builds or edits the supplied checkout in place:
@@ -50,6 +50,10 @@ cat "$MAVEN_REPOSITORY/containerd-source-revisions.txt"
   -PcontrolPlaneModules=containerd-deployment-provider \
   -PcontainerdMavenLocal=true -Dmaven.repo.local="$MAVEN_REPOSITORY"
 ```
+
+The build needs case-sensitive storage for generated Protobuf sources
+(`ImageStore.java` and `Imagestore.java`). On macOS, point `TMPDIR` at a
+directory on a case-sensitive volume before running the bootstrap.
 
 The receipt records the source commits and SHA-256 of all three produced JARs.
 Pass a third script argument to stage into another Maven directory. The Gradle

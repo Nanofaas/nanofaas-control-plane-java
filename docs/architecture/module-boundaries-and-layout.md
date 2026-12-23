@@ -29,7 +29,7 @@ have no module descriptor.
 
 Optional deployment implementations retain `*-deployment-provider` IDs. The `container-deployment-provider` module implements the `container-local` backend: a module ID and a public runtime backend identifier have different roles.
 
-Gradle composition and recipe JSON Schemas belong to the external [nanofaas-gradle-plugin](https://github.com/Nanofaas/nanofaas-gradle-plugin) repository. NanoFaaS owns recipe packaging templates in `deploy/recipes/`, the shared native builder in `tools/native-java`, and checks of its real build files in `tools/build-tests`. `deploy/` owns operational configuration. `platform/control-plane/app/Dockerfile` packages a prebuilt JAR; `Dockerfile.from-source` compiles from the repository-root context. The source filename now identifies its build semantics, independently of Compose. Recipe Dockerfiles remain filesystem inputs and are not copied into application staging.
+Gradle composition and recipe JSON Schemas belong to the external [nanofaas-gradle-plugin](https://github.com/Nanofaas/nanofaas-gradle-plugin) repository. The Java control plane owns the static JVM and native Dockerfiles in `packaging/`, the shared native builder in `tools/native-java`, and checks of its real build files in `tools/build-tests`. The platform owns shared deployment configuration. The Java checkout retains compatibility files in `deploy/` during migration. `platform/control-plane/app/Dockerfile` packages a prebuilt JAR; `Dockerfile.from-source` compiles from the repository-root context. The source filename now identifies its build semantics, independently of Compose. Recipe Dockerfiles remain filesystem inputs and are not copied into application staging.
 
 ## Publication decisions
 

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# shellcheck source=../deploy/containerd-rootless/dependencies.env
-source "$repo_root/deploy/containerd-rootless/dependencies.env"
+# shellcheck source=../scripts/containerd/dependencies.env
+source "$repo_root/scripts/containerd/dependencies.env"
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
     echo "Usage: $0 LIBCNI_JAVA_CHECKOUT CONTAINERD_JAVA_CHECKOUT [MAVEN_REPOSITORY]" >&2
@@ -25,7 +25,7 @@ for input in "$libcni_checkout:$LIBCNI_JAVA_REV" "$containerd_checkout:$CONTAINE
     }
 done
 
-stage=$(mktemp -d)
+stage=$(mktemp -d "${TMPDIR:-/tmp}/nanofaas-containerd.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/libcni-java" "$stage/containerd-java"
 git -C "$libcni_checkout" archive "$LIBCNI_JAVA_REV" | tar -x -C "$stage/libcni-java"
