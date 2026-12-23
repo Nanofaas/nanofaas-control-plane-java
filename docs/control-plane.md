@@ -224,6 +224,11 @@ that count, never by execution/ticket/generation identity) and a
 outside its own correctness transaction: a throwing observer can never turn a
 committed switch into a reported failure or vice versa.
 
+Four unlabelled gauges report the engine's ticket totals: `scheduler_pending`
+(ready and delayed), `scheduler_claimed`, `scheduler_submitting` and
+`scheduler_delayed` (the part of pending that is not yet due). A scrape reads
+counters and visits delayed tickets only, never the whole backlog.
+
 In the SYNC_QUEUE admission profile, `sync_queue_depth` reads the engine's outstanding
 reservations, including a provisional claim or submit until settlement. Runtime deactivation stops fresh sync queue admission but does not change
 attribution or stop queued work and retries from draining. In other admission profiles, the sync

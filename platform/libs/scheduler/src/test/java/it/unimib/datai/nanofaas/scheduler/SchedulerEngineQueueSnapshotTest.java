@@ -89,6 +89,22 @@ class SchedulerEngineQueueSnapshotTest {
     }
 
     @Test
+    void countsMatchTheSnapshotIncludingDelayedTickets() {
+        admit("e1", 0);
+        SchedulingTicket later = new SchedulingTicket(new TicketId("e2", 2), ECHO, 1, NOW,
+                NOW.plusSeconds(5), null);
+        InvocationTask work = new InvocationTask("e2", ECHO.functionName(), null, null,
+                null, null, NOW, 2, InvocationKind.ASYNC);
+        assertThat(engine.enqueue(new PendingEntry(later, work))).isTrue();
+
+        EngineQueueSnapshot scanned = engine.snapshotQueues();
+
+        assertThat(scanned.delayed()).isEqualTo(1);
+        assertThat(engine.countQueues()).isEqualTo(new EngineQueueSnapshot(scanned.pending(),
+                scanned.claimed(), scanned.submitting(), scanned.delayed(), java.util.Map.of()));
+    }
+
+    @Test
     void aSwitchNeverDuplicatesThePendingPopulation() {
         admit("e1", 0);
         admit("e2", 1);

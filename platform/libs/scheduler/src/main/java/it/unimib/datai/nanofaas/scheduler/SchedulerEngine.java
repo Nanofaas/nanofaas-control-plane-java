@@ -161,6 +161,17 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
         return new SchedulerSelection(active.id(), strategies.ids());
     }
 
+    /** The totals of {@link #snapshotQueues()} with an empty {@code perGeneration}, for a
+     * metrics scrape: it visits only delayed tickets, never the whole backlog. */
+    public EngineQueueSnapshot countQueues() {
+        Instant now = clock.instant();
+        synchronized (gate) {
+            int waiting = (int) delayed.stream().filter(ticket -> ticket.notBefore().isAfter(now)).count();
+            return new EngineQueueSnapshot(store.pendingCount(), store.claimedCount(),
+                    store.submittingCount(), waiting, Map.of());
+        }
+    }
+
     /** A point-in-time view of the pending population; see {@link EngineQueueSnapshot}. Cheap
      * enough to compute under the gate on demand — it is not on any Prometheus scrape path. */
     public EngineQueueSnapshot snapshotQueues() {
