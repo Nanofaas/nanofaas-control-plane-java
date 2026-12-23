@@ -325,7 +325,6 @@ build mode and the optional CLI. See
 | `clients/cli/` | `nanofaas` command-line client |
 | `recipes/` | Distribution recipes |
 | `docs/` | Guides, architecture notes and reference |
-| `monograph/` | Monograph on the design and its evaluation (Italian) |
 
 Provisioning and end-to-end orchestration live in the companion
 [NanoLab](https://github.com/miciav/nanolab) repository.

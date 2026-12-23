@@ -86,15 +86,3 @@ recovery/
 # stray test artifact (mistaken MagicMock filesystem writes)
 MagicMock/
 tools/controlplane/environments/azure*.yaml
-
-# LaTeX build artifacts (monograph/)
-monograph/**/*.aux
-monograph/**/*.bbl
-monograph/**/*.blg
-monograph/**/*.fdb_latexmk
-monograph/**/*.fls
-monograph/**/*.log
-monograph/**/*.out
-monograph/**/*.toc
-monograph/**/*.synctex.gz
-monograph/nanofaas.pdf
