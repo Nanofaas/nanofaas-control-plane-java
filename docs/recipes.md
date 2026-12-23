@@ -502,8 +502,8 @@ build/recipes/<name>/
 
 The directory is regenerated on every assembly. Gradle's incremental compilation and
 Docker's layer cache are what make repeated assemblies fast. Java images are built from
-the staged directory with [`deploy/recipes/Dockerfile.jvm`](../deploy/recipes/Dockerfile.jvm)
-or [`Dockerfile.native`](../deploy/recipes/Dockerfile.native). Python, JavaScript, Go and bash
+the staged directory with [`packaging/Dockerfile.jvm`](../packaging/Dockerfile.jvm)
+or [`Dockerfile.native`](../packaging/Dockerfile.native). Python, JavaScript, Go and bash
 images use the function's own Dockerfile with the repository as the build context; a
 `dockerfile` service uses its own Dockerfile with its own directory as the context.
 

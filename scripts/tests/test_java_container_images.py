@@ -9,10 +9,16 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.parametrize("mode", ["jvm", "native"])
+def test_published_plugin_resolves_same_file(mode):
+    name = f"Dockerfile.{mode}"
+    assert (REPO_ROOT / "deploy/recipes" / name).samefile(REPO_ROOT / "packaging" / name)
+
+
 @pytest.mark.parametrize("mask", [0o077, 0o022], ids=["077", "022"])
 def test_jvm_recipe_permissions(tmp_path, mask):
     """Run the recipe's permission step against both Spring Boot and Java Lite inputs."""
-    dockerfile = (REPO_ROOT / "deploy/recipes/Dockerfile.jvm").read_text()
+    dockerfile = (REPO_ROOT / "packaging/Dockerfile.jvm").read_text()
     builder, runtime = dockerfile.split("FROM ${RUNTIME_IMAGE}\n")
     staged, _ = builder.split("FROM staged AS jre-builder\n")
     after_copy = staged.split("COPY . .\n", 1)[1]
@@ -202,7 +208,7 @@ def test_recipe_native_stage_packages_like_the_recipe_native_dockerfile():
     image's provenance names the GraalVM builder stage. It must package exactly as Dockerfile.native does."""
     dockerfile = (REPO_ROOT / "tools/native-java/Dockerfile").read_text(encoding="utf-8")
     stage = _stage(dockerfile, "recipe-native")
-    packaging = (REPO_ROOT / "deploy/recipes/Dockerfile.native").read_text(encoding="utf-8").splitlines()
+    packaging = (REPO_ROOT / "packaging/Dockerfile.native").read_text(encoding="utf-8").splitlines()
     runtime = packaging[max(i for i, line in enumerate(packaging) if line.startswith("FROM ${RUNTIME_IMAGE}")):]
 
     def settings(lines):
