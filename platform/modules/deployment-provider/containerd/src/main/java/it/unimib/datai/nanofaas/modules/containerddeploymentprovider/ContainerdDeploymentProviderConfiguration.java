@@ -5,7 +5,7 @@ import it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter;
 import it.unimib.datai.nanofaas.containerdeployment.EndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.HttpEndpointProbe;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;

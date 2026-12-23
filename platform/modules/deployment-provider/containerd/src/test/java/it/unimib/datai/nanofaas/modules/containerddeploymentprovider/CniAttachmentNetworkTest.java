@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import io.nanofaas.containerd.NetworkAttachment;
 import io.nanofaas.containerd.spi.ContainerNetwork;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

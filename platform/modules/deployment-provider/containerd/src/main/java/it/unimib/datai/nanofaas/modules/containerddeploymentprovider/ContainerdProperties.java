@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import io.nanofaas.containerd.cni.CniContainerNetwork;
 import io.nanofaas.containerd.spi.ContainerdClient;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
