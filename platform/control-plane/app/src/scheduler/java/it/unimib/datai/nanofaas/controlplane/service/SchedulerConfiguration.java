@@ -226,7 +226,24 @@ public class SchedulerConfiguration {
         // safety bound. Path 1/2 is EngineTransport.tryAcquire's onReleased callback below.
         capacityRegistry.addCapacityListener(functionName -> engine.signal());
         registerSwitchObservability(registry, strategies, engine);
+        registerQueueGauges(registry, engine);
         return engine;
+    }
+
+    /** Engine-wide ticket totals, unlabelled. The Rust control plane exports the same four. */
+    private static void registerQueueGauges(MeterRegistry registry, SchedulerEngine engine) {
+        Gauge.builder("scheduler_pending", engine, e -> e.countQueues().pending())
+                .description("Ready and delayed tickets not yet claimed.")
+                .register(registry);
+        Gauge.builder("scheduler_claimed", engine, e -> e.countQueues().claimed())
+                .description("Tickets claimed before a capacity lease.")
+                .register(registry);
+        Gauge.builder("scheduler_submitting", engine, e -> e.countQueues().submitting())
+                .description("Tickets whose dispatch is in progress.")
+                .register(registry);
+        Gauge.builder("scheduler_delayed", engine, e -> e.countQueues().delayed())
+                .description("Pending tickets not yet due.")
+                .register(registry);
     }
 
     /**

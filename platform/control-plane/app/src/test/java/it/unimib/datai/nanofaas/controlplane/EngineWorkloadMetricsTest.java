@@ -10,6 +10,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -46,6 +48,19 @@ class EngineWorkloadMetricsTest {
         String active = engine.snapshot().strategy();
         assertThat(registry.find("scheduler_active").tag("strategy", active).gauge().value())
                 .isEqualTo(1.0);
+    }
+
+    @Test
+    void queueGaugesArePublishedOncePerEngineWithoutLabels() {
+        int expected = context.getBeansOfType(SchedulingStrategy.class).isEmpty() ? 0 : 1;
+        for (String name : List.of("scheduler_pending", "scheduler_claimed",
+                "scheduler_submitting", "scheduler_delayed")) {
+            assertThat(registry.find(name).gauges()).as(name).hasSize(expected)
+                    .allSatisfy(gauge -> {
+                        assertThat(gauge.getId().getTags()).isEmpty();
+                        assertThat(gauge.value()).isZero();
+                    });
+        }
     }
 
     @Test
