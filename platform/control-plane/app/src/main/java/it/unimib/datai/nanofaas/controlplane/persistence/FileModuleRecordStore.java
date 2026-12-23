@@ -2,7 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.persistence;
 
 import it.unimib.datai.nanofaas.common.persistence.AtomicFile;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogProperties;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;

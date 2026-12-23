@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.persistence;
 
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogProperties;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;

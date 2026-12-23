@@ -694,11 +694,10 @@ earlier run are not swept at startup.
 
 ### Persistent records for Java modules
 
-Inject `it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore`
-from `:control-plane-api` into a Spring bean. The Java control plane supplies
-one local store. Deployment providers inject its base interface
-`it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore` from `:common`
-so they stay independent of the control-plane API project.
+Inject `it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore` into a
+Spring bean. The control plane provides one local store. Its API project
+exports the contract through its public dependency on `:common`. Deployment
+providers access the same interface directly through `:common`.
 A module owns its namespace and the encoding of its values.
 These operations block on disk I/O. Run them off the event loop.
 

@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

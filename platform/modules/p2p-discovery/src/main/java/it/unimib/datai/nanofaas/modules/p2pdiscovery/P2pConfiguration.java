@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import it.unimib.datai.nanofaas.controlplaneapi.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
