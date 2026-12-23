@@ -76,7 +76,7 @@ jobs:
         name: Read containerd dependency revisions
         id: containerd-dependencies
         run: |
-          source deploy/containerd-rootless/dependencies.env
+          source scripts/containerd/dependencies.env
           printf 'libcni=%s\ncontainerd=%s\n' "$LIBCNI_JAVA_REV" "$CONTAINERD_JAVA_REV" >> "$GITHUB_OUTPUT"
       - &checkout-libcni
         name: Check out libcni-java

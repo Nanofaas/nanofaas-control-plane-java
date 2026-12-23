@@ -16,7 +16,7 @@ Select this provider alone among the managed deployment providers:
 The libraries are published on Maven Central under `io.github.nanofaas` and
 resolve without credentials. For reproducible source builds, use [`scripts/bootstrap-containerd-dependencies.sh`](../../../../scripts/bootstrap-containerd-dependencies.sh)
 with checkouts containing the exact commits in
-[`dependencies.env`](../../../../deploy/containerd-rootless/dependencies.env), then
+[`dependencies.env`](../../../../scripts/containerd/dependencies.env), then
 add `-PcontainerdMavenLocal=true -Dmaven.repo.local="$PWD/.gradle/containerd-m2"`
 to the build command. This module has no Docker or Kubernetes runtime dependency. `all` and the default
 selection continue to include Kubernetes; an explicit pair of deployment
