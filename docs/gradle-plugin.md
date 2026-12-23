@@ -44,13 +44,13 @@ Java uses `nanofaasGradlePluginVersion` for the published marker and
 The schemas are included in the plugin JAR; recipe validation reads them locally.
 Each control plane owns the static Dockerfiles for its runtime. The Java
 checkout retains compatibility links under `deploy/recipes/` for plugin
-0.2.1 while the platform qualifies the new paths.
+0.2.1 during the deployment migration.
 
 ## Versioned dependency
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.2.1`.
+`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.3.0`.
 Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
 transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
