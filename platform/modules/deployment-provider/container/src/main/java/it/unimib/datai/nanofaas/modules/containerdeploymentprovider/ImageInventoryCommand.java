@@ -5,11 +5,17 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /** Inventory commands have their own deadline and drain both pipes while the process runs. */
 final class ImageInventoryCommand {
+    static final class OutputLimitExceeded extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+        OutputLimitExceeded() { super("inventory output exceeded limit"); }
+    }
+
     String run(List<String> arguments, Duration timeout, int maxBytes) {
         Process process = null;
         FutureTask<byte[]> stdout = null;
@@ -32,6 +38,9 @@ final class ImageInventoryCommand {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("inventory interrupted", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof OutputLimitExceeded limit) throw limit;
+            throw new IllegalStateException("inventory unavailable", e);
         } catch (Exception e) {
             throw new IllegalStateException("inventory unavailable", e);
         } finally {
@@ -48,7 +57,7 @@ final class ImageInventoryCommand {
             while ((count = stream.read(buffer)) != -1) {
                 if (bytes.size() + count > maxBytes) {
                     terminate(process);
-                    throw new IllegalStateException("inventory output exceeded limit");
+                    throw new OutputLimitExceeded();
                 }
                 bytes.write(buffer, 0, count);
             }

@@ -34,6 +34,8 @@ final class CliImageInventorySource implements ImageInventorySource {
             }
             return new ImageInventory("container-local", "local-engine", Instant.now(),
                     ImageInventory.Status.AVAILABLE, null, entries);
+        } catch (ImageInventoryCommand.OutputLimitExceeded e) {
+            return unavailable("LIMIT_EXCEEDED");
         } catch (RuntimeException e) {
             return unavailable("BACKEND_ERROR");
         }
