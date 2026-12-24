@@ -4,7 +4,6 @@ import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.scheduler.StrategyRegistry;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -210,10 +209,9 @@ class SchedulerStrategyConfigurationTest {
     private static ConfigurableApplicationContext start(Map<String, Object> properties) {
         SpringApplication application = new SpringApplication(ControlPlaneApplication.class);
         application.setWebApplicationType(WebApplicationType.REACTIVE);
-        Map<String, Object> withPort = new HashMap<>(properties);
-        withPort.put("server.port", "0");
-        application.setDefaultProperties(withPort);
-        return application.run();
+        application.setDefaultProperties(properties);
+        // Arguments, not default properties: application.yml names fixed ports and outranks those.
+        return application.run("--server.port=0", "--management.server.port=0");
     }
 
     private static List<String> messagesOf(Throwable failure) {
