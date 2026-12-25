@@ -210,6 +210,10 @@ A positive CPU limit below `0.01` can yield a quota below 1000 microseconds and
 may be rejected by the kernel; the provider does not silently clamp it. Optional
 `cpuset` and `cgroups-path` must fit the delegated rootless cgroup subtree.
 These function limits are separate from the control-plane systemd unit limits.
+They are fixed when a replica starts: this backend cannot
+[change the CPU of a running function](function-lifecycle.md#change-the-cpu-of-a-running-function)
+and answers `501 CPU_CONTROL_UNSUPPORTED`, because the pinned `containerd-java`
+exposes no task update.
 With systemd cgroups, configure `cgroups-path` as a parent **slice name** such
 as `user.slice`, not a complete OCI scope. The provider derives each scope as
 `<slice>:nanofaas:<client-scope>-<container-id>`, following the

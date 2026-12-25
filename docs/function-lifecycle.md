@@ -311,6 +311,43 @@ Managed image and environment changes use
 A supplied environment replaces all user variables. Check the pending
 header and retry a failed rollout before assuming the new version is live.
 
+### Change the CPU of a running function
+
+A managed function that declares `resources.limits.cpu` can get another CPU limit
+while it runs. Its replicas are neither restarted nor replaced:
+
+```bash
+curl --fail-with-body -X PUT "$API/v1/functions/greet/cpu" \
+  -H 'Content-Type: application/json' -d '{"limit": 1.5}'
+curl --fail-with-body "$API/v1/functions/greet/cpu"
+```
+
+```json
+{"function":"greet","limit":1.5,"replicas":3,"appliedReplicas":2}
+```
+
+- `limit` is in cores, with at most three decimals. Only the limit changes. A
+  declared CPU request equal to the limit moves with it; a different one stays,
+  and the new limit must be greater.
+- The declared specification does not change: `GET /v1/functions/{name}` keeps
+  showing it. The new limit is saved beside it in the catalog, survives a restart
+  and applies to replicas created later. Deleting the function discards it.
+- `appliedReplicas` tells how many replicas already run with the limit. A backend
+  may apply it later.
+- The limit is saved before it is applied. After a 503, repeat the same request to
+  apply it again.
+
+| Backend | Support |
+|---|---|
+| Docker, Podman | `docker update`. The runtime refuses a limit below 0.01 or above the host's CPU count. Until a valid limit replaces it, new replicas cannot start |
+| Kubernetes | [Pod resize](k8s.md#changing-the-cpu-of-a-running-function), from version 1.33 |
+| Rootless containerd | None: `501 CPU_CONTROL_UNSUPPORTED` |
+
+An active one-shot lease answers `409 REPLICA_CONTROL_OWNED`: its plan holds for
+the CPU the replicas have. A control plane from before this feature cannot load a
+catalog that holds a changed limit. Before downgrading, delete those functions and
+register them again after it.
+
 Function env is literal and is persisted in plaintext. Kubernetes Secret refs
 are not supported, and Docker standalone/containerd need their own delivery
 mechanisms. Do not register real credentials in this demonstration.

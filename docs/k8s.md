@@ -14,7 +14,8 @@ control plane with only this provider on the classpath).
 - Deployment: 1 replica, ports 8080 (HTTP) and 8081 (actuator/metrics).
 - Service: ClusterIP for internal access.
 - ServiceAccount + RBAC: create/list/watch Deployments, Services, HPAs, Pods;
-  get/list/watch EndpointSlices.
+  get/list/watch EndpointSlices; patch `pods/resize` to
+  [change the CPU of a running function](#changing-the-cpu-of-a-running-function).
 
 ## Function execution (DEPLOYMENT)
 
@@ -58,6 +59,40 @@ Kubernetes renders these as `250m`/`256Mi` requests and `1`/`512Mi` limits.
 The `container-local` backend uses CPU shares/memory reservation for requests
 and CPU quota/memory limit for limits. See [Function definition](function-definition.md)
 for the resource contract and [catalog recovery](control-plane.md#persistent-function-catalog).
+
+### Changing the CPU of a running function
+
+`PUT /v1/functions/{name}/cpu` ([semantics](function-lifecycle.md#change-the-cpu-of-a-running-function))
+resizes the function's pods in place through the pod `resize` subresource. No pod
+is restarted or replaced. It needs:
+
+- **Kubernetes 1.33 or newer**, where in-place resize is enabled by default.
+- **`patch` on `pods/resize`** in the control plane's Role:
+
+  ```yaml
+  - apiGroups: [""]
+    resources: ["pods/resize"]
+    verbs: ["patch"]
+  ```
+
+Without either, the request answers 503 and says which one is missing. The limit
+stays saved, so repeat the request once the cluster is fixed.
+
+The Deployment's pod template keeps the declared limit, because changing it would
+roll out every pod. A pod created later, by a scale-up or a rollout, is therefore
+born with the declared limit and resized as soon as its endpoint appears; it can
+serve briefly before that. The control plane retries a failed resize every 30
+seconds.
+
+A resize that raises the CPU request can find no room on the node: Kubernetes then
+defers it, or refuses it when the node could never hold it. `GET
+/v1/functions/{name}/cpu` reads the pods' status, so `appliedReplicas` counts only
+the pods that really run with the limit.
+
+**With an HPA on CPU**, a declared CPU request equal to the limit moves with it,
+and the HPA measures utilization against that request: the same load then reads as
+a different percentage and changes the replica count. Declare a request lower than
+the limit, or do not combine the two.
 
 ### Image pull policy
 

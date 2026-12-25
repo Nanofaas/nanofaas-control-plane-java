@@ -483,12 +483,17 @@ public class KubernetesResourceManager {
     }
 
     private static String explain(KubernetesClientException failure) {
-        return switch (failure.getCode()) {
-            case 403 -> "the cluster refused the resize. The control plane's Role needs the patch verb on pods/resize,"
-                    + " and a ResourceQuota or LimitRange can refuse one too (" + failure.getMessage() + ")";
-            case 404 -> "the cluster has no pod resize; it needs Kubernetes 1.33 or newer (" + failure.getMessage() + ")";
-            default -> failure.getMessage();
-        };
+        // The API server's own words, without the request and the status object the client adds.
+        String message = failure.getStatus() == null || failure.getStatus().getMessage() == null
+                ? failure.getMessage() : failure.getStatus().getMessage();
+        if (failure.getCode() == 404) {
+            return "the cluster has no pod resize; it needs Kubernetes 1.33 or newer (" + message + ")";
+        }
+        // Quotas and node capacity answer 403 too; only a missing permission names the resource.
+        if (failure.getCode() == 403 && message.contains("pods/resize")) {
+            return "the control plane's Role needs the patch verb on pods/resize (" + message + ")";
+        }
+        return message;
     }
 
     /** What the pods run with: a resize a node deferred is in the pod's spec but not in its status. */

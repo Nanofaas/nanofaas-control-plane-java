@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.k8s.deployment;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
 import io.fabric8.kubernetes.api.model.Quantity;
+import io.fabric8.kubernetes.api.model.StatusBuilder;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.discovery.v1.EndpointBuilder;
 import io.fabric8.kubernetes.api.model.discovery.v1.EndpointSliceBuilder;
@@ -128,14 +129,28 @@ class KubernetesCpuControlTest {
     void aMissingPermissionIsNamedAndDoesNotKeepTheOtherPodsFromTheirLimit() {
         provider.provision(spec("0.25", "1"));
         client.resource(build("p1", "250m", "1", "1")).create();
-        server.expect().patch().withPath(resizePath("p1")).andReturn(403, "forbidden").always();
+        refuse("p1", "pods \"p1\" is forbidden: User \"system:serviceaccount:nf:control-plane\""
+                + " cannot patch resource \"pods/resize\" in API group \"\" in the namespace \"nf\"");
         pod("p2", "250m", "1", "1");
 
         assertThatThrownBy(() -> provider.setCpu("echo", TWO))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("pods/resize")
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Role needs the patch verb")
                 .hasMessageContaining("1 of 2");
 
         assertThat(resizes).singleElement().asString().startsWith("p2 ");
+    }
+
+    /** Kubernetes 1.37 answers this with the same 403 as a missing permission. */
+    @Test
+    void aLimitTheNodeCannotHoldIsNotBlamedOnThePermission() {
+        provider.provision(spec("0.25", "1"));
+        client.resource(build("p1", "250m", "1", "1")).create();
+        String reason = "pods \"p1\" is forbidden: node didn't have enough allocatable resources: cpu,"
+                + " requested: 100000, allocatable: 4000";
+        refuse("p1", reason);
+
+        assertThatThrownBy(() -> provider.setCpu("echo", new BigDecimal("100")))
+                .isInstanceOf(IllegalStateException.class).hasMessageEndingWith("was not changed: " + reason);
     }
 
     @Test
@@ -199,6 +214,11 @@ class KubernetesCpuControlTest {
     private void pod(String name, String request, String limit, String applied) {
         client.resource(build(name, request, limit, applied)).create();
         resizable(name);
+    }
+
+    private void refuse(String pod, String message) {
+        server.expect().patch().withPath(resizePath(pod)).andReturn(403, new StatusBuilder()
+                .withCode(403).withReason("Forbidden").withStatus("Failure").withMessage(message).build()).always();
     }
 
     private void resizable(String name) {
