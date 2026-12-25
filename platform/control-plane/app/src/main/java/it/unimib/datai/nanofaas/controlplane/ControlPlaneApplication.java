@@ -19,6 +19,14 @@ import it.unimib.datai.nanofaas.controlplane.registry.FunctionDefaults;
         InvocationLifecycleRuntimeHints.class, NettyEpollRuntimeHints.class})
 public class ControlPlaneApplication {
 
+    // A replaced replica keeps its name and may get another address. The JVM would hand the readiness
+    // probe the old one for 30 s, and "unknown" for 10 s to a name asked too early. Resolving again is
+    // cheap: Docker and the nodes answer from their own resolver.
+    static {
+        java.security.Security.setProperty("networkaddress.cache.ttl", "0");
+        java.security.Security.setProperty("networkaddress.cache.negative.ttl", "0");
+    }
+
     public static void main(String[] args) {
         SpringApplication.run(ControlPlaneApplication.class, args);
     }
