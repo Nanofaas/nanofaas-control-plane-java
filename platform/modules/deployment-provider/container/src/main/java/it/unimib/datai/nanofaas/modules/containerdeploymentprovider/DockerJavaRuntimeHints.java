@@ -27,6 +27,8 @@ final class DockerJavaRuntimeHints implements RuntimeHintsRegistrar {
             com.github.dockerjava.api.model.Image.class,
             CreateContainerCmdImpl.class,
             CreateContainerResponse.class,
+            com.github.dockerjava.core.command.UpdateContainerCmdImpl.class,
+            com.github.dockerjava.api.model.UpdateContainerResponse.class,
             com.github.dockerjava.api.command.InspectImageResponse.class,
             com.github.dockerjava.api.command.GraphDriver.class,
             com.github.dockerjava.api.command.GraphData.class,

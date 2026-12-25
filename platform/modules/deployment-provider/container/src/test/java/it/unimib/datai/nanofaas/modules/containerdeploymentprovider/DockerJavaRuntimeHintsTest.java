@@ -36,6 +36,20 @@ class DockerJavaRuntimeHintsTest {
     }
 
     @Test
+    void registerHints_exposesTheContainerUpdateToJackson() {
+        RuntimeHints hints = new RuntimeHints();
+
+        new DockerJavaRuntimeHints().registerHints(hints, getClass().getClassLoader());
+
+        assertThat(RuntimeHintsPredicates.reflection()
+                .onType(com.github.dockerjava.core.command.UpdateContainerCmdImpl.class)
+                .withMemberCategory(MemberCategory.INVOKE_PUBLIC_METHODS).test(hints)).isTrue();
+        assertThat(RuntimeHintsPredicates.reflection()
+                .onType(com.github.dockerjava.api.model.UpdateContainerResponse.class)
+                .withMemberCategory(MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS).test(hints)).isTrue();
+    }
+
+    @Test
     void registerHints_exposesImagePullResponseToJackson() {
         RuntimeHints hints = new RuntimeHints();
 

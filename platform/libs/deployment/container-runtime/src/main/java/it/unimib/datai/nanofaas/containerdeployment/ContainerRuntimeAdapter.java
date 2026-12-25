@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.containerdeployment;
 
+import it.unimib.datai.nanofaas.common.model.ResourceSpec;
+
 import java.util.List;
 
 public interface ContainerRuntimeAdapter {
@@ -14,6 +16,19 @@ public interface ContainerRuntimeAdapter {
     ManagedContainer runContainer(ContainerInstanceSpec spec);
 
     void removeContainer(String containerName);
+
+    /** True when {@link #updateCpu} works on a running container. */
+    default boolean supportsCpuUpdate() {
+        return false;
+    }
+
+    /**
+     * Gives a running container the CPU limit, and the CPU request if any, of {@code resources}, in
+     * place: the process keeps running and nothing else about the container changes.
+     */
+    default void updateCpu(String containerName, ResourceSpec resources) {
+        throw new UnsupportedOperationException("This container runtime cannot change the CPU of a running container");
+    }
 
     /**
      * Lists resources owned by the function, including stopped or partially removed containers.

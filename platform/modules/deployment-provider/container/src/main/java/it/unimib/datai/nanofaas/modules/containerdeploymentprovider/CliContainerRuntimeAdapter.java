@@ -132,12 +132,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                 LocalManagedDeploymentProvider.replicaIndex(spec.containerName()), baseUrl(hostPort), true);
     }
 
-    private void addResourceFlags(List<String> command, ResourceSpec resources) {
-        if (resources == null) {
-            return;
-        }
-        ResourceQuantity requests = resources.requests();
-        ResourceQuantity limits = resources.limits();
+    private static void addCpuFlags(List<String> command, ResourceQuantity requests, ResourceQuantity limits) {
         if (requests != null && requests.cpu() != null) {
             int shares = Math.max(2, requests.cpu().multiply(BigDecimal.valueOf(1024))
                     .setScale(0, RoundingMode.HALF_UP).intValueExact());
@@ -148,6 +143,31 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             command.add("--cpus");
             command.add(limits.cpu().stripTrailingZeros().toPlainString());
         }
+    }
+
+    @Override
+    public boolean supportsCpuUpdate() {
+        return true;
+    }
+
+    @Override
+    public void updateCpu(String containerName, ResourceSpec resources) {
+        List<String> command = new ArrayList<>(List.of(runtimeAdapter, "update"));
+        addCpuFlags(command, resources.requests(), resources.limits());
+        command.add(containerName);
+        ExecutionResult result = executor.run(command);
+        if (!result.isSuccess()) {
+            throw new IllegalStateException("Failed to update the CPU of container '" + containerName + "': " + result.output());
+        }
+    }
+
+    private void addResourceFlags(List<String> command, ResourceSpec resources) {
+        if (resources == null) {
+            return;
+        }
+        ResourceQuantity requests = resources.requests();
+        ResourceQuantity limits = resources.limits();
+        addCpuFlags(command, requests, limits);
         if (requests != null && requests.memoryMiB() != null
                 && (limits == null || !requests.memoryMiB().equals(limits.memoryMiB()))) {
             command.add("--memory-reservation");

@@ -17,6 +17,7 @@ class ArchitectureTest {
             .should().onlyDependOnClassesThat(resideInAnyPackage("java..", "com.sun.net.httpserver..",
                     "org.slf4j..", "tools.jackson..", "it.unimib.datai.nanofaas.common..",
                     "it.unimib.datai.nanofaas.containerdeployment..")
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus.class))
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider.class))
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget.class))
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution.class))

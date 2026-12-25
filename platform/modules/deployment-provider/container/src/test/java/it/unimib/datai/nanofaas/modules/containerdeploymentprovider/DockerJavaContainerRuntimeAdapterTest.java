@@ -62,6 +62,24 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
+    void updateCpu_changesOnlyTheCpuOfARunningContainer() {
+        var client = mock(DockerClient.class);
+        var update = mock(com.github.dockerjava.api.command.UpdateContainerCmd.class, RETURNS_SELF);
+        when(client.updateContainerCmd("nanofaas-echo-r1")).thenReturn(update);
+        var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
+
+        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(
+                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.5"), 512)));
+
+        assertThat(adapter.supportsCpuUpdate()).isTrue();
+        verify(update).withCpuShares(256);
+        verify(update).withNanoCPUs(1_500_000_000L);
+        verify(update).exec();
+        verify(update).close();
+        org.mockito.Mockito.verifyNoMoreInteractions(update);
+    }
+
+    @Test
     void isAvailable_returnsTrueWhenDockerPingSucceeds() {
         DockerClient client = mock(DockerClient.class);
         PingCmd ping = mock(PingCmd.class);

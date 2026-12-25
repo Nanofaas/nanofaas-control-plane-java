@@ -101,6 +101,34 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
+    void updateCpu_changesOnlyTheCpuOfARunningContainer() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1"))
+                .withResult(ExecutionResult.success("nanofaas-echo-r1"));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(
+                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.50"), 512)));
+        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(null, new ResourceQuantity(new BigDecimal("2"), null)));
+
+        assertThat(adapter.supportsCpuUpdate()).isTrue();
+        assertThat(executor.commands()).containsExactly(
+                List.of("podman", "update", "--cpu-shares", "256", "--cpus", "1.5", "nanofaas-echo-r1"),
+                List.of("podman", "update", "--cpus", "2", "nanofaas-echo-r1"));
+    }
+
+    @Test
+    void updateCpu_reportsWhatTheRuntimeAnswered() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.failure(1, "range of CPUs is from 0.01 to 8.00"));
+        var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+        var resources = new ResourceSpec(null, new ResourceQuantity(new BigDecimal("99"), null));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.updateCpu("nanofaas-echo-r1", resources))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("range of CPUs is from 0.01 to 8.00");
+    }
+
+    @Test
     void nameConflictNeverDeletesExistingContainer() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(125, "container name already in use"));
