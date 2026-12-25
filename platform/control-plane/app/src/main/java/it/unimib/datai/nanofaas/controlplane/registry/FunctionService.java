@@ -10,6 +10,7 @@ import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
+import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.time.Duration;
 import java.util.Collection;
@@ -215,6 +217,41 @@ public class FunctionService {
             log.info("Set replicas for function {} to {}", singleLine(name), replicas);
             return Optional.of(replicas);
         });
+    }
+
+    /**
+     * Changes the CPU limit, in cores, of a running DEPLOYMENT-mode function without restarting it.
+     *
+     * @return the limit, or empty if the function is not registered
+     * @throws IllegalArgumentException if the function is not managed, declares no CPU limit, or the
+     *         new one is invalid
+     * @throws UnsupportedOperationException if its backend cannot change the CPU of a running replica
+     */
+    public Optional<BigDecimal> setCpu(String name, BigDecimal limit) {
+        ensureReady();
+        return locks.withLock(name, () -> {
+            requireNotPendingRemoval(name);
+            RegisteredFunction function = registry.getRegistered(name).orElse(null);
+            if (function == null || !managedDeploymentCoordinator.setCpu(requireDeployment(function), limit)) {
+                return Optional.<BigDecimal>empty();
+            }
+            log.info("Set CPU limit for function {} to {}", singleLine(name), limit);
+            return Optional.of(limit);
+        });
+    }
+
+    /** A read without the per-function operation lock, like {@link #getReplicaStatus}. */
+    public Optional<CpuStatus> getCpuStatus(String name) {
+        requireNotPendingRemoval(name);
+        return registry.getRegistered(name)
+                .map(function -> managedDeploymentCoordinator.getCpuStatus(requireDeployment(function)));
+    }
+
+    private ManagedDeploymentTarget requireDeployment(RegisteredFunction function) {
+        if (function.deploymentMetadata().effectiveExecutionMode() != ExecutionMode.DEPLOYMENT) {
+            throw new IllegalArgumentException("Function '" + function.name() + "' is not in DEPLOYMENT mode");
+        }
+        return requireManagedDeploymentTarget(function);
     }
 
     /**

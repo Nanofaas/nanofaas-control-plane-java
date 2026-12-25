@@ -3,6 +3,9 @@ package it.unimib.datai.nanofaas.controlplaneapi.registry;
 import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
+import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
+
+import java.math.BigDecimal;
 
 /**
  * What a scaling control loop may do to a managed deployment's replicas.
@@ -44,6 +47,27 @@ public interface ManagedReplicaControl {
      *         decision was computed), {@code true} once the change has been applied
      */
     boolean setReplicas(FunctionGeneration expectedGeneration, ManagedDeploymentTarget target, int replicas);
+
+    /**
+     * Saves a CPU limit, in cores, and applies it to the running replicas without restarting them,
+     * only while {@code expectedGeneration} is still the active one. The declared spec is left as it
+     * is, so a control loop can always read back the value it started from.
+     *
+     * <p>A failure of the backend leaves the limit saved; repeating the call applies it again.</p>
+     *
+     * @return {@code false} when the generation is gone, {@code true} once the backend accepted the
+     *         limit, which it may apply later: see {@link #getCpuStatus}
+     * @throws IllegalArgumentException when the function declares no CPU limit or this one is invalid
+     * @throws UnsupportedOperationException when the backend cannot change the CPU of a running replica
+     */
+    default boolean setCpu(FunctionGeneration expectedGeneration, ManagedDeploymentTarget target, BigDecimal cpuLimit) {
+        throw new UnsupportedOperationException("CPU control is not available");
+    }
+
+    /** The CPU limit the replicas run with. It reads the backend, so it may block. */
+    default CpuStatus getCpuStatus(ManagedDeploymentTarget target) {
+        throw new UnsupportedOperationException("CPU control is not available");
+    }
 
     /**
      * The generation of {@code observed}, or {@code null} when the catalog entry is no longer that
