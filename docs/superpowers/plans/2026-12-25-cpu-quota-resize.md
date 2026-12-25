@@ -24,12 +24,12 @@
 - Nuovo tentativo dopo un errore: il provider viene richiamato anche se il valore è identico (attività 3).
 - Pod eliminato tra lettura e resize: il 404 viene ignorato e gli altri pod proseguono (attività 6).
 
-## 0. Preparazione
+### Task 0: Preparazione
 
 - [ ] Worktree con branch `feat/cpu-quota-resize` da `main`. Spec segnata come approvata e aggiunta al branch.
 - [ ] Aggiornare l'indice GitNexus ed eseguire l'analisi d'impatto sui simboli da modificare. Se il rischio è HIGH o CRITICAL mi fermo e te lo dico.
 
-## 1. Regola request/limite
+### Task 1: Regola request/limite
 
 File: `ResourceSpec` e `FunctionSpec` in `shared/java/common`.
 
@@ -37,7 +37,7 @@ File: `ResourceSpec` e `FunctionSpec` in `shared/java/common`.
 - [ ] Test: 1/1 → 2 dà 2/2; 0.25/1 → 2 dà 0.25/2; 0.25/1 → 0.25 è rifiutato; senza `request` resta assente; limite non dichiarato, zero o quattro decimali sono rifiutati. La memoria non cambia.
 - [ ] Verifica: `./gradlew :common:test`
 
-## 2. Salvataggio nel catalogo
+### Task 2: Salvataggio nel catalogo
 
 File: `DeploymentMetadata` e `RegisteredFunction` in `control-plane-api`; `FunctionService` e `FunctionCatalogRestorer` nel core.
 
@@ -46,7 +46,7 @@ File: `DeploymentMetadata` e `RegisteredFunction` in `control-plane-api`; `Funct
 - [ ] Test: un catalogo vecchio si carica; il valore sopravvive a salvataggio e rilettura; `withDesiredReplicas` e `withProvisionResult` lo conservano.
 - [ ] Controllare se una versione precedente rifiuta un catalogo con il nuovo campo, e documentarlo.
 
-## 3. Interfacce e coordinatore
+### Task 3: Interfacce e coordinatore
 
 File: `ManagedDeploymentProvider` e nuovo `CpuStatus` in `deployment-provider-api`; `ManagedReplicaControl`; `ManagedDeploymentCoordinator`; `FunctionService`.
 
@@ -56,7 +56,7 @@ File: `ManagedDeploymentProvider` e nuovo `CpuStatus` in `deployment-provider-ap
 - [ ] Ordine sotto lock: generazione, lease, disponibilità, supporto del provider, validazione, salvataggio, chiamata al provider.
 - [ ] Test: ordine salva-applica; generazione superata restituisce `false`; lease attiva, provider senza supporto e valore non valido non salvano nulla; dopo un errore il valore resta e il nuovo tentativo richiama il provider.
 
-## 4. Endpoint HTTP
+### Task 4: Endpoint HTTP
 
 File: nuovo `CpuController` con i suoi record in `src/managed`; `platform/modules/deployment-provider/openapi.yaml`.
 
@@ -64,7 +64,7 @@ File: nuovo `CpuController` con i suoi record in `src/managed`; `platform/module
 - [ ] Test: 200, 400, 404, 409 `REPLICA_CONTROL_OWNED`, 501 `CPU_CONTROL_UNSUPPORTED`, 503. Estendere `ErasedResponseBodyHintsTest`.
 - [ ] Verifica: `./gradlew :control-plane:test -PcontrolPlaneModules=all --no-parallel`
 
-## 5. Docker e Podman
+### Task 5: Docker e Podman
 
 File: `ContainerRuntimeAdapter` e `LocalManagedDeploymentProvider`; i due adapter del modulo `container`.
 
@@ -73,17 +73,17 @@ File: `ContainerRuntimeAdapter` e `LocalManagedDeploymentProvider`; i due adapte
 - [ ] Il provider aggiorna la specifica in memoria, tenta tutte le repliche e poi segnala il primo errore. Al ripristino riapplica la quota ai container adottati.
 - [ ] Test: comandi esatti; nessuna chiamata a `removeContainer` o `runContainer`; errore su una replica su tre; `setCpu` e poi scale-up; zero repliche; ripristino.
 
-## 6. Kubernetes
+### Task 6: Kubernetes
 
 File: `KubernetesResourceManager` e `KubernetesManagedDeploymentProvider`.
 
 - [ ] Patch di `resize` sul container `function` di ogni pod non in eliminazione. La `request` si include solo se nel pod coincide col limite.
 - [ ] Pod nuovi allineati quando cambia l'EndpointSlice, su un virtual thread, al massimo un allineamento alla volta per funzione. Il resync ogni 30 secondi fa da nuovo tentativo.
-- [ ] Se un rollout parte per immagine o ambiente, il template prende anche la CPU desiderata.
+- [ ] `refresh` e `rollOutEnvironment` non cambiano (rischio HIGH/CRITICAL): l'allineamento parte dopo `refresh`, e copre anche i pod nati da un rollout.
 - [ ] Applicato = limite letto da `status.containerStatuses[].resources`. Errori 403 e resize non disponibile con messaggio chiaro (permesso o versione).
 - [ ] Test con mock server: patch corretta, Deployment intatto, pod nuovo allineato, pod già corretto non toccato, 404 ignorato, resize rinviato contato come non applicato.
 
-## 7. Documentazione e prova reale
+### Task 7: Documentazione e prova reale
 
 - [ ] Aggiornare `docs/k8s.md`, `docs/function-lifecycle.md` e `docs/deployment-containerd.md`, incluso l'avviso sull'HPA basato sulla CPU.
 - [ ] Preparare la modifica del Role nel chart della piattaforma (`patch` su `pods/resize`). È un altro repository: la apro solo se me lo confermi.

@@ -83,7 +83,7 @@ Il controller sta in `src/managed`, compilato solo con almeno un provider selezi
 **Kubernetes (server 1.33 o successivo).**
 - Patch della sottorisorsa `resize` di ogni pod. Il template del Deployment non viene toccato, perché cambiarlo avvia un rollout.
 - I pod nuovi nascono con il valore del template. Il provider li allinea quando cambia l'EndpointSlice, fuori dal thread dell'informer. Il resync, ogni 30 secondi, ritenta quelli rimasti indietro. **Limite accettato:** un pod nuovo può servire per breve tempo con la quota iniziale.
-- Se un rollout parte per altri motivi (immagine, ambiente), il template prende anche la CPU desiderata.
+- Anche i pod creati da un rollout per altri motivi (immagine, ambiente) nascono con il valore del template e vengono allineati allo stesso modo. Il codice del rollout non cambia.
 - `appliedReplicas` si legge dalle risorse effettive nello stato del pod: un resize rinviato dal nodo risulta non applicato.
 - **Permesso:** il Role del control plane deve concedere `patch` su `pods/resize`. Va aggiunto nel chart della piattaforma, in un altro repository.
 
