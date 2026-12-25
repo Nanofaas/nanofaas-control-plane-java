@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -92,6 +93,21 @@ class LocalCpuControlTest {
         provider.setCpu("echo", TWO);
         assertThat(provider.getCpuStatus("echo")).isEqualTo(new CpuStatus(TWO, 3, 3));
         assertNoContainerReplaced();
+    }
+
+    @Test
+    void aLimitTheHostCannotHoldIsInvalidWhereTheRuntimeRefusesIt() {
+        when(adapter.cpuCeiling()).thenReturn(OptionalInt.of(4));
+
+        for (String limit : List.of("0.009", "4.001")) {
+            assertThatThrownBy(() -> provider.validateCpu(new BigDecimal(limit)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("0.01").hasMessageContaining("4");
+        }
+        provider.validateCpu(new BigDecimal("0.01"));
+        provider.validateCpu(new BigDecimal("4"));
+
+        when(adapter.cpuCeiling()).thenReturn(OptionalInt.empty());
+        provider.validateCpu(new BigDecimal("99"));
     }
 
     @Test

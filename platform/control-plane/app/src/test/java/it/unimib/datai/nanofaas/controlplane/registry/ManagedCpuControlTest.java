@@ -107,6 +107,15 @@ class ManagedCpuControlTest {
         assertUntouched();
     }
 
+    /** Saved, it would fail every replica started later, and with them the restore after a restart. */
+    @Test
+    void aLimitTheBackendCanNeverApplyIsRefusedBeforeAnythingIsSaved() {
+        doThrow(new IllegalArgumentException("above the host's CPUs")).when(provider).validateCpu(cpu("8"));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setCpu("fn", cpu("8")));
+        assertUntouched();
+    }
+
     @Test
     void aFunctionWithoutADeclaredLimitIsRefused() {
         registry.put(new RegisteredFunction(managed("fn").spec().withResources(null), managed("fn").deploymentMetadata()));
@@ -136,6 +145,22 @@ class ManagedCpuControlTest {
 
         assertThat(desiredCpu()).isEqualTo(cpu("2"));
         verify(provider).setReplicas("fn", 3);
+    }
+
+    /** The unfinished rollout is retried with the same PATCH, which must reach the backend again. */
+    @Test
+    void neitherCpuNorScaleCancelsAnUnfinishedUpdate() {
+        var update = new FunctionUpdateRequest(null, null, null, null, "img:2", null);
+        doThrow(new IllegalStateException("half rolled out")).doNothing().when(provider).updateSpec(any());
+        assertThatThrownBy(() -> service.update("fn", update)).isInstanceOf(FunctionApplicationPendingException.class);
+
+        service.setCpu("fn", cpu("2"));
+        service.setReplicas("fn", 3);
+        assertThat(service.updatePending("fn")).isTrue();
+        assertThat(service.update("fn", update)).isPresent();
+
+        verify(provider, times(2)).updateSpec(argThat(spec -> "img:2".equals(spec.image())));
+        assertThat(service.updatePending("fn")).isFalse();
     }
 
     @Test

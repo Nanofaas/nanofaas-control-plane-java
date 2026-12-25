@@ -494,6 +494,7 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
         ManagedDeploymentProvider provider = requireCpuControl(target);
         // Validated on the declared resources, and in the form they keep it.
         BigDecimal limit = declaredResources(existing).withCpuLimit(cpuLimit).limits().cpu();
+        provider.validateCpu(limit);
         RegisteredFunction updated = existing.withDesiredCpu(limit);
         // Durable-first, like the replica target. The provider is called even when nothing changed:
         // repeating a request is how a failed application is retried.

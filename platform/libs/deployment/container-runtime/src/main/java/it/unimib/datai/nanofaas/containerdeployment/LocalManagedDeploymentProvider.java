@@ -35,6 +35,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
 
     private static final String PROXY_RESOURCE = "local invocation proxy";
 
+    private static final BigDecimal MIN_RUNTIME_CPU = new BigDecimal("0.01");
+
     public static final String TEMPLATE_LABEL = "io.nanofaas.template";
     public static final String MANAGED_LABEL = "io.nanofaas.managed";
     public static final String FUNCTION_LABEL = "io.nanofaas.function";
@@ -485,6 +487,16 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     @Override
     public boolean supportsCpuControl() {
         return adapter.supportsCpuUpdate();
+    }
+
+    @Override
+    public void validateCpu(BigDecimal cpuLimit) {
+        adapter.cpuCeiling().ifPresent(cpus -> {
+            if (cpuLimit.compareTo(MIN_RUNTIME_CPU) < 0 || cpuLimit.compareTo(BigDecimal.valueOf(cpus)) > 0) {
+                throw new IllegalArgumentException("CPU limit must be between " + MIN_RUNTIME_CPU + " and " + cpus
+                        + ", the CPUs of the host of backend '" + backendId() + "'");
+            }
+        });
     }
 
     @Override

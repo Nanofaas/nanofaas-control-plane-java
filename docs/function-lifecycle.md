@@ -334,12 +334,12 @@ curl --fail-with-body "$API/v1/functions/greet/cpu"
   and applies to replicas created later. Deleting the function discards it.
 - `appliedReplicas` tells how many replicas already run with the limit. A backend
   may apply it later.
-- The limit is saved before it is applied. After a 503, repeat the same request to
-  apply it again.
+- An invalid limit answers 400 and changes nothing. A valid one is saved before it
+  is applied: after a 503, repeat the same request to apply it again.
 
 | Backend | Support |
 |---|---|
-| Docker, Podman | `docker update`. The runtime refuses a limit below 0.01 or above the host's CPU count. Until a valid limit replaces it, new replicas cannot start |
+| Docker, Podman | `docker update` or `podman update`. On Docker the limit must be between 0.01 and the host's CPU count |
 | Kubernetes | [Pod resize](k8s.md#changing-the-cpu-of-a-running-function), from version 1.33 |
 | Rootless containerd | None: `501 CPU_CONTROL_UNSUPPORTED` |
 

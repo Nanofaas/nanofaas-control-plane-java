@@ -117,6 +117,23 @@ class CliContainerRuntimeAdapterTest {
                 List.of("podman", "update", "--cpus", "2", "nanofaas-echo-r1"));
     }
 
+    /** Docker refuses a limit above the host's CPUs. Podman takes any, and has no such field to read. */
+    @Test
+    void cpuCeiling_isTheHostsCpuCountOnlyWhereTheRuntimeReportsIt() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("4\n"))
+                .withResult(ExecutionResult.failure(125, "can't evaluate field NCPU in type *define.Info"))
+                .withResult(ExecutionResult.success("0\n"))
+                .withResult(ExecutionResult.success("?"));
+        var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.cpuCeiling()).hasValue(4);
+        assertThat(adapter.cpuCeiling()).isEmpty();
+        assertThat(adapter.cpuCeiling()).isEmpty();
+        assertThat(adapter.cpuCeiling()).isEmpty();
+        assertThat(executor.commands()).allMatch(List.of("docker", "info", "--format", "{{.NCPU}}")::equals);
+    }
+
     @Test
     void updateCpu_reportsWhatTheRuntimeAnswered() {
         var executor = new RecordingCliCommandExecutor()

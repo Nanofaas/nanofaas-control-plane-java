@@ -112,6 +112,17 @@ public interface ManagedDeploymentProvider {
     }
 
     /**
+     * Rejects a limit this backend already knows it can never apply. Called before the limit is
+     * saved: a saved limit also applies to every replica started later, so one that cannot be
+     * applied would keep the function from starting any.
+     *
+     * @throws IllegalArgumentException when no replica can have {@code cpuLimit}
+     */
+    default void validateCpu(BigDecimal cpuLimit) {
+        // No limit is known to be impossible by default.
+    }
+
+    /**
      * Gives every replica, present and future, the CPU limit {@code cpuLimit} in cores without
      * restarting any of them: a backend that cannot do that must not claim
      * {@link #supportsCpuControl()}. The rule for the CPU request is

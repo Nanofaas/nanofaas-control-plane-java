@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 
 final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
 
@@ -148,6 +149,14 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
     @Override
     public boolean supportsCpuUpdate() {
         return true;
+    }
+
+    @Override
+    public OptionalInt cpuCeiling() {
+        // Podman has no such field, and no such range either.
+        ExecutionResult info = executor.run(List.of(runtimeAdapter, "info", "--format", "{{.NCPU}}"));
+        String cpus = info.isSuccess() ? info.output().strip() : "";
+        return cpus.matches("[1-9]\\d{0,5}") ? OptionalInt.of(Integer.parseInt(cpus)) : OptionalInt.empty();
     }
 
     @Override

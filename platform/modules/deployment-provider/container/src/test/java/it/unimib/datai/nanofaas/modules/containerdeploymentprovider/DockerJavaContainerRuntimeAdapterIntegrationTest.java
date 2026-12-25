@@ -70,6 +70,9 @@ class DockerJavaContainerRuntimeAdapterIntegrationTest {
                     List.of("sh", "-c", "sleep 30"), Map.of(), resources("0.25", "0.5", memory), null));
             InspectContainerResponse before = client.inspectContainerCmd(containerName).exec();
 
+            int ceiling = adapter.cpuCeiling().orElseThrow();
+            assertThatThrownBy(() -> adapter.updateCpu(containerName, resources("0.25", ceiling + ".001", memory)))
+                    .hasMessageContaining("range of CPUs");
             adapter.updateCpu(containerName, resources("0.25", "0.75", memory));
 
             InspectContainerResponse after = client.inspectContainerCmd(containerName).exec();

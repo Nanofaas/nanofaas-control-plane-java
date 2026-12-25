@@ -24,6 +24,7 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 
 final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoCloseable {
 
@@ -150,6 +151,16 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
     @Override
     public boolean supportsCpuUpdate() {
         return true;
+    }
+
+    @Override
+    public OptionalInt cpuCeiling() {
+        try {
+            Integer cpus = client.infoCmd().exec().getNCPU();
+            return cpus == null || cpus < 1 ? OptionalInt.empty() : OptionalInt.of(cpus);
+        } catch (RuntimeException _) {
+            return OptionalInt.empty();   // the update itself reports what is wrong with the daemon
+        }
     }
 
     @Override

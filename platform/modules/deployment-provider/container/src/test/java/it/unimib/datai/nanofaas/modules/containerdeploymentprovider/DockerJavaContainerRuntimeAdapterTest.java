@@ -80,6 +80,20 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
+    void cpuCeiling_isTheDaemonsCpuCountWhenItAnswers() {
+        var client = mock(DockerClient.class);
+        var command = mock(com.github.dockerjava.api.command.InfoCmd.class);
+        var info = mock(com.github.dockerjava.api.model.Info.class);
+        when(client.infoCmd()).thenReturn(command);
+        when(command.exec()).thenReturn(info).thenThrow(new IllegalStateException("daemon down"));
+        when(info.getNCPU()).thenReturn(4);
+        var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.cpuCeiling()).hasValue(4);
+        assertThat(adapter.cpuCeiling()).isEmpty();
+    }
+
+    @Test
     void isAvailable_returnsTrueWhenDockerPingSucceeds() {
         DockerClient client = mock(DockerClient.class);
         PingCmd ping = mock(PingCmd.class);

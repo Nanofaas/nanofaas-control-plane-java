@@ -47,6 +47,10 @@ class DockerJavaRuntimeHintsTest {
         assertThat(RuntimeHintsPredicates.reflection()
                 .onType(com.github.dockerjava.api.model.UpdateContainerResponse.class)
                 .withMemberCategory(MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS).test(hints)).isTrue();
+        // The host's CPU count, checked before a limit is saved.
+        assertThat(RuntimeHintsPredicates.reflection()
+                .onType(com.github.dockerjava.api.model.Info.class)
+                .withMemberCategory(MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS).test(hints)).isTrue();
     }
 
     @Test
