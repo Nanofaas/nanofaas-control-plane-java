@@ -68,7 +68,7 @@ class ResourceSpecTest {
     @Test
     void aLimitObeysTheDeclaredQuantityConstraints() {
         var declared = resources("1", 128, "1", 256);
-        for (String limit : new String[]{"0", "-1", "0.0001", "1000000000"}) {
+        for (String limit : new String[]{"0", "-1", "0.0001", "1000000000", "1e2147483647", "1e-2147483647"}) {
             assertThrows(IllegalArgumentException.class, () -> declared.withCpuLimit(cpu(limit)), limit);
         }
         assertThrows(IllegalArgumentException.class, () -> declared.withCpuLimit(null));

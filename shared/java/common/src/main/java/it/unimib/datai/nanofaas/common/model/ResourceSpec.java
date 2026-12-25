@@ -36,8 +36,9 @@ public record ResourceSpec(
             throw new IllegalArgumentException("CPU limit must be positive");
         }
         BigDecimal limit = cpuLimit.stripTrailingZeros();
-        // The same digits ResourceQuantity accepts at registration.
-        if (limit.scale() > 3 || limit.precision() - limit.scale() > 9) {
+        // The same digits ResourceQuantity accepts at registration. In long: 1e2147483647 is a short
+        // JSON number whose digit count overflows an int.
+        if (limit.scale() > 3 || (long) limit.precision() - limit.scale() > 9) {
             throw new IllegalArgumentException("CPU limit accepts at most 9 integer and 3 decimal digits");
         }
         limit = limit.setScale(Math.max(0, limit.scale()));

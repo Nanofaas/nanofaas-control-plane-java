@@ -53,10 +53,10 @@ class OpenApiRouteCoverageTest {
     }
 
     @Test
-    void replicasAreAvailableOnlyWithAManagedProvider() {
+    void replicasAndCpuAreAvailableOnlyWithAManagedProvider() {
         boolean managed = Boolean.getBoolean("nanofaas.withManagedProvider");
-        for (String method : Set.of("get", "put")) {
-            String operation = method + " /v1/functions/{name}/replicas";
+        for (String operation : Set.of("get /v1/functions/{name}/replicas", "put /v1/functions/{name}/replicas",
+                "get /v1/functions/{name}/cpu", "put /v1/functions/{name}/cpu")) {
             assertThat(documentedOperations().contains(operation)).as(operation).isEqualTo(managed);
             assertThat(declaredRoutes().contains(operation)).as(operation).isEqualTo(managed);
         }

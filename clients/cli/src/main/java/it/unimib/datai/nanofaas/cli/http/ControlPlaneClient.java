@@ -8,6 +8,7 @@ import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -99,6 +100,31 @@ public final class ControlPlaneClient {
             throw httpError("update function", response);
         }
         return json.fromJson(response.body(), FunctionDetails.class);
+    }
+
+    public Map<String, Object> getCpu(String name) {
+        return cpu("get CPU limit", name, HttpRequest.newBuilder().GET());
+    }
+
+    public Map<String, Object> setCpu(String name, BigDecimal limit) {
+        return cpu("set CPU limit", name, HttpRequest.newBuilder()
+                .header(CONTENT_TYPE, APPLICATION_JSON)
+                .PUT(HttpRequest.BodyPublishers.ofString(json.toJson(Map.of("limit", limit)))));
+    }
+
+    private Map<String, Object> cpu(String operation, String name, HttpRequest.Builder request) {
+        HttpResponse<String> resp = send(request
+                .uri(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + "/cpu"))
+                .timeout(Duration.ofSeconds(30))
+                .build());
+        if (resp.statusCode() != 200) {
+            throw httpError(operation, resp);
+        }
+        try {
+            return json.mapper().readValue(resp.body(), new TypeReference<>() {});
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Failed to parse CPU response", e);
+        }
     }
 
     public ReplicaStatus getReplicas(String name) {
