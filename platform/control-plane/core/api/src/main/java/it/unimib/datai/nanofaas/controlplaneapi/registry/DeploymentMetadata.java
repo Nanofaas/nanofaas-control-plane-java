@@ -2,8 +2,13 @@ package it.unimib.datai.nanofaas.controlplaneapi.registry;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
+/**
+ * @param desiredCpu the CPU limit set on the running function, or {@code null} while the declared
+ *                   one applies
+ */
 public record DeploymentMetadata(
         ExecutionMode requestedExecutionMode,
         ExecutionMode effectiveExecutionMode,
@@ -11,7 +16,8 @@ public record DeploymentMetadata(
         String degradationReason,
         String effectiveEndpointUrl,
         Map<String, String> deploymentObjects,
-        Integer desiredReplicas
+        Integer desiredReplicas,
+        BigDecimal desiredCpu
 ) {
     public DeploymentMetadata {
         deploymentObjects = deploymentObjects == null ? Map.of() : Map.copyOf(deploymentObjects);
@@ -21,6 +27,20 @@ public record DeploymentMetadata(
         if (desiredReplicas != null && effectiveExecutionMode != ExecutionMode.DEPLOYMENT) {
             throw new IllegalArgumentException("desiredReplicas is only valid for DEPLOYMENT mode");
         }
+        if (desiredCpu != null && effectiveExecutionMode != ExecutionMode.DEPLOYMENT) {
+            throw new IllegalArgumentException("desiredCpu is only valid for DEPLOYMENT mode");
+        }
+    }
+
+    public DeploymentMetadata(ExecutionMode requestedExecutionMode,
+                              ExecutionMode effectiveExecutionMode,
+                              String deploymentBackend,
+                              String degradationReason,
+                              String effectiveEndpointUrl,
+                              Map<String, String> deploymentObjects,
+                              Integer desiredReplicas) {
+        this(requestedExecutionMode, effectiveExecutionMode, deploymentBackend, degradationReason,
+                effectiveEndpointUrl, deploymentObjects, desiredReplicas, null);
     }
 
     public DeploymentMetadata(ExecutionMode requestedExecutionMode,
@@ -59,6 +79,11 @@ public record DeploymentMetadata(
 
     public DeploymentMetadata withDesiredReplicas(int desiredReplicas) {
         return new DeploymentMetadata(requestedExecutionMode, effectiveExecutionMode, deploymentBackend,
-                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas);
+                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas, desiredCpu);
+    }
+
+    public DeploymentMetadata withDesiredCpu(BigDecimal desiredCpu) {
+        return new DeploymentMetadata(requestedExecutionMode, effectiveExecutionMode, deploymentBackend,
+                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas, desiredCpu);
     }
 }

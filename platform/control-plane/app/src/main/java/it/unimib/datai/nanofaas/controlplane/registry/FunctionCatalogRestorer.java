@@ -166,7 +166,7 @@ final class FunctionCatalogRestorer implements ApplicationRunner, AutoCloseable 
         }
         ManagedDeploymentProvider provider = resolver.requireBackend(target.backendId());
         ProvisionResult result = provider.reconcile(
-                function.spec(), function.desiredReplicas(), function.deploymentMetadata().deploymentObjects());
+                function.effectiveSpec(), function.desiredReplicas(), function.deploymentMetadata().deploymentObjects());
         return function.withProvisionResult(result);
     }
 }

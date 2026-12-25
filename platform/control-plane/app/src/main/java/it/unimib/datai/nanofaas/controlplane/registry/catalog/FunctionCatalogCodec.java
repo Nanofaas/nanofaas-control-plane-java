@@ -1,9 +1,11 @@
 package it.unimib.datai.nanofaas.controlplane.registry.catalog;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import jakarta.validation.Validator;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 
@@ -15,7 +17,13 @@ public final class FunctionCatalogCodec {
     private final Validator validator;
 
     public FunctionCatalogCodec(ObjectMapper objectMapper, Validator validator) {
-        this.objectMapper = objectMapper;
+        // A null CPU is left out: DeploymentMetadata.desiredCpu is newer than the schema, and a control
+        // plane from before it refuses the unknown field even when it is null. By type and not by
+        // annotation because the contract library that owns the record has no Jackson.
+        this.objectMapper = objectMapper.rebuild()
+                .withConfigOverride(BigDecimal.class, override -> override.setInclude(
+                        JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.NON_NULL)))
+                .build();
         this.validator = validator;
     }
 

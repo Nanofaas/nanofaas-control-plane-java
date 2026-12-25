@@ -6,6 +6,7 @@ import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 public record RegisteredFunction(
@@ -43,6 +44,19 @@ public record RegisteredFunction(
         return new RegisteredFunction(spec, deploymentMetadata.withDesiredReplicas(desiredReplicas));
     }
 
+    public RegisteredFunction withDesiredCpu(BigDecimal desiredCpu) {
+        return new RegisteredFunction(spec, deploymentMetadata.withDesiredCpu(desiredCpu));
+    }
+
+    /**
+     * The spec a deployment backend must enforce: the declared one with the CPU limit set since.
+     * {@link #spec} stays what the user registered.
+     */
+    public FunctionSpec effectiveSpec() {
+        BigDecimal desiredCpu = deploymentMetadata.desiredCpu();
+        return desiredCpu == null ? spec : spec.withResources(spec.resources().withCpuLimit(desiredCpu));
+    }
+
     /**
      * Copies this function with the endpoint and object names a reconcile returned from the same
      * backend. The persisted backend id and effective execution mode are load-bearing: a result that
@@ -68,7 +82,8 @@ public record RegisteredFunction(
                 deploymentMetadata.degradationReason(),
                 result.endpointUrl(),
                 result.deploymentObjects(),
-                deploymentMetadata.desiredReplicas());
+                deploymentMetadata.desiredReplicas(),
+                deploymentMetadata.desiredCpu());
         return new RegisteredFunction(refreshedSpec, refreshedMetadata);
     }
 

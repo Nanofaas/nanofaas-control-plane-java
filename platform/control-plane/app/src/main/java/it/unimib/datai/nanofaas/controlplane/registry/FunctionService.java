@@ -172,7 +172,7 @@ public class FunctionService {
             managedDeploymentTarget(updated).ifPresent(target -> {
                 var provider = managedDeploymentCoordinator.requireProvider(target);
                 try {
-                    provider.updateSpec(updatedSpec);
+                    provider.updateSpec(updated.effectiveSpec());
                     if (deploymentPatch || applicationPending) provider.awaitRollout(updatedSpec);
                 } catch (RuntimeException failure) {
                     if (!deploymentPatch) throw failure;
@@ -398,7 +398,7 @@ public class FunctionService {
         ManagedDeploymentTarget target = existing.managedDeploymentTarget().orElseThrow(() -> new IllegalStateException(
                 "Function '" + existing.name() + "' has no persisted managed deployment"));
         ProvisionResult result = managedDeploymentCoordinator.requireProvider(target)
-                .reconcile(existing.spec(), existing.desiredReplicas(), existing.deploymentMetadata().deploymentObjects());
+                .reconcile(existing.effectiveSpec(), existing.desiredReplicas(), existing.deploymentMetadata().deploymentObjects());
         return existing.withProvisionResult(result);
     }
 
