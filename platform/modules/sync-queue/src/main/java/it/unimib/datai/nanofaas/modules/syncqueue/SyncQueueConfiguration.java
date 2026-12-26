@@ -5,6 +5,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.modules.syncqueue.admission.SyncQueueAdmissionConfiguration;
 import it.unimib.datai.nanofaas.modules.syncqueue.config.SyncQueueProperties;
 import it.unimib.datai.nanofaas.modules.syncqueue.sync.SyncQueueMetrics;
@@ -16,6 +18,11 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+
+import java.util.List;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 /** Publishes sync queue policy, configuration and module metrics. */
 @AutoConfiguration
@@ -43,6 +50,19 @@ public class SyncQueueConfiguration {
     @Bean
     SyncQueueEngineSettings syncQueueEngineSettings(SyncQueueProperties props) {
         return new SyncQueueEngineSettings(props.maxDepth(), props.throughputWindow(), props.perFunctionMinSamples());
+    }
+
+    /** The whole queue is in every profile; one series per function only in the detailed ones. */
+    @Bean
+    static MetricProducer syncQueueMetricLevels() {
+        return () -> List.of(
+                MetricDeclaration.of("sync_queue_depth", BASIC),
+                MetricDeclaration.of("sync_queue_capacity", BASIC),
+                MetricDeclaration.perFunction("sync_queue_depth", ADVANCED),
+                MetricDeclaration.perFunction("sync_queue_capacity", ADVANCED),
+                MetricDeclaration.of("sync_queue_admitted_total", ADVANCED),
+                MetricDeclaration.of("sync_queue_rejected_total", ADVANCED),
+                MetricDeclaration.of("sync_queue_rejected_by_reason_total", ADVANCED));
     }
 
     @Bean

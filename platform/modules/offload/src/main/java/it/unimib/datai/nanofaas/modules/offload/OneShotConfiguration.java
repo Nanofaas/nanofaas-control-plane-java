@@ -1,12 +1,21 @@
 package it.unimib.datai.nanofaas.modules.offload;
 
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
+
 @AutoConfiguration
 @org.springframework.context.annotation.ImportRuntimeHints(it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.AuctionRuntimeHints.class)
 public class OneShotConfiguration {
+    @Bean
+    public static MetricProducer oneShotLevels() {
+        return MetricProducer.of(BASIC, "nanofaas_oneshot_epochs_total", "nanofaas_oneshot_operational_seconds",
+                "nanofaas_oneshot_solver_seconds", "nanofaas_oneshot_auction_seconds");
+    }
+
     /**
      * One-shot injects a forecast source and a peer transport. Checked on the bean definitions, before any bean
      * is created, so a build or configuration without them is rejected by name instead of by an unsatisfied

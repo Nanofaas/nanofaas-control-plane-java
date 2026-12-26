@@ -16,6 +16,7 @@ def withRuntimeConfig = gradle.ext.nanofaasSelectedControlPlaneModules.contains(
 dependencies {
     implementation project(':common')
     implementation project(':control-plane-api')
+    implementation project(':metrics-api')
     implementation project(':execution-runtime-api')
     implementation project(':scheduler-api')
     implementation project(':sync-queue-api')

@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.controlplane.config;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.binder.MeterBinder;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import jakarta.annotation.PreDestroy;
 import jdk.jfr.consumer.RecordingStream;
 import org.slf4j.Logger;
@@ -14,6 +15,9 @@ import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
+
 
 /**
  * Garbage collection counters that survive being compiled to a native image.
@@ -40,6 +44,13 @@ class GcMetricsConfiguration {
     private final List<GarbageCollectorMXBean> collectors =
             List.copyOf(ManagementFactory.getGarbageCollectorMXBeans());
     private RecordingStream jfrStream;
+
+    @Bean
+    static MetricProducer gcMetrics() {
+        return MetricProducer.of(BASIC, "jvm_gc_collection_count", "jvm_gc_collection_time",
+                "jvm_gc_time_fraction", "nanofaas_gc_metrics_source",
+                "nanofaas_jfr_vm_operation_count", "nanofaas_jfr_vm_operation_time");
+    }
 
     @Bean
     MeterBinder gcCollectionMetrics() {

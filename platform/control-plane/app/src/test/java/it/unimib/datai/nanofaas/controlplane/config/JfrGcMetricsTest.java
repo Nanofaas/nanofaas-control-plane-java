@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.controlplane.config;
 
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -25,5 +26,7 @@ class JfrGcMetricsTest {
         assertThat(registry.find("nanofaas_jfr_vm_operation_time").functionCounters())
                 .extracting(FunctionCounter::count)
                 .containsExactlyInAnyOrder(20e-9, 11e-9);
+        assertThat(registry.getMeters()).extracting(meter -> meter.getId().getName()).isSubsetOf(
+                GcMetricsConfiguration.gcMetrics().metrics().stream().map(MetricDeclaration::name).toList());
     }
 }

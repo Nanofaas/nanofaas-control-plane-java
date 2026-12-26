@@ -2,11 +2,17 @@ package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
+import it.unimib.datai.nanofaas.metricsapi.MetricReader;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+
+import java.util.Set;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 @AutoConfiguration
 @EnableConfigurationProperties(P2pProperties.class)
@@ -21,6 +27,17 @@ public class P2pConfiguration {
     @Bean
     PeerTable peerTable(P2pSettings settings) {
         return new PeerTable(settings::effective);
+    }
+
+    @Bean
+    static MetricProducer p2pMetrics() {
+        return MetricProducer.of(BASIC, "p2p_peers", "p2p_peers_active", "p2p_peer_rtt_ms");
+    }
+
+    /** What a node tells its peers about its own load. */
+    @Bean
+    static MetricReader nodeInformationReads() {
+        return () -> Set.of("system.cpu.usage", "process.cpu.usage", "jvm.memory.used", "jvm.memory.max");
     }
 
     @Bean

@@ -1,9 +1,12 @@
 package it.unimib.datai.nanofaas.controlplane.config;
 
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.context.annotation.Bean;
 
 import java.time.InstantSource;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 /**
  * Gives the replica snapshot's refresh pools an owner in the application context: Spring closes the
@@ -18,6 +21,14 @@ import java.time.InstantSource;
  * is what lets the ownership be asserted without standing up every managed collaborator.</p>
  */
 public class ReplicaStatusSnapshotConfiguration {
+
+    @Bean
+    static MetricProducer replicaSnapshotMetrics() {
+        return MetricProducer.of(BASIC, "replica_snapshot_entries", "replica_snapshot_observation_age_seconds_max",
+                "replica_snapshot_refresh_queue_depth", "replica_snapshot_refresh_active",
+                "replica_snapshot_refresh_rejected_total", "replica_snapshot_refresh_failed_total",
+                "replica_snapshot_refresh_seconds");
+    }
 
     @Bean(destroyMethod = "close")
     public ReplicaStatusSnapshot replicaStatusSnapshot() {

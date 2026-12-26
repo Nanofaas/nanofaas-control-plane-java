@@ -9,12 +9,18 @@ import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
+import it.unimib.datai.nanofaas.metricsapi.MetricReader;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+
+import java.util.Set;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 
 @AutoConfiguration
 @AutoConfigureAfter(name = {
@@ -34,6 +40,17 @@ public class ConcurrencyControlConfiguration {
     @Bean
     AdaptivePerPodConcurrencyController adaptivePerPodConcurrencyController() {
         return new AdaptivePerPodConcurrencyController();
+    }
+
+    @Bean
+    static MetricProducer concurrencyControlLevels() {
+        return MetricProducer.of(ADVANCED, "function_target_inflight_per_pod", "function_concurrency_controller_mode");
+    }
+
+    /** The governor steers on the count and total of these timers. */
+    @Bean
+    static MetricReader concurrencyControlReads() {
+        return () -> Set.of("function_latency_ms", "function_e2e_latency_ms");
     }
 
     @Bean

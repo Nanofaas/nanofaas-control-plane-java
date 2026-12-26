@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -181,6 +182,8 @@ class P2pServiceTest {
                 assertThat(aMeters.get("p2p_peers").gauge().value()).isEqualTo(1);
                 assertThat(aMeters.get("p2p_peers_active").gauge().value()).isEqualTo(1);
             });
+            assertThat(aMeters.getMeters()).extracting(meter -> meter.getId().getName()).isSubsetOf(
+                    P2pConfiguration.p2pMetrics().metrics().stream().map(MetricDeclaration::name).toList());
             b.stop();
             assertThat(bMeters.find("p2p_peer_rtt_ms").gauges()).isEmpty();
             assertThat(bMeters.get("p2p_peers").gauge().value()).isZero();

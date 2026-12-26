@@ -6,12 +6,15 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.config.MeterFilterReply;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.Locale;
 import java.util.Set;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 @Configuration(proxyBeanMethods = false)
 class MetricsProfileConfiguration {
@@ -119,6 +122,13 @@ class MetricsProfileConfiguration {
                 return config;
             }
         };
+    }
+
+    /** Names and groups the libraries publish on their own. */
+    @Bean
+    static MetricProducer libraryMetrics() {
+        return MetricProducer.of(BASIC, "nanofaas_metrics_profile_info", "application", "disk", "executor",
+                "http.server", "jvm", "logback", "process", "reactor.netty", "system");
     }
 
     @Bean

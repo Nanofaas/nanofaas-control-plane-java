@@ -9,11 +9,14 @@ import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionOperationLocks;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import org.springframework.context.annotation.Import;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 /**
  * The beans a managed deployment needs: the replica snapshot and its two refresh pools, the
@@ -52,6 +55,12 @@ public class ManagedDeploymentOrchestration {
                                                                      FunctionCapacityRegistry generations,
                                                                      ReplicaStatusSnapshot snapshot) {
         return new ManagedDeploymentCoordinator(resolver, registry, locks, generations, snapshot);
+    }
+
+    @Bean
+    static MetricProducer deploymentWakeUpMetrics() {
+        return MetricProducer.of(BASIC, "deployment_wakeup_protected_functions",
+                "deployment_wakeup_tracked_generations", "deployment_wakeups_in_flight");
     }
 
     @Bean("deploymentWakeUpExecutor")

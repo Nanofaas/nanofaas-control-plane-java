@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Ticker;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.util.HashedWheelTimer;
 import it.unimib.datai.nanofaas.controlplane.config.ExecutionStoreProperties;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.actuate.info.InfoContributor;
@@ -18,6 +19,8 @@ import java.util.Map;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 /**
  * Owns cache expiry timers, including physical removal of cancelled deadlines, and the
@@ -112,6 +115,12 @@ public class ExecutionExpiryConfiguration {
                 "ttl", properties.ttl().toString(),
                 "syncTtl", properties.syncTtl().toString(),
                 "maxLifetime", properties.maxLifetime().toString()));
+    }
+
+    @Bean
+    static MetricProducer executionStoreMetrics() {
+        return MetricProducer.of(BASIC, "execution_store_size", "execution_in_flight_records",
+                "idempotency_keys_held", "idempotency_key_budget_rejections");
     }
 
     /**

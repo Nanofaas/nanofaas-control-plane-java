@@ -62,6 +62,8 @@ dependencies {
     implementation project(':common')
     implementation "io.github.nanofaas:logging-runtime:${gradle.ext.protocolSdkVersion}"
     api project(':control-plane-api')
+    implementation project(':metrics')
+    implementation project(':metrics-api')
     implementation project(':core-services')
     implementation project(':execution-runtime-api')
     if (withSyncQueue) implementation project(':sync-queue-api')

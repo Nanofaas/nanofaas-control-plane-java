@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.controlplane.config;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.channel.ChannelOption;
 import io.netty.resolver.dns.NoopDnsCache;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,6 +11,9 @@ import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
+
 
 /**
  * Configuration for HTTP clients used by dispatchers.
@@ -51,6 +55,13 @@ public class HttpClientConfig {
     public DispatchConnectionPool dispatchConnectionPool(
             HttpClientProperties properties, MeterRegistry meterRegistry) {
         return new DispatchConnectionPool(properties, meterRegistry);
+    }
+
+    @Bean
+    static MetricProducer dispatchConnectionPoolMetrics() {
+        return MetricProducer.of(BASIC, "nanofaas_http_pool_destinations", "nanofaas_http_pool_connections",
+                "nanofaas_http_pool_active_connections", "nanofaas_http_pool_idle_connections",
+                "nanofaas_http_pool_pending_acquisitions");
     }
 
     @Bean(destroyMethod = "")
