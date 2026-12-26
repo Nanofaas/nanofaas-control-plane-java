@@ -62,3 +62,17 @@ def test_an_ignored_family_does_not_count(tmp_path):
 def test_escaped_label_values_stay_whole():
     series = runpy.run_path(str(SCRIPT))["parse"]('x{b="1,\\"2\\"",a="}"} 1\n')[1]
     assert series == {'x{a="}",b="1,\\"2\\""}'}
+
+
+def test_a_capture_starts_without_what_the_same_label_left_behind(tmp_path):
+    for profile in PROFILES:
+        (tmp_path / f"new-{profile}.prom").write_text(TEXT)
+        catalog = tmp_path / f"new-{profile}/build/nanofaas/functions.json"
+        catalog.parent.mkdir(parents=True)
+        catalog.write_text("{}")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "capture", str(tmp_path), "new", "--", "false"],
+        capture_output=True, text=True, check=False)
+    assert "control plane exited with 1" in result.stderr
+    assert not list(tmp_path.glob("*.prom")), "a failed capture must not leave an older one to compare"
+    assert not list(tmp_path.glob("**/functions.json"))

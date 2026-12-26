@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -167,6 +168,9 @@ def capture_profile(args: argparse.Namespace, profile: str, function_url: str) -
 
 def capture(args: argparse.Namespace) -> int:
     args.dir = args.dir.resolve()
+    for profile in PROFILES:  # an older capture would bring its functions, or pass for this one
+        (args.dir / f"{args.label}-{profile}.prom").unlink(missing_ok=True)
+        shutil.rmtree(args.dir / f"{args.label}-{profile}" / "build", ignore_errors=True)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Function)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
