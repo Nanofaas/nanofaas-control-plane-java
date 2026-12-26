@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.config;
 
+import static it.unimib.datai.nanofaas.common.logging.LogSanitizer.singleLine;
+
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
@@ -38,10 +40,10 @@ class HiddenHpaMetricWarning implements FunctionRegistrationListener {
             }
             if (!selection.declared(metric, true)) {
                 log.warn("Function {} scales on {} through the HPA, but this control plane has no queue module "
-                        + "and does not record {}", spec.name(), type, metric);
+                        + "and does not record {}", singleLine(spec.name()), type, metric);
             } else if (!selection.shown(metric, true)) {
                 log.warn("Function {} scales on {} through the HPA, which cannot see {}: "
-                        + "set management.metrics.enable.{}=true", spec.name(), type, metric, metric);
+                        + "set management.metrics.enable.{}=true", singleLine(spec.name()), type, metric, metric);
             }
         });
     }

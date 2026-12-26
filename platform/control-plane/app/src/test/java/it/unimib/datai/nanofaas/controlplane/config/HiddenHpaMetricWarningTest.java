@@ -60,6 +60,15 @@ class HiddenHpaMetricWarningTest {
         assertThat(output).isEmpty();
     }
 
+    @Test
+    void aFunctionNameCannotStartALineOfTheLog(CapturedOutput output) {
+        warning(Map.of("all", false)).onRegister(new FunctionSpec("echo\nERROR forged", "image", null, Map.of(), null,
+                1000, 1, 10, 0, null, ExecutionMode.DEPLOYMENT, null, null,
+                new ScalingConfig(ScalingStrategy.HPA, 1, 2, List.of(new ScalingMetric("rps", "5", null)))));
+
+        assertThat(output).contains("echo\\nERROR forged").doesNotContain("\nERROR forged");
+    }
+
     private static void register(ScalingStrategy strategy, Map<String, Boolean> enable, String... types) {
         List<ScalingMetric> metrics = Stream.of(types).map(type -> new ScalingMetric(type, "5", null)).toList();
         warning(enable).onRegister(spec(new ScalingConfig(strategy, 1, 2, metrics)));
