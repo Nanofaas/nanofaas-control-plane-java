@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 
 final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
 
@@ -132,12 +133,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                 LocalManagedDeploymentProvider.replicaIndex(spec.containerName()), baseUrl(hostPort), true);
     }
 
-    private void addResourceFlags(List<String> command, ResourceSpec resources) {
-        if (resources == null) {
-            return;
-        }
-        ResourceQuantity requests = resources.requests();
-        ResourceQuantity limits = resources.limits();
+    private static void addCpuFlags(List<String> command, ResourceQuantity requests, ResourceQuantity limits) {
         if (requests != null && requests.cpu() != null) {
             int shares = Math.max(2, requests.cpu().multiply(BigDecimal.valueOf(1024))
                     .setScale(0, RoundingMode.HALF_UP).intValueExact());
@@ -148,6 +144,39 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             command.add("--cpus");
             command.add(limits.cpu().stripTrailingZeros().toPlainString());
         }
+    }
+
+    @Override
+    public boolean supportsCpuUpdate() {
+        return true;
+    }
+
+    @Override
+    public OptionalInt cpuCeiling() {
+        // Podman has no such field, and no such range either.
+        ExecutionResult info = executor.run(List.of(runtimeAdapter, "info", "--format", "{{.NCPU}}"));
+        String cpus = info.isSuccess() ? info.output().strip() : "";
+        return cpus.matches("[1-9]\\d{0,5}") ? OptionalInt.of(Integer.parseInt(cpus)) : OptionalInt.empty();
+    }
+
+    @Override
+    public void updateCpu(String containerName, ResourceSpec resources) {
+        List<String> command = new ArrayList<>(List.of(runtimeAdapter, "update"));
+        addCpuFlags(command, resources.requests(), resources.limits());
+        command.add(containerName);
+        ExecutionResult result = executor.run(command);
+        if (!result.isSuccess()) {
+            throw new IllegalStateException("Failed to update the CPU of container '" + containerName + "': " + result.output());
+        }
+    }
+
+    private void addResourceFlags(List<String> command, ResourceSpec resources) {
+        if (resources == null) {
+            return;
+        }
+        ResourceQuantity requests = resources.requests();
+        ResourceQuantity limits = resources.limits();
+        addCpuFlags(command, requests, limits);
         if (requests != null && requests.memoryMiB() != null
                 && (limits == null || !requests.memoryMiB().equals(limits.memoryMiB()))) {
             command.add("--memory-reservation");
@@ -188,7 +217,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                 runtimeAdapter, "ps", "-a",
                 "--filter", "label=" + LocalManagedDeploymentProvider.MANAGED_LABEL + "=true",
                 "--filter", "label=" + LocalManagedDeploymentProvider.FUNCTION_LABEL + "=" + functionName,
-                "--format", "{{.Names}}\t{{.State}}\t{{.Label \"io.nanofaas.template\"}}"));
+                "--format", "{{.Names}}\t{{.State}}"));
         if (!listing.isSuccess()) {
             throw new IllegalStateException("Failed to list managed containers of '" + functionName + "': " + listing.output());
         }
@@ -201,14 +230,29 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             String[] fields = line.split("\t", -1);
             String name = fields[0].strip();
             boolean running = fields.length >= 2 && running(fields[1].strip());
-            String template = fields.length >= 3 && !fields[2].isBlank() ? fields[2].strip() : null;
             containers.add(new ManagedContainer(
                     name,
                     LocalManagedDeploymentProvider.replicaIndex(name),
                     running ? baseUrl(publishedPort(name)) : null,
-                    running, template));
+                    running,
+                    running ? template(name) : null));
         }
         return containers;
+    }
+
+    /**
+     * The revision a container was started from, or null when it carries none. Inspected, because
+     * {@code podman ps} 4.9 has no {{.Label}} and renders {{.Labels}} differently from Docker. A
+     * lookup that fails is an error: read as an absence, it makes reconcile replace a good replica.
+     */
+    private String template(String containerName) {
+        ExecutionResult label = executor.run(List.of(runtimeAdapter, "container", "inspect",
+                "--format", "{{index .Config.Labels \"" + LocalManagedDeploymentProvider.TEMPLATE_LABEL + "\"}}",
+                containerName));
+        if (!label.isSuccess()) {
+            throw new IllegalStateException("cannot read the labels of " + containerName + ": " + label.output());
+        }
+        return label.output().isBlank() ? null : label.output().strip();
     }
 
     /**

@@ -47,7 +47,8 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
             var name=measured.function();var configured=settings.functions().get(name);var f=registered.get(name);
             if(f==null) throw new IllegalArgumentException("function missing: "+name);
             var spec=f.spec();var generation=control.generationOf(f);var target=f.managedDeploymentTarget().orElseThrow(()->new IllegalArgumentException("managed backend required"));
-            var limits=spec.resources()==null?null:spec.resources().limits();var cc=spec.scalingConfig()==null?null:spec.scalingConfig().concurrencyControl();
+            // The CPU the replicas run with, which may no longer be the declared one.
+            var resources=f.effectiveSpec().resources();var limits=resources==null?null:resources.limits();var cc=spec.scalingConfig()==null?null:spec.scalingConfig().concurrencyControl();
             long max=settings.memoryCapacityMiB()/measured.memoryMiB();
             var colocated=new HashSet<>(settings.functions().keySet());colocated.remove(name);
             if(generation==null || generation.id()!=configured.generation() || !measured.imageDigest().equals(configured.imageDigest()) || !ServiceProfileStore.imageMatches(spec.image(),configured.imageDigest())

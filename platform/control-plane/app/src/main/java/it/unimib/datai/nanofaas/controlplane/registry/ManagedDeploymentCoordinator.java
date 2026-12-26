@@ -6,10 +6,12 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaControlLease;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaQuiesceToken;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
+import it.unimib.datai.nanofaas.common.model.ResourceSpec;
 import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
+import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget;
@@ -20,6 +22,7 @@ import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
@@ -458,6 +461,75 @@ public final class ManagedDeploymentCoordinator implements ManagedReplicaControl
             snapshot.invalidate(target.functionName());
         }
         return true;
+    }
+
+    @Override
+    public boolean setCpu(FunctionGeneration expectedGeneration, ManagedDeploymentTarget target, BigDecimal cpuLimit) {
+        if (!expectedGeneration.functionName().equals(target.functionName())) {
+            throw new IllegalArgumentException("generation and target must name the same function");
+        }
+        return locks.withLock(target.functionName(),
+                () -> expectedGeneration.equals(generations.activeGeneration(target.functionName()))
+                        && setCpuLocked(target, cpuLimit));
+    }
+
+    /**
+     * Saves and applies a CPU limit for a caller that holds no generation, such as the API.
+     *
+     * @return {@code false} when the function is no longer registered on {@code target}
+     */
+    public boolean setCpu(ManagedDeploymentTarget target, BigDecimal cpuLimit) {
+        return locks.withLock(target.functionName(), () -> setCpuLocked(target, cpuLimit));
+    }
+
+    private boolean setCpuLocked(ManagedDeploymentTarget target, BigDecimal cpuLimit) {
+        String name = target.functionName();
+        // A lease holder planned its replicas on the capacity they have at the current CPU.
+        requireReplicaControlUnowned(name);
+        registry.applicationState().requireAvailable(name);
+        RegisteredFunction existing = registry.getRegistered(name).orElse(null);
+        if (existing == null || !isCurrentTarget(target)) {
+            return false;
+        }
+        ManagedDeploymentProvider provider = requireCpuControl(target);
+        // Validated on the declared resources, and in the form they keep it.
+        BigDecimal limit = declaredResources(existing).withCpuLimit(cpuLimit).limits().cpu();
+        provider.validateCpu(limit);
+        RegisteredFunction updated = existing.withDesiredCpu(limit);
+        // Durable-first, like the replica target. The provider is called even when nothing changed:
+        // repeating a request is how a failed application is retried.
+        if (!updated.equals(existing)) {
+            registry.put(updated);
+        }
+        provider.setCpu(name, limit);
+        return true;
+    }
+
+    @Override
+    public CpuStatus getCpuStatus(ManagedDeploymentTarget target) {
+        ManagedDeploymentProvider provider = requireCpuControl(target);
+        registry.getRegistered(target.functionName()).ifPresent(function -> {
+            ResourceSpec declared = declaredResources(function);
+            if (declared.limits() == null || declared.limits().cpu() == null) {
+                throw new IllegalArgumentException(
+                        "Function '" + function.name() + "' does not declare resources.limits.cpu");
+            }
+        });
+        return provider.getCpuStatus(target.functionName());
+    }
+
+    private ManagedDeploymentProvider requireCpuControl(ManagedDeploymentTarget target) {
+        ManagedDeploymentProvider provider = requireProvider(target);
+        if (!provider.supportsCpuControl()) {
+            throw new UnsupportedOperationException("Deployment backend '" + target.backendId()
+                    + "' cannot change the CPU of running replicas");
+        }
+        return provider;
+    }
+
+    private static ResourceSpec declaredResources(RegisteredFunction function) {
+        ResourceSpec declared = function.spec().resources();
+        return declared == null ? new ResourceSpec(null, null) : declared;
     }
 
     /**

@@ -262,7 +262,7 @@ public class KubernetesDeploymentBuilder {
         }
     }
 
-    private static String kubernetesCpu(BigDecimal cores) {
+    static String kubernetesCpu(BigDecimal cores) {
         BigDecimal normalized = cores.stripTrailingZeros();
         return normalized.scale() <= 0
                 ? normalized.toPlainString()

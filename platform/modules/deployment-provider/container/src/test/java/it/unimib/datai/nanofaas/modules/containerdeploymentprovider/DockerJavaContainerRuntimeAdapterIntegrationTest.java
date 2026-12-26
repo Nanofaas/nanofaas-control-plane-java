@@ -58,6 +58,42 @@ class DockerJavaContainerRuntimeAdapterIntegrationTest {
     }
 
     @Test
+    void updateCpuReachesTheProcessWithoutRestartingIt() throws Exception {
+        String containerName = "nanofaas-cpu-update-" + UUID.randomUUID();
+        DockerClient client = ContainerDeploymentProviderConfiguration.createDockerClient();
+        DockerJavaContainerRuntimeAdapter adapter = new DockerJavaContainerRuntimeAdapter(client);
+        assumeTrue(adapter.isAvailable(), "Docker Engine is unavailable");
+        pullTestImage(client);
+        var memory = 64;
+        try {
+            adapter.runContainer(new ContainerInstanceSpec(containerName, TEST_IMAGE,
+                    List.of("sh", "-c", "sleep 30"), Map.of(), resources("0.25", "0.5", memory), null));
+            InspectContainerResponse before = client.inspectContainerCmd(containerName).exec();
+
+            int ceiling = adapter.cpuCeiling().orElseThrow();
+            assertThatThrownBy(() -> adapter.updateCpu(containerName, resources("0.25", ceiling + ".001", memory)))
+                    .hasMessageContaining("range of CPUs");
+            adapter.updateCpu(containerName, resources("0.25", "0.75", memory));
+
+            InspectContainerResponse after = client.inspectContainerCmd(containerName).exec();
+            assertThat(after.getHostConfig().getNanoCPUs()).isEqualTo(750_000_000L);
+            assertThat(after.getHostConfig().getCpuShares()).isEqualTo(256);
+            assertThat(after.getHostConfig().getMemory()).isEqualTo(before.getHostConfig().getMemory());
+            assertThat(after.getState().getPidLong()).isEqualTo(before.getState().getPidLong());
+            assertThat(after.getState().getStartedAt()).isEqualTo(before.getState().getStartedAt());
+        } finally {
+            adapter.removeContainer(containerName);
+            adapter.close();
+        }
+    }
+
+    private static it.unimib.datai.nanofaas.common.model.ResourceSpec resources(String request, String limit, int memory) {
+        return new it.unimib.datai.nanofaas.common.model.ResourceSpec(
+                new it.unimib.datai.nanofaas.common.model.ResourceQuantity(new java.math.BigDecimal(request), memory),
+                new it.unimib.datai.nanofaas.common.model.ResourceQuantity(new java.math.BigDecimal(limit), memory));
+    }
+
+    @Test
     void adapterJoinsReplicaToDockerNetworkWithoutPublishingPorts() throws Exception {
         String suffix = UUID.randomUUID().toString();
         String networkName = "nanofaas-spike-" + suffix;

@@ -32,6 +32,12 @@ class ProfileEpochInputFactoryTest {
         profiles.replace("profile",1,ServiceProfileStore.hash(bytes),bytes);
         assertThatThrownBy(()->factory.freeze(2,from,until)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("replica range");
     }
+    /** The profile was measured at one CPU: it says nothing about replicas that now run with another. */
+    @Test void aProfileMeasuredAtTheDeclaredCpuDoesNotFitAFunctionWhoseCpuChanged() throws Exception {
+        assertThatThrownBy(() -> localInput("changed", 'd', 0.30, new java.math.BigDecimal("0.5")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("resources");
+        assertThat(localInput("restored", 'd', 0.30, java.math.BigDecimal.ONE)).isNotNull();
+    }
     @Test void eachNodeFreezesItsOwnDemandProfileAndFingerprint() throws Exception {
         var slow = localInput("slow", 'd', 0.30);
         var fast = localInput("fast", 'e', 0.10);
@@ -43,6 +49,11 @@ class ProfileEpochInputFactoryTest {
 
     private it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochInput localInput(
             String profileId, char fingerprint, double demand) throws Exception {
+        return localInput(profileId, fingerprint, demand, null);
+    }
+
+    private it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochInput localInput(
+            String profileId, char fingerprint, double demand, java.math.BigDecimal desiredCpu) throws Exception {
         var original = OneShotConfigurationTest.config();
         var environment = "sha256:" + String.valueOf(fingerprint).repeat(64);
         var settings = new OneShotSettings(1, profileId, environment, original.purpose(),
@@ -67,7 +78,7 @@ class ProfileEpochInputFactoryTest {
                 new ResourceSpec(null, new ResourceQuantity(java.math.BigDecimal.ONE, 1)),
                 30000, 8, 100, 0, null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null,
                 new ScalingConfig(ScalingStrategy.NONE, 0, 8, List.of(), concurrency));
-        var function = new RegisteredFunction(spec, new DeploymentMetadata(ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "local", null).withDesiredReplicas(0));
+        var function = new RegisteredFunction(spec, new DeploymentMetadata(ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "local", null).withDesiredReplicas(0).withDesiredCpu(desiredCpu));
         when(control.generationOf(function)).thenReturn(new FunctionGeneration("f", 3));
         when(control.supportsPhysicalReplicaControl(any())).thenReturn(true);
         ForecastSource forecasts = query -> new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, 3.0, 1, "oracle", Instant.EPOCH);

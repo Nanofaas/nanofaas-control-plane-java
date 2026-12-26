@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.containerdeployment;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
+import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
@@ -11,6 +12,7 @@ import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaAdmissionToken;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -32,6 +35,9 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     private static final String DEPLOYMENT_INSTANCE = "invocationTargetInstance";
 
     private static final String PROXY_RESOURCE = "local invocation proxy";
+
+    /** The kernel refuses a quota below 1 ms, and every runtime counts it over 100 ms. */
+    private static final BigDecimal MIN_RUNTIME_CPU = new BigDecimal("0.01");
 
     public static final String TEMPLATE_LABEL = "io.nanofaas.template";
     public static final String MANAGED_LABEL = "io.nanofaas.managed";
@@ -172,6 +178,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                         endpointProbe.awaitReady(url, settings.readinessTimeout(), settings.readinessPollInterval());
                         state.replicas.put(container.replicaIndex(),
                                 new ReplicaState(container.name(), url, template(spec)));
+                        restoreCpu(state, container.name());
                     } else {
                         adapter.removeContainer(container.name());
                         addReplica(state, container.replicaIndex());
@@ -480,6 +487,92 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     }
 
     @Override
+    public boolean supportsCpuControl() {
+        return adapter.supportsCpuUpdate();
+    }
+
+    @Override
+    public void validateCpu(BigDecimal cpuLimit) {
+        OptionalInt cpus = adapter.cpuCeiling();
+        boolean tooHigh = cpus.isPresent() && cpuLimit.compareTo(BigDecimal.valueOf(cpus.getAsInt())) > 0;
+        if (tooHigh || cpuLimit.compareTo(MIN_RUNTIME_CPU) < 0) {
+            throw new IllegalArgumentException("CPU limit must be at least " + MIN_RUNTIME_CPU + (cpus.isEmpty() ? ""
+                    : " and at most " + cpus.getAsInt() + ", the CPUs of the host of backend '" + backendId() + "'"));
+        }
+    }
+
+    @Override
+    public void setCpu(String functionName, BigDecimal cpuLimit) {
+        ReentrantLock lock = locks.get(functionName);
+        if (lock == null) throw notDeployed(functionName);
+        lock.lock();
+        try {
+            FunctionState state = states.get(functionName);
+            if (state == null || state.pendingRemoval) throw notDeployed(functionName);
+            List<String> containers = state.replicas.values().stream().map(ReplicaState::containerName).toList();
+            state.cpuBehind.addAll(containers);
+            // Replicas started from here on are born with the limit.
+            state.spec = state.spec.withResources(state.spec.resources().withCpuLimit(cpuLimit));
+            // Every replica is attempted: one that is gone must not keep the others on the old limit.
+            List<RuntimeException> failures = new ArrayList<>();
+            for (String container : containers) {
+                try {
+                    updateCpu(state, container);
+                } catch (RuntimeException failure) {
+                    failures.add(failure);
+                }
+            }
+            if (failures.isEmpty()) return;
+            RuntimeException first = failures.getFirst();
+            var refused = new IllegalStateException("The CPU limit of " + failures.size() + " of " + containers.size()
+                    + " replicas of function '" + functionName + "' was not changed: " + first.getMessage(), first);
+            failures.stream().skip(1).forEach(refused::addSuppressed);
+            throw refused;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    // ponytail: counts what this process applied; a limit changed behind its back is not seen. Inspect the containers if that matters.
+    @Override
+    public CpuStatus getCpuStatus(String functionName) {
+        FunctionState state = states.get(functionName);
+        if (state == null) throw notDeployed(functionName);
+        // The limit first: setCpu marks the replicas before it publishes a new one, so a limit read
+        // here is never newer than the marks read next.
+        BigDecimal limit = state.spec.resources().limits().cpu();
+        List<ReplicaState> replicas = List.copyOf(state.replicas.values());
+        int applied = (int) replicas.stream().filter(replica -> !state.cpuBehind.contains(replica.containerName())).count();
+        return new CpuStatus(limit, replicas.size(), applied);
+    }
+
+    private void updateCpu(FunctionState state, String containerName) {
+        adapter.updateCpu(containerName, state.spec.resources());
+        state.cpuBehind.remove(containerName);
+    }
+
+    /**
+     * An adopted container may predate the saved limit. A refusal is only logged: the replica is
+     * serving, and failing here would take the whole function down for its CPU limit.
+     */
+    private void restoreCpu(FunctionState state, String containerName) {
+        var resources = state.spec.resources();
+        if (!supportsCpuControl() || resources == null || resources.limits() == null || resources.limits().cpu() == null) {
+            return;
+        }
+        state.cpuBehind.add(containerName);
+        try {
+            updateCpu(state, containerName);
+        } catch (RuntimeException failure) {
+            log.warn("Container {} was adopted without its CPU limit; set the limit again to retry", containerName, failure);
+        }
+    }
+
+    private IllegalStateException notDeployed(String functionName) {
+        return new IllegalStateException("Function '" + functionName + "' is not deployed on backend '" + backendId() + "'");
+    }
+
+    @Override
     public int getReadyReplicas(String functionName) {
         return getReplicaStatus(functionName).readyReplicas();
     }
@@ -677,6 +770,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         }
         adapter.removeContainer(replica.containerName());
         state.replicas.remove(replicaIndex);
+        // The next container under this name starts with the current limit.
+        state.cpuBehind.remove(replica.containerName());
     }
 
     /**
@@ -875,6 +970,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
          * removal, and the entry stays until a retry finally empties it.
          */
         private volatile boolean pendingRemoval;
+        /** Containers whose CPU limit is not yet the one in {@link #spec}. */
+        private final Set<String> cpuBehind = ConcurrentHashMap.newKeySet();
         /** The replica count a rollout restores; 0 when none is in progress. Lifecycle lock only. */
         private int rolloutTarget;
 

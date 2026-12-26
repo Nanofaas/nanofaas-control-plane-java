@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CliContainerRuntimeAdapterTest {
 
@@ -98,6 +99,51 @@ class CliContainerRuntimeAdapterTest {
                 30000,4,100,3,null,it.unimib.datai.nanofaas.common.model.ExecutionMode.DEPLOYMENT,
                 it.unimib.datai.nanofaas.common.model.RuntimeMode.HTTP,null,
                 new it.unimib.datai.nanofaas.common.model.ScalingConfig(it.unimib.datai.nanofaas.common.model.ScalingStrategy.INTERNAL,3,5,List.of()));
+    }
+
+    @Test
+    void updateCpu_changesOnlyTheCpuOfARunningContainer() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1"))
+                .withResult(ExecutionResult.success("nanofaas-echo-r1"));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(
+                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.50"), 512)));
+        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(null, new ResourceQuantity(new BigDecimal("2"), null)));
+
+        assertThat(adapter.supportsCpuUpdate()).isTrue();
+        assertThat(executor.commands()).containsExactly(
+                List.of("podman", "update", "--cpu-shares", "256", "--cpus", "1.5", "nanofaas-echo-r1"),
+                List.of("podman", "update", "--cpus", "2", "nanofaas-echo-r1"));
+    }
+
+    /** Docker refuses a limit above the host's CPUs. Podman takes any, and has no such field to read. */
+    @Test
+    void cpuCeiling_isTheHostsCpuCountOnlyWhereTheRuntimeReportsIt() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("4\n"))
+                .withResult(ExecutionResult.failure(125, "can't evaluate field NCPU in type *define.Info"))
+                .withResult(ExecutionResult.success("0\n"))
+                .withResult(ExecutionResult.success("?"));
+        var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.cpuCeiling()).hasValue(4);
+        assertThat(adapter.cpuCeiling()).isEmpty();
+        assertThat(adapter.cpuCeiling()).isEmpty();
+        assertThat(adapter.cpuCeiling()).isEmpty();
+        assertThat(executor.commands()).allMatch(List.of("docker", "info", "--format", "{{.NCPU}}")::equals);
+    }
+
+    @Test
+    void updateCpu_reportsWhatTheRuntimeAnswered() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.failure(1, "range of CPUs is from 0.01 to 8.00"));
+        var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+        var resources = new ResourceSpec(null, new ResourceQuantity(new BigDecimal("99"), null));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.updateCpu("nanofaas-echo-r1", resources))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("range of CPUs is from 0.01 to 8.00");
     }
 
     @Test
@@ -352,8 +398,9 @@ class CliContainerRuntimeAdapterTest {
     @Test
     void listManagedContainers_returnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
-                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\trevision\nnanofaas-echo-r2\texited\n"))
-                .withResult(ExecutionResult.success("0.0.0.0:31001"));
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\nnanofaas-echo-r2\texited\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"))
+                .withResult(ExecutionResult.success("revision\n"));
         CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
 
         assertThat(adapter.listManagedContainers("echo")).containsExactly(
@@ -366,8 +413,37 @@ class CliContainerRuntimeAdapterTest {
                         "docker", "ps", "-a",
                         "--filter", "label=io.nanofaas.managed=true",
                         "--filter", "label=io.nanofaas.function=echo",
-                        "--format", "{{.Names}}\t{{.State}}\t{{.Label \"io.nanofaas.template\"}}"),
-                List.of("docker", "port", "nanofaas-echo-r1", "8080/tcp")
+                        "--format", "{{.Names}}\t{{.State}}"),
+                List.of("docker", "port", "nanofaas-echo-r1", "8080/tcp"),
+                // `podman ps` 4.9 has no {{.Label}}, and the two runtimes disagree on {{.Labels}}.
+                List.of("docker", "container", "inspect",
+                        "--format", "{{index .Config.Labels \"io.nanofaas.template\"}}", "nanofaas-echo-r1")
         );
+    }
+
+    @Test
+    void listManagedContainers_reportsNoTemplateForAContainerWithoutTheLabel() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"))
+                .withResult(ExecutionResult.success("\n"));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.listManagedContainers("echo")).containsExactly(
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true));
+    }
+
+    /** Read as "no template", a failed lookup would make reconcile replace a replica that is fine. */
+    @Test
+    void listManagedContainers_failsWhenTheTemplateCannotBeRead() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"))
+                .withResult(ExecutionResult.failure(125, "daemon hiccup"));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThatThrownBy(() -> adapter.listManagedContainers("echo"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("nanofaas-echo-r1").hasMessageContaining("daemon hiccup");
     }
 }

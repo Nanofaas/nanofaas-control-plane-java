@@ -40,7 +40,7 @@ final class FunctionApplicationState {
         if (current == null || current.update() == null) {
             return false;
         }
-        if (current.update().equals(function)) {
+        if (sameUpdate(current.update(), function)) {
             return true;
         }
         store(function.name(), current.withUpdate(null));
@@ -49,9 +49,18 @@ final class FunctionApplicationState {
 
     synchronized void completeUpdate(RegisteredFunction function) {
         Applications current = byFunction.get(function.name());
-        if (current != null && function.equals(current.update())) {
+        if (current != null && current.update() != null && sameUpdate(current.update(), function)) {
             store(function.name(), current.withUpdate(null));
         }
+    }
+
+    /**
+     * What a PATCH applies: the spec, on one backend. The replica count and the CPU limit change on
+     * their own while an update is unfinished, and must not make it look finished.
+     */
+    private static boolean sameUpdate(RegisteredFunction first, RegisteredFunction second) {
+        return first.spec().equals(second.spec())
+                && first.managedDeploymentTarget().equals(second.managedDeploymentTarget());
     }
 
     synchronized void markScale(ManagedDeploymentTarget target, int replicas) {

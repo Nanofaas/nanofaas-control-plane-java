@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 
+import java.math.BigDecimal;
 import java.util.Map;
 
 public interface ManagedDeploymentProvider {
@@ -103,5 +104,38 @@ public interface ManagedDeploymentProvider {
     default ReplicaStatus getReplicaStatus(String functionName) {
         int readyReplicas = getReadyReplicas(functionName);
         return new ReplicaStatus(readyReplicas, readyReplicas);
+    }
+
+    /** True when this backend can change the CPU limit of replicas that already run. */
+    default boolean supportsCpuControl() {
+        return false;
+    }
+
+    /**
+     * Rejects a limit this backend already knows it can never apply. Called before the limit is
+     * saved: a saved limit also applies to every replica started later, so one that cannot be
+     * applied would keep the function from starting any.
+     *
+     * @throws IllegalArgumentException when no replica can have {@code cpuLimit}
+     */
+    default void validateCpu(BigDecimal cpuLimit) {
+        // No limit is known to be impossible by default.
+    }
+
+    /**
+     * Gives every replica, present and future, the CPU limit {@code cpuLimit} in cores without
+     * restarting any of them: a backend that cannot do that must not claim
+     * {@link #supportsCpuControl()}. The rule for the CPU request is
+     * {@link it.unimib.datai.nanofaas.common.model.ResourceSpec#withCpuLimit}. Called under the
+     * function's operation lock, with a limit already validated and saved. Repeating a call must
+     * apply the limit again: that is how a caller recovers from a failure.
+     */
+    default void setCpu(String functionName, BigDecimal cpuLimit) {
+        throw new UnsupportedOperationException("Backend '" + backendId() + "' cannot change the CPU of running replicas");
+    }
+
+    /** What the replicas run with now, read from the backend. */
+    default CpuStatus getCpuStatus(String functionName) {
+        throw new UnsupportedOperationException("Backend '" + backendId() + "' cannot change the CPU of running replicas");
     }
 }

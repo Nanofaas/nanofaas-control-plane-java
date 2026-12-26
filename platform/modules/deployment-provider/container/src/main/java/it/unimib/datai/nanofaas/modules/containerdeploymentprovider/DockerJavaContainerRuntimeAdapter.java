@@ -24,6 +24,7 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 
 final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoCloseable {
 
@@ -148,6 +149,31 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
     }
 
     @Override
+    public boolean supportsCpuUpdate() {
+        return true;
+    }
+
+    @Override
+    public OptionalInt cpuCeiling() {
+        try {
+            Integer cpus = client.infoCmd().exec().getNCPU();
+            return cpus == null || cpus < 1 ? OptionalInt.empty() : OptionalInt.of(cpus);
+        } catch (RuntimeException _) {
+            return OptionalInt.empty();   // the update itself reports what is wrong with the daemon
+        }
+    }
+
+    @Override
+    public void updateCpu(String containerName, ResourceSpec resources) {
+        try (var update = client.updateContainerCmd(containerName)) {
+            if (resources.requests() != null && resources.requests().cpu() != null) {
+                update.withCpuShares(cpuShares(resources.requests().cpu()));
+            }
+            update.withNanoCPUs(nanoCpus(resources.limits().cpu())).exec();
+        }
+    }
+
+    @Override
     public List<ManagedContainer> listManagedContainers(String functionName) {
         return client.listContainersCmd()
                 .withShowAll(true)
@@ -220,13 +246,10 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
         ResourceQuantity requests = resources.requests();
         ResourceQuantity limits = resources.limits();
         if (requests != null && requests.cpu() != null) {
-            int shares = Math.max(2, requests.cpu().multiply(BigDecimal.valueOf(1024))
-                    .setScale(0, RoundingMode.HALF_UP).intValueExact());
-            hostConfig.withCpuShares(shares);
+            hostConfig.withCpuShares(cpuShares(requests.cpu()));
         }
         if (limits != null && limits.cpu() != null) {
-            hostConfig.withNanoCPUs(limits.cpu().multiply(BigDecimal.valueOf(1_000_000_000L))
-                    .setScale(0, RoundingMode.HALF_UP).longValueExact());
+            hostConfig.withNanoCPUs(nanoCpus(limits.cpu()));
         }
         if (requests != null && requests.memoryMiB() != null
                 && (limits == null || !requests.memoryMiB().equals(limits.memoryMiB()))) {
@@ -238,6 +261,14 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
                 hostConfig.withMemorySwap(mebibytes(limits.memoryMiB()));
             }
         }
+    }
+
+    private static int cpuShares(BigDecimal cores) {
+        return Math.max(2, cores.multiply(BigDecimal.valueOf(1024)).setScale(0, RoundingMode.HALF_UP).intValueExact());
+    }
+
+    private static long nanoCpus(BigDecimal cores) {
+        return cores.multiply(BigDecimal.valueOf(1_000_000_000L)).setScale(0, RoundingMode.HALF_UP).longValueExact();
     }
 
     private static long mebibytes(int value) {

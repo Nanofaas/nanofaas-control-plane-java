@@ -108,4 +108,11 @@ public record FunctionSpec(
                 name, image, command, env, resources, timeoutMs, concurrency, queueSize, maxRetries,
                 endpointUrl, executionMode, runtimeMode, runtimeCommand, scalingConfig, imagePullSecrets, offload);
     }
+
+    /** Returns a copy of this spec with other resources. */
+    public FunctionSpec withResources(ResourceSpec resources) {
+        return new FunctionSpec(
+                name, image, command, env, resources, timeoutMs, concurrency, queueSize, maxRetries,
+                endpointUrl, executionMode, runtimeMode, runtimeCommand, scalingConfig, imagePullSecrets, offload);
+    }
 }
