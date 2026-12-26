@@ -118,7 +118,7 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
         startWatching();
         ProvisionResult result = resourceManager.reconcile(spec, desiredReplicas, deploymentObjects);
         follow(spec);
-        if (resourceManager.templateCpuDiffers(spec)) {
+        if (resourceManager.cpuDiffers(spec)) {
             String service = KubernetesDeploymentBuilder.serviceName(spec.name());
             functions.get(service).cpuResized = true;
             resizeNewPods(service);

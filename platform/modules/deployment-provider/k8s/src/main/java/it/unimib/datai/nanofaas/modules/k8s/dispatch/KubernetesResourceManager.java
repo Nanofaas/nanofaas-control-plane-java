@@ -4,6 +4,7 @@ import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.Quantity;
+import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.api.model.Service;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.autoscaling.v2.HorizontalPodAutoscaler;
@@ -445,10 +446,8 @@ public class KubernetesResourceManager {
                     + failure.getMessage(), failure);
         }
         for (Pod pod : pods) {
-            var current = pod.getSpec().getContainers().stream()
-                    .filter(container -> FUNCTION_CONTAINER.equals(container.getName()))
-                    .map(Container::getResources).filter(Objects::nonNull).findFirst().orElse(null);
-            BigDecimal currentLimit = current == null ? null : cpu(current.getLimits());
+            var current = functionResources(pod);
+            BigDecimal currentLimit = cpuLimit(current);
             if (sameCpu(limit, currentLimit)) continue;
             Map<String, Object> resources = new LinkedHashMap<>();
             Map<String, String> quantity = Map.of("cpu", KubernetesDeploymentBuilder.kubernetesCpu(limit));
@@ -507,23 +506,39 @@ public class KubernetesResourceManager {
         return new CpuStatus(limit, pods.size(), applied);
     }
 
-    /** True when pods created from the Deployment's template do not have the CPU limit of {@code spec}. */
-    public boolean templateCpuDiffers(FunctionSpec spec) {
+    /**
+     * True when a pod of the function, or one its Deployment's template would create, does not ask for
+     * the CPU limit of {@code spec}. The template alone is not enough: a function set back to its
+     * declared limit can still have pods at the previous one.
+     */
+    public boolean cpuDiffers(FunctionSpec spec) {
         if (spec.resources() == null || spec.resources().limits() == null || spec.resources().limits().cpu() == null) {
             return false;
         }
-        Deployment deployment = clientProvider.getObject().apps().deployments().inNamespace(resolvedNamespace)
+        KubernetesClient client = clientProvider.getObject();
+        Deployment deployment = client.apps().deployments().inNamespace(resolvedNamespace)
                 .withName(KubernetesDeploymentBuilder.deploymentName(spec.name())).get();
         if (deployment == null) return false;
-        var resources = functionContainer(deployment).getResources();
-        return !sameCpu(spec.resources().limits().cpu(), resources == null ? null : cpu(resources.getLimits()));
+        BigDecimal limit = spec.resources().limits().cpu();
+        return !sameCpu(limit, cpuLimit(functionContainer(deployment).getResources()))
+                || activePods(client, spec.name()).stream().anyMatch(pod -> !sameCpu(limit, cpuLimit(functionResources(pod))));
+    }
+
+    private static BigDecimal cpuLimit(ResourceRequirements resources) {
+        return resources == null ? null : cpu(resources.getLimits());
+    }
+
+    private static ResourceRequirements functionResources(Pod pod) {
+        return pod.getSpec().getContainers().stream()
+                .filter(container -> FUNCTION_CONTAINER.equals(container.getName()))
+                .map(Container::getResources).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     private List<Pod> activePods(KubernetesClient client, String functionName) {
         return client.pods().inNamespace(resolvedNamespace).withLabel("function", functionName).list().getItems().stream()
                 .filter(pod -> pod.getMetadata().getDeletionTimestamp() == null)
-                .filter(pod -> pod.getStatus() == null || !"Succeeded".equals(pod.getStatus().getPhase())
-                        && !"Failed".equals(pod.getStatus().getPhase()))
+                .filter(pod -> pod.getStatus() == null || (!"Succeeded".equals(pod.getStatus().getPhase())
+                        && !"Failed".equals(pod.getStatus().getPhase())))
                 .toList();
     }
 

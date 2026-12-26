@@ -192,23 +192,40 @@ class KubernetesCpuControlTest {
         provider.provision(spec("0.25", "1"));
         pod("p1", "250m", "1", "1");
         Deployment before = deployment();
-        @SuppressWarnings("unchecked")
-        ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
-        when(clients.getObject()).thenReturn(client);
-        var restarted = new KubernetesManagedDeploymentProvider(
-                new KubernetesResourceManager(clients, new KubernetesProperties("default")), clients);
 
-        restarted.reconcile(spec("0.25", "2"), 1, Map.of(ProvisionResult.NAMESPACE, "default",
-                ProvisionResult.DEPLOYMENT, "fn-echo", ProvisionResult.SERVICE, "fn-echo"));
+        restartWith(spec("0.25", "2"));
 
         awaitResizeOf("p1");
         assertThat(deployment().getSpec()).isEqualTo(before.getSpec());
+    }
+
+    /** Set back to the declared limit, but the control plane stopped before the pods had it. */
+    @Test
+    void aRestartResizesPodsLeftAtAnotherLimitThanTheTemplate() {
+        provider.provision(spec("0.25", "2"));
+        pod("done", "250m", "2", "2");
+        pod("behind", "250m", "3", "3");
+
+        restartWith(spec("0.25", "2"));
+
+        awaitResizeOf("behind");
+        assertThat(resizes).hasSize(1);
     }
 
     @Test
     void aFunctionThisProcessDoesNotOwnIsAnError() {
         assertThatThrownBy(() -> provider.setCpu("echo", TWO)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> provider.getCpuStatus("echo")).isInstanceOf(IllegalStateException.class);
+    }
+
+    private void restartWith(FunctionSpec spec) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
+        when(clients.getObject()).thenReturn(client);
+        new KubernetesManagedDeploymentProvider(
+                new KubernetesResourceManager(clients, new KubernetesProperties("default")), clients)
+                .reconcile(spec, 1, Map.of(ProvisionResult.NAMESPACE, "default",
+                        ProvisionResult.DEPLOYMENT, "fn-echo", ProvisionResult.SERVICE, "fn-echo"));
     }
 
     private void pod(String name, String request, String limit, String applied) {
