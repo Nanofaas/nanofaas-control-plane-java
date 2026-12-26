@@ -10,14 +10,15 @@ import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.autoscaling.v2.HorizontalPodAutoscaler;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientException;
+import io.fabric8.kubernetes.client.VersionInfo;
 import io.fabric8.kubernetes.client.dsl.base.PatchContext;
 import io.fabric8.kubernetes.client.dsl.base.PatchType;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ResourceStatus;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
 import it.unimib.datai.nanofaas.modules.k8s.deployment.KubernetesManagedDeploymentProvider;
 import org.slf4j.Logger;
@@ -31,6 +32,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 
 @Component
 public class KubernetesResourceManager {
@@ -427,34 +430,59 @@ public class KubernetesResourceManager {
     }
 
     /**
-     * Gives the function's running pods the CPU limit of {@code spec} through the pod {@code resize}
+     * Rejects a memory limit this cluster cannot apply: before Kubernetes 1.34 the API server refuses
+     * to lower the one of a running pod, and every new pod starts with the template's.
+     */
+    public void validateMemory(String functionName, Integer memoryMiB) {
+        if (memoryMiB == null) return;
+        KubernetesClient client = clientProvider.getObject();
+        BigDecimal limit = new Quantity(memoryMiB + "Mi").getNumericalAmount();
+        VersionInfo version;
+        try {
+            Deployment deployment = deploymentOf(client, functionName);
+            boolean lowered = Stream.concat(
+                            Stream.ofNullable(deployment).map(existing -> functionContainer(existing).getResources()),
+                            activePods(client, functionName).stream().map(KubernetesResourceManager::functionResources))
+                    .filter(Objects::nonNull).map(ResourceRequirements::getLimits).filter(Objects::nonNull)
+                    .map(limits -> limits.get("memory")).filter(Objects::nonNull)
+                    .anyMatch(current -> limit.compareTo(current.getNumericalAmount()) < 0);
+            if (!lowered) return;
+            version = client.getKubernetesVersion();
+        } catch (KubernetesClientException failure) {
+            throw new IllegalStateException("Could not read the memory limits of function '" + functionName + "': "
+                    + failure.getMessage(), failure);
+        }
+        int major = leadingNumber(version.getMajor());
+        int minor = leadingNumber(version.getMinor());
+        if (major < 1 || (major == 1 && minor < 34)) {
+            throw new IllegalArgumentException("Kubernetes 1.34 or newer is needed to lower the memory of a running pod;"
+                    + " this cluster is " + major + "." + minor);
+        }
+    }
+
+    /** Managed clusters answer minor versions such as "33+". */
+    private static int leadingNumber(String version) {
+        String digits = version == null ? "" : version.replaceFirst("\\D.*", "");
+        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
+    }
+
+    /**
+     * Gives the function's running pods the limits of {@code spec} through the pod {@code resize}
      * subresource, which changes a running container in place. The Deployment is left alone: another
-     * pod template would replace every pod. A pod that already asks for the limit is skipped, since
-     * the kubelet itself retries a resize its node has no room for.
+     * pod template would replace every pod. A pod that already asks for them is skipped, since the
+     * kubelet itself retries a resize its node has no room for, or one that lowers the memory below
+     * what the container holds.
      *
      * @throws IllegalStateException when a pod could not be resized, after all of them were tried
      */
-    public void resizeCpu(FunctionSpec spec) {
+    public void resizePods(FunctionSpec spec) {
         KubernetesClient client = clientProvider.getObject();
-        BigDecimal limit = spec.resources().limits().cpu();
+        Map<String, Quantity> desired = limits(spec);
         List<IllegalStateException> failures = new ArrayList<>();
-        List<Pod> pods;
-        try {
-            pods = activePods(client, spec.name());
-        } catch (KubernetesClientException failure) {
-            throw new IllegalStateException("Could not list the pods of function '" + spec.name() + "': "
-                    + failure.getMessage(), failure);
-        }
+        List<Pod> pods = activePods(client, spec.name());
         for (Pod pod : pods) {
-            var current = functionResources(pod);
-            BigDecimal currentLimit = cpuLimit(current);
-            if (sameCpu(limit, currentLimit)) continue;
-            Map<String, Object> resources = new LinkedHashMap<>();
-            Map<String, String> quantity = Map.of("cpu", KubernetesDeploymentBuilder.kubernetesCpu(limit));
-            resources.put("limits", quantity);
-            // Read from the pod, not the spec: Kubernetes gives a pod that declares only a limit a
-            // request equal to it, and keeping them equal is what keeps the pod's QoS class.
-            if (current != null && sameCpu(currentLimit, cpu(current.getRequests()))) resources.put("requests", quantity);
+            Map<String, Object> resources = difference(desired, functionResources(pod));
+            if (resources.isEmpty()) continue;
             try {
                 resize(client, pod.getMetadata().getName(), resources);
             } catch (KubernetesClientException failure) {
@@ -471,16 +499,36 @@ public class KubernetesResourceManager {
         }
         if (failures.isEmpty()) return;
         IllegalStateException first = failures.getFirst();
-        var refused = new IllegalStateException("The CPU limit of " + failures.size() + " of " + pods.size()
-                + " pods of function '" + spec.name() + "' was not changed: " + first.getMessage(), first.getCause());
+        var refused = new IllegalStateException("The limits of " + failures.size() + " of " + pods.size()
+                + " pods of function '" + spec.name() + "' were not changed: " + first.getMessage(), first.getCause());
         failures.stream().skip(1).forEach(refused::addSuppressed);
         throw refused;
+    }
+
+    /** What to change in a pod: nothing when it already asks for all the desired limits. */
+    private static Map<String, Object> difference(Map<String, Quantity> desired, ResourceRequirements current) {
+        Map<String, Quantity> limits = new TreeMap<>();
+        Map<String, Quantity> requests = new TreeMap<>();
+        desired.forEach((resource, limit) -> {
+            Quantity currentLimit = quantity(current == null ? null : current.getLimits(), resource);
+            if (same(limit, currentLimit)) return;
+            limits.put(resource, limit);
+            // Read from the pod, not the spec: Kubernetes gives a pod that declares only a limit a
+            // request equal to it, and keeping them equal is what keeps the pod's QoS class.
+            if (current != null && same(currentLimit, quantity(current.getRequests(), resource))) {
+                requests.put(resource, limit);
+            }
+        });
+        Map<String, Object> changed = new TreeMap<>();
+        if (!limits.isEmpty()) changed.put("limits", limits);
+        if (!requests.isEmpty()) changed.put("requests", requests);
+        return changed;
     }
 
     private void resize(KubernetesClient client, String pod, Map<String, Object> resources) {
         client.pods().inNamespace(resolvedNamespace).withName(pod).subresource("resize")
                 .patch(PatchContext.of(PatchType.STRATEGIC_MERGE), Serialization.asJson(Map.of("spec", Map.of(
-                        "containers", List.of(new java.util.TreeMap<>(Map.of(
+                        "containers", List.of(new TreeMap<>(Map.of(
                                 "name", FUNCTION_CONTAINER, "resources", resources)))))));
     }
 
@@ -503,36 +551,41 @@ public class KubernetesResourceManager {
     }
 
     /** What the pods run with: a resize a node deferred is in the pod's spec but not in its status. */
-    public CpuStatus getCpuStatus(FunctionSpec spec) {
-        BigDecimal limit = spec.resources().limits().cpu();
+    public ResourceStatus getResourceStatus(FunctionSpec spec) {
+        Map<String, Quantity> desired = limits(spec);
         List<Pod> pods = activePods(clientProvider.getObject(), spec.name());
         int applied = (int) pods.stream().filter(pod -> pod.getStatus() != null
                 && pod.getStatus().getContainerStatuses().stream().anyMatch(status ->
-                        FUNCTION_CONTAINER.equals(status.getName()) && status.getResources() != null
-                                && sameCpu(limit, cpu(status.getResources().getLimits())))).count();
-        return new CpuStatus(limit, pods.size(), applied);
+                        FUNCTION_CONTAINER.equals(status.getName())
+                                && difference(desired, status.getResources()).isEmpty())).count();
+        return new ResourceStatus(spec.resources().limits(), pods.size(), applied);
     }
 
     /**
      * True when a pod of the function, or one its Deployment's template would create, does not ask for
-     * the CPU limit of {@code spec}. The template alone is not enough: a function set back to its
-     * declared limit can still have pods at the previous one.
+     * the limits of {@code spec}. The template alone is not enough: a function set back to its
+     * declared limits can still have pods at the previous ones.
      */
-    public boolean cpuDiffers(FunctionSpec spec) {
-        if (spec.resources() == null || spec.resources().limits() == null || spec.resources().limits().cpu() == null) {
-            return false;
-        }
+    public boolean limitsDiffer(FunctionSpec spec) {
+        Map<String, Quantity> desired = limits(spec);
+        if (desired.isEmpty()) return false;
         KubernetesClient client = clientProvider.getObject();
-        Deployment deployment = client.apps().deployments().inNamespace(resolvedNamespace)
-                .withName(KubernetesDeploymentBuilder.deploymentName(spec.name())).get();
+        Deployment deployment = deploymentOf(client, spec.name());
         if (deployment == null) return false;
-        BigDecimal limit = spec.resources().limits().cpu();
-        return !sameCpu(limit, cpuLimit(functionContainer(deployment).getResources()))
-                || activePods(client, spec.name()).stream().anyMatch(pod -> !sameCpu(limit, cpuLimit(functionResources(pod))));
+        return !difference(desired, functionContainer(deployment).getResources()).isEmpty()
+                || activePods(client, spec.name()).stream()
+                        .anyMatch(pod -> !difference(desired, functionResources(pod)).isEmpty());
     }
 
-    private static BigDecimal cpuLimit(ResourceRequirements resources) {
-        return resources == null ? null : cpu(resources.getLimits());
+    private Deployment deploymentOf(KubernetesClient client, String functionName) {
+        return client.apps().deployments().inNamespace(resolvedNamespace)
+                .withName(KubernetesDeploymentBuilder.deploymentName(functionName)).get();
+    }
+
+    /** The limits a pod of {@code spec} would be created with; empty when it declares none. */
+    private static Map<String, Quantity> limits(FunctionSpec spec) {
+        Map<String, Quantity> limits = KubernetesDeploymentBuilder.buildResources(spec).build().getLimits();
+        return limits == null ? Map.of() : limits;
     }
 
     private static ResourceRequirements functionResources(Pod pod) {
@@ -542,20 +595,27 @@ public class KubernetesResourceManager {
     }
 
     private List<Pod> activePods(KubernetesClient client, String functionName) {
-        return client.pods().inNamespace(resolvedNamespace).withLabel("function", functionName).list().getItems().stream()
+        List<Pod> pods;
+        try {
+            pods = client.pods().inNamespace(resolvedNamespace).withLabel("function", functionName).list().getItems();
+        } catch (KubernetesClientException failure) {
+            throw new IllegalStateException("Could not list the pods of function '" + functionName + "': "
+                    + failure.getMessage(), failure);
+        }
+        return pods.stream()
                 .filter(pod -> pod.getMetadata().getDeletionTimestamp() == null)
                 .filter(pod -> pod.getStatus() == null || (!"Succeeded".equals(pod.getStatus().getPhase())
                         && !"Failed".equals(pod.getStatus().getPhase())))
                 .toList();
     }
 
-    private static BigDecimal cpu(Map<String, Quantity> quantities) {
-        Quantity cpu = quantities == null ? null : quantities.get("cpu");
-        return cpu == null ? null : cpu.getNumericalAmount();
+    private static Quantity quantity(Map<String, Quantity> quantities, String resource) {
+        return quantities == null ? null : quantities.get(resource);
     }
 
-    private static boolean sameCpu(BigDecimal first, BigDecimal second) {
-        return first != null && second != null && first.compareTo(second) == 0;
+    private static boolean same(Quantity first, Quantity second) {
+        return first != null && second != null
+                && first.getNumericalAmount().compareTo(second.getNumericalAmount()) == 0;
     }
 
     public String getResolvedNamespace() {

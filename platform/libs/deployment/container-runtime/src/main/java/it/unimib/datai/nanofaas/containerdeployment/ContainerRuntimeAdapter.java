@@ -18,8 +18,8 @@ public interface ContainerRuntimeAdapter {
 
     void removeContainer(String containerName);
 
-    /** True when {@link #updateCpu} works on a running container. */
-    default boolean supportsCpuUpdate() {
+    /** True when {@link #updateResources} works on a running container. */
+    default boolean supportsResourceUpdate() {
         return false;
     }
 
@@ -32,11 +32,30 @@ public interface ContainerRuntimeAdapter {
     }
 
     /**
-     * Gives a running container the CPU limit, and the CPU request if any, of {@code resources}, in
-     * place: the process keeps running and nothing else about the container changes.
+     * The memory limit a running container has now, in bytes.
+     *
+     * @throws RuntimeException when the runtime does not say: zero would make any limit look higher
      */
-    default void updateCpu(String containerName, ResourceSpec resources) {
-        throw new UnsupportedOperationException("This container runtime cannot change the CPU of a running container");
+    default long memoryLimitBytes(String containerName) {
+        throw new UnsupportedOperationException("This container runtime does not report the limits of a container");
+    }
+
+    /**
+     * The memory a running container holds now, in bytes.
+     *
+     * @throws RuntimeException when the runtime does not say: zero would make any limit look safe
+     */
+    default long memoryUsageBytes(String containerName) {
+        throw new UnsupportedOperationException("This container runtime does not report the memory of a container");
+    }
+
+    /**
+     * Gives a running container the limits, and the requests if any, of {@code resources}, in place:
+     * the process keeps running and nothing else about the container changes. A null limit is left
+     * alone. A memory limit below {@link #memoryUsageBytes} may kill the process: the caller checks.
+     */
+    default void updateResources(String containerName, ResourceSpec resources) {
+        throw new UnsupportedOperationException("This container runtime cannot change a running container");
     }
 
     /**

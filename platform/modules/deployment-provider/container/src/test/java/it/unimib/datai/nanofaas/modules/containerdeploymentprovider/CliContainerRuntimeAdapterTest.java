@@ -102,20 +102,91 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void updateCpu_changesOnlyTheCpuOfARunningContainer() {
+    void updateResources_changesCpuMemoryAndSwapOfARunningContainerAtOnce() {
         var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1"))
                 .withResult(ExecutionResult.success("nanofaas-echo-r1"))
                 .withResult(ExecutionResult.success("nanofaas-echo-r1"));
         var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+        var strict = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080, true);
+        var both = new ResourceSpec(
+                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.50"), 512));
 
-        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(
-                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.50"), 512)));
-        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(null, new ResourceQuantity(new BigDecimal("2"), null)));
+        adapter.updateResources("nanofaas-echo-r1", both);
+        strict.updateResources("nanofaas-echo-r1", both);
+        adapter.updateResources("nanofaas-echo-r1", new ResourceSpec(null, new ResourceQuantity(new BigDecimal("2"), null)));
 
-        assertThat(adapter.supportsCpuUpdate()).isTrue();
+        assertThat(adapter.supportsResourceUpdate()).isTrue();
+        // Twice the memory is what the runtime gives when the container is created without a swap flag.
         assertThat(executor.commands()).containsExactly(
-                List.of("podman", "update", "--cpu-shares", "256", "--cpus", "1.5", "nanofaas-echo-r1"),
+                List.of("podman", "update", "--cpu-shares", "256", "--cpus", "1.5", "--memory-reservation", "256m",
+                        "--memory", "512m", "--memory-swap", "1024m", "nanofaas-echo-r1"),
+                List.of("podman", "update", "--cpu-shares", "256", "--cpus", "1.5", "--memory-reservation", "256m",
+                        "--memory", "512m", "--memory-swap", "512m", "nanofaas-echo-r1"),
                 List.of("podman", "update", "--cpus", "2", "nanofaas-echo-r1"));
+    }
+
+    /** Docker prints binary units, Podman decimal ones. */
+    @Test
+    void memoryUsageBytes_readsTheUnitsOfBothRuntimes() {
+        Map<String, Long> printed = new java.util.LinkedHashMap<>();
+        printed.put("5.309MiB / 64MiB\n", 5_566_890L);
+        printed.put("1.5GiB / 7.65GiB", 1_610_612_736L);
+        printed.put("880KiB / 64MiB", 901_120L);
+        printed.put("512B / 64MiB", 512L);
+        printed.put("52.43MB / 268.4MB", 52_430_000L);
+        printed.put("1.2GB / 8GB", 1_200_000_000L);
+        printed.put("905.2kB / 67.11MB", 905_200L);
+        var executor = new RecordingCliCommandExecutor();
+        printed.keySet().forEach(output -> executor.withResult(ExecutionResult.success(output)));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        printed.forEach((output, bytes) -> assertThat(adapter.memoryUsageBytes("nanofaas-echo-r1")).as(output).isEqualTo(bytes));
+        assertThat(executor.commands()).allMatch(List.of("podman", "stats", "--no-stream", "--format", "{{.MemUsage}}",
+                "nanofaas-echo-r1")::equals);
+    }
+
+    /** Podman 4 keeps showing in {@code inspect} the limit the container was created with. */
+    @Test
+    void memoryLimitBytes_isReadWhereTheRuntimeTellsTheOneInForce() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("536870912 runc\n"))
+                .withResult(ExecutionResult.success("268435456 oci\n")).withResult(ExecutionResult.success("536870912\n"));
+        // Podman may answer under the name of docker.
+        var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.memoryLimitBytes("nanofaas-echo-r1")).isEqualTo(512L << 20);
+        assertThat(adapter.memoryLimitBytes("nanofaas-echo-r1")).isEqualTo(512L << 20);
+
+        var inspect = List.of("docker", "container", "inspect", "--format",
+                "{{.HostConfig.Memory}} {{.HostConfig.Runtime}}", "nanofaas-echo-r1");
+        assertThat(executor.commands()).containsExactly(inspect, inspect,
+                List.of("docker", "stats", "--no-stream", "--format", "{{.MemLimit}}", "nanofaas-echo-r1"));
+    }
+
+    @Test
+    void memoryLimitBytes_neverTakesAMissingReadingForALowLimit() {
+        for (var result : List.of(ExecutionResult.failure(1, "no such container"), ExecutionResult.success(""),
+                ExecutionResult.success("0 runc"))) {
+            var adapter = new CliContainerRuntimeAdapter("docker", new RecordingCliCommandExecutor().withResult(result),
+                    null, "127.0.0.1", () -> 18080);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryLimitBytes("nanofaas-echo-r1"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
+        }
+    }
+
+    /** A stopped container prints zero: taken for a reading, any limit would look safe. */
+    @Test
+    void memoryUsageBytes_neverTakesAMissingReadingForLittleMemory() {
+        for (var result : List.of(ExecutionResult.failure(1, "no such container"), ExecutionResult.success(""),
+                ExecutionResult.success("-- / --"), ExecutionResult.success("0B / 0B"))) {
+            var adapter = new CliContainerRuntimeAdapter("docker", new RecordingCliCommandExecutor().withResult(result),
+                    null, "127.0.0.1", () -> 18080);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
+        }
     }
 
     /** Docker refuses a limit above the host's CPUs. Podman takes any, and has no such field to read. */
@@ -136,13 +207,13 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void updateCpu_reportsWhatTheRuntimeAnswered() {
+    void updateResources_reportsWhatTheRuntimeAnswered() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(1, "range of CPUs is from 0.01 to 8.00"));
         var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
         var resources = new ResourceSpec(null, new ResourceQuantity(new BigDecimal("99"), null));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.updateCpu("nanofaas-echo-r1", resources))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.updateResources("nanofaas-echo-r1", resources))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("range of CPUs is from 0.01 to 8.00");
     }
 

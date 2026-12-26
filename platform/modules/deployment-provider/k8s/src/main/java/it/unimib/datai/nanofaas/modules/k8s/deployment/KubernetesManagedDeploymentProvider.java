@@ -4,13 +4,14 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet;
-import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ResourceStatus;
 import it.unimib.datai.nanofaas.modules.k8s.dispatch.KubernetesDeploymentBuilder;
 import it.unimib.datai.nanofaas.modules.k8s.dispatch.KubernetesResourceManager;
 import org.slf4j.Logger;
@@ -18,7 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -53,9 +53,9 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
         final ManagedReplicaSet pool;
         volatile FunctionSpec spec;
         volatile int backends;
-        /** New pods are born with the template's CPU limit, which is no longer the function's. */
-        volatile boolean cpuResized;
-        /** Held while pods are resized, so that an older limit is never applied after a newer one. */
+        /** New pods are born with the template's limits, which are no longer the function's. */
+        volatile boolean resized;
+        /** Held while pods are resized, so that older limits are never applied after newer ones. */
         final ReentrantLock resizing = new ReentrantLock();
         final AtomicBoolean resizeQueued = new AtomicBoolean();
 
@@ -118,9 +118,9 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
         startWatching();
         ProvisionResult result = resourceManager.reconcile(spec, desiredReplicas, deploymentObjects);
         follow(spec);
-        if (resourceManager.cpuDiffers(spec)) {
+        if (resourceManager.limitsDiffer(spec)) {
             String service = KubernetesDeploymentBuilder.serviceName(spec.name());
-            functions.get(service).cpuResized = true;
+            functions.get(service).resized = true;
             resizeNewPods(service);
         }
         return result;
@@ -202,26 +202,31 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
     }
 
     @Override
-    public boolean supportsCpuControl() {
+    public boolean supportsResourceControl() {
         return true;
     }
 
     @Override
-    public void setCpu(String functionName, BigDecimal cpuLimit) {
+    public void validateLimits(String functionName, ResourceQuantity limits) {
+        resourceManager.validateMemory(functionName, limits.memoryMiB());
+    }
+
+    @Override
+    public void setResources(String functionName, ResourceQuantity limits) {
         var pods = requireFunction(functionName);
         pods.resizing.lock();
         try {
-            pods.spec = pods.spec.withResources(pods.spec.resources().withCpuLimit(cpuLimit));
-            pods.cpuResized = true;
-            resourceManager.resizeCpu(pods.spec);
+            pods.spec = pods.spec.withResources(pods.spec.resources().withLimits(limits));
+            pods.resized = true;
+            resourceManager.resizePods(pods.spec);
         } finally {
             pods.resizing.unlock();
         }
     }
 
     @Override
-    public CpuStatus getCpuStatus(String functionName) {
-        return resourceManager.getCpuStatus(requireFunction(functionName).spec);
+    public ResourceStatus getResourceStatus(String functionName) {
+        return resourceManager.getResourceStatus(requireFunction(functionName).spec);
     }
 
     private FunctionPods requireFunction(String functionName) {
@@ -238,15 +243,15 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
      */
     private void resizeNewPods(String service) {
         var pods = functions.get(service);
-        if (pods == null || !pods.cpuResized || !pods.resizeQueued.compareAndSet(false, true)) return;
+        if (pods == null || !pods.resized || !pods.resizeQueued.compareAndSet(false, true)) return;
         Thread.startVirtualThread(() -> {
             pods.resizing.lock();
             try {
                 // Before the pods are listed: a change from here on queues another pass.
                 pods.resizeQueued.set(false);
-                if (functions.get(service) == pods) resourceManager.resizeCpu(pods.spec);
+                if (functions.get(service) == pods) resourceManager.resizePods(pods.spec);
             } catch (RuntimeException failure) {
-                log.warn("New pods of {} still have the CPU limit of their template: {}", service, failure.getMessage());
+                log.warn("New pods of {} still have the limits of their template: {}", service, failure.getMessage());
             } finally {
                 pods.resizing.unlock();
             }

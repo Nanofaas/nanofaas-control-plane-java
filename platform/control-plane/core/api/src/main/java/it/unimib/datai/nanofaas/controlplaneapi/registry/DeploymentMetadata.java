@@ -8,6 +8,7 @@ import java.util.Map;
 /**
  * @param desiredCpu the CPU limit set on the running function, or {@code null} while the declared
  *                   one applies
+ * @param desiredMemoryMiB the same for the memory limit
  */
 public record DeploymentMetadata(
         ExecutionMode requestedExecutionMode,
@@ -17,7 +18,8 @@ public record DeploymentMetadata(
         String effectiveEndpointUrl,
         Map<String, String> deploymentObjects,
         Integer desiredReplicas,
-        BigDecimal desiredCpu
+        BigDecimal desiredCpu,
+        Integer desiredMemoryMiB
 ) {
     public DeploymentMetadata {
         deploymentObjects = deploymentObjects == null ? Map.of() : Map.copyOf(deploymentObjects);
@@ -27,8 +29,8 @@ public record DeploymentMetadata(
         if (desiredReplicas != null && effectiveExecutionMode != ExecutionMode.DEPLOYMENT) {
             throw new IllegalArgumentException("desiredReplicas is only valid for DEPLOYMENT mode");
         }
-        if (desiredCpu != null && effectiveExecutionMode != ExecutionMode.DEPLOYMENT) {
-            throw new IllegalArgumentException("desiredCpu is only valid for DEPLOYMENT mode");
+        if ((desiredCpu != null || desiredMemoryMiB != null) && effectiveExecutionMode != ExecutionMode.DEPLOYMENT) {
+            throw new IllegalArgumentException("desired limits are only valid for DEPLOYMENT mode");
         }
     }
 
@@ -40,7 +42,7 @@ public record DeploymentMetadata(
                               Map<String, String> deploymentObjects,
                               Integer desiredReplicas) {
         this(requestedExecutionMode, effectiveExecutionMode, deploymentBackend, degradationReason,
-                effectiveEndpointUrl, deploymentObjects, desiredReplicas, null);
+                effectiveEndpointUrl, deploymentObjects, desiredReplicas, null, null);
     }
 
     public DeploymentMetadata(ExecutionMode requestedExecutionMode,
@@ -79,11 +81,13 @@ public record DeploymentMetadata(
 
     public DeploymentMetadata withDesiredReplicas(int desiredReplicas) {
         return new DeploymentMetadata(requestedExecutionMode, effectiveExecutionMode, deploymentBackend,
-                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas, desiredCpu);
+                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas, desiredCpu,
+                desiredMemoryMiB);
     }
 
-    public DeploymentMetadata withDesiredCpu(BigDecimal desiredCpu) {
+    public DeploymentMetadata withDesiredLimits(BigDecimal desiredCpu, Integer desiredMemoryMiB) {
         return new DeploymentMetadata(requestedExecutionMode, effectiveExecutionMode, deploymentBackend,
-                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas, desiredCpu);
+                degradationReason, effectiveEndpointUrl, deploymentObjects, desiredReplicas, desiredCpu,
+                desiredMemoryMiB);
     }
 }

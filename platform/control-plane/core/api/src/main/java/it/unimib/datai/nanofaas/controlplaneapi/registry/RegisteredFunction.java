@@ -2,11 +2,12 @@ package it.unimib.datai.nanofaas.controlplaneapi.registry;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
+import it.unimib.datai.nanofaas.common.model.ResourceSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 public record RegisteredFunction(
@@ -44,17 +45,28 @@ public record RegisteredFunction(
         return new RegisteredFunction(spec, deploymentMetadata.withDesiredReplicas(desiredReplicas));
     }
 
-    public RegisteredFunction withDesiredCpu(BigDecimal desiredCpu) {
-        return new RegisteredFunction(spec, deploymentMetadata.withDesiredCpu(desiredCpu));
+    /**
+     * This function with other limits on its replicas; a null one stays as it is in force.
+     *
+     * @throws IllegalArgumentException when {@link ResourceSpec#withLimits} refuses them
+     */
+    public RegisteredFunction withLimits(ResourceQuantity limits) {
+        ResourceSpec declared = spec.resources() == null ? new ResourceSpec(null, null) : spec.resources();
+        // Validated on the declared resources, and kept in the form they give.
+        ResourceQuantity valid = declared.withLimits(limits).limits();
+        return new RegisteredFunction(spec, deploymentMetadata.withDesiredLimits(
+                limits.cpu() == null ? deploymentMetadata.desiredCpu() : valid.cpu(),
+                limits.memoryMiB() == null ? deploymentMetadata.desiredMemoryMiB() : valid.memoryMiB()));
     }
 
     /**
-     * The spec a deployment backend must enforce: the declared one with the CPU limit set since.
+     * The spec a deployment backend must enforce: the declared one with the limits set since.
      * {@link #spec} stays what the user registered.
      */
     public FunctionSpec effectiveSpec() {
-        BigDecimal desiredCpu = deploymentMetadata.desiredCpu();
-        return desiredCpu == null ? spec : spec.withResources(spec.resources().withCpuLimit(desiredCpu));
+        var desired = new ResourceQuantity(deploymentMetadata.desiredCpu(), deploymentMetadata.desiredMemoryMiB());
+        return desired.cpu() == null && desired.memoryMiB() == null
+                ? spec : spec.withResources(spec.resources().withLimits(desired));
     }
 
     /**
@@ -83,7 +95,8 @@ public record RegisteredFunction(
                 result.endpointUrl(),
                 result.deploymentObjects(),
                 deploymentMetadata.desiredReplicas(),
-                deploymentMetadata.desiredCpu());
+                deploymentMetadata.desiredCpu(),
+                deploymentMetadata.desiredMemoryMiB());
         return new RegisteredFunction(refreshedSpec, refreshedMetadata);
     }
 

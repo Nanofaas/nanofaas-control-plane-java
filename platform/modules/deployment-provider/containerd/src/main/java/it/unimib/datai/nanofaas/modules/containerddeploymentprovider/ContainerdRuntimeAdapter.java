@@ -5,6 +5,7 @@ import io.nanofaas.containerd.ContainerSpec;
 import io.nanofaas.containerd.ContainerState;
 import io.nanofaas.containerd.NetworkAttachment;
 import io.nanofaas.containerd.RemoveOptions;
+import io.nanofaas.containerd.ResourceUpdate;
 import io.nanofaas.containerd.spi.ContainerdClient;
 import io.nanofaas.containerd.spi.Containers;
 import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
@@ -143,16 +144,31 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
     }
 
     @Override
-    public boolean supportsCpuUpdate() {
+    public boolean supportsResourceUpdate() {
         return true;
     }
 
     @Override
-    public void updateCpu(String containerName, ResourceSpec resources) {
-        ResourceQuantity request = resources.requests();
+    public long memoryLimitBytes(String containerName) {
+        return containers.memoryUsage(containerName).limitBytes();
+    }
+
+    @Override
+    public long memoryUsageBytes(String containerName) {
+        return containers.memoryUsage(containerName).usedBytes();
+    }
+
+    @Override
+    public void updateResources(String containerName, ResourceSpec resources) {
+        ResourceQuantity request = resources.requests() == null ? new ResourceQuantity(null, null) : resources.requests();
+        ResourceQuantity limit = resources.limits();
         // containerd-java leaves a value of 0 as it is.
-        long shares = request == null || request.cpu() == null ? 0 : cpuShares(request.cpu());
-        containers.updateCpu(containerName, shares, cpuQuotaMicros(resources.limits().cpu()), CPU_PERIOD_MICROS);
+        containers.updateResources(containerName, new ResourceUpdate(
+                request.cpu() == null ? 0 : cpuShares(request.cpu()),
+                limit.cpu() == null ? 0 : cpuQuotaMicros(limit.cpu()),
+                limit.cpu() == null ? 0 : CPU_PERIOD_MICROS,
+                limit.memoryMiB() == null ? 0 : mebibytes(limit.memoryMiB()),
+                request.memoryMiB() == null ? 0 : mebibytes(request.memoryMiB())));
     }
 
     @Override

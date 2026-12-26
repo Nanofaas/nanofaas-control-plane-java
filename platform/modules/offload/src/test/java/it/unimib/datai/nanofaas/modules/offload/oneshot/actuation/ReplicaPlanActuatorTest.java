@@ -49,6 +49,20 @@ class ReplicaPlanActuatorTest {
             assertThat(second.status()).withFailMessage(second.reason()).isEqualTo(PlanActivation.Status.PREPARED);
         }
     }
+    /** The profile was measured with 1 MiB: what counts is the memory the replicas have now. */
+    @Test void eligibilityFollowsTheMemorySetOnTheRunningFunction() {
+        var from = Instant.parse("2026-10-04T10:00:05Z");
+        for (int[] c : new int[][]{{2, 1}, {1, 2}}) {
+            var function = registered("f", c[0]).withLimits(new ResourceQuantity(null, c[1]));
+            try (var actuator = new ReplicaPlanActuator(control(3, 2), () -> List.of(function), peers("a"),
+                    () -> from.minusSeconds(5), () -> true, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                actuator.start();
+                var activation = actuator.prepare(outcome("a", 1, from, 2, 1)).block(Duration.ofSeconds(3));
+                assertThat(activation.status()).withFailMessage(activation.reason())
+                        .isEqualTo(c[1] == 1 ? PlanActivation.Status.PREPARED : PlanActivation.Status.FAILED);
+            }
+        }
+    }
     static RegisteredFunction registered(String name,int memory) {
         var cc=new ConcurrencyControlConfig(ConcurrencyControlMode.STATIC_PER_POD,1,1,1,0L,0L,.5,.15,null,null);
         var spec=new FunctionSpec(name,"image",List.of(),Map.of("NANOFAAS_ONE_SHOT_PROFILE","true","NANOFAAS_MAX_CONCURRENT_HANDLERS","1"),new ResourceSpec(null,new ResourceQuantity(java.math.BigDecimal.ONE,memory)),30000,10,100,0,null,ExecutionMode.DEPLOYMENT,RuntimeMode.HTTP,null,new ScalingConfig(ScalingStrategy.NONE,0,10,List.of(),cc));
