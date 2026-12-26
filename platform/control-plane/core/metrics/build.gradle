@@ -1,0 +1,12 @@
+plugins {
+    id 'java-library'
+}
+
+// Which metrics exist for whom. Mandatory, like the execution runtime: no module.properties.
+dependencies {
+    api project(':metrics-api')
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
