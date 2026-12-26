@@ -98,12 +98,20 @@ class MetricSelectionTest {
     }
 
     @Test
-    void twoProducersMustNotDeclareTheSameMetric() {
+    void twoProducersMayAgreeOnTheSameMetric() {
+        MetricProducer other = () -> List.of(MetricDeclaration.of("calls_total", BASIC));
+
+        assertThat(new MetricSelection(BASIC, Map.of(), List.of(PRODUCER, other), List.of())
+                .shown("calls_total", false)).isTrue();
+    }
+
+    @Test
+    void twoProducersMustNotDisagreeOnAMetric() {
         MetricProducer other = () -> List.of(MetricDeclaration.of("calls_total", ADVANCED));
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new MetricSelection(BASIC, Map.of(), List.of(PRODUCER, other), List.of()))
-                .withMessageContaining("calls_total");
+                .withMessageContainingAll("calls_total", "BASIC", "ADVANCED");
     }
 
     private static MetricSelection selection(MetricLevel profile, Map<String, Boolean> enable) {

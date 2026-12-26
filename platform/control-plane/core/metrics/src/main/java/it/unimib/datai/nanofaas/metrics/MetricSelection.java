@@ -31,8 +31,10 @@ public final class MetricSelection {
         for (MetricProducer producer : producers) {
             for (MetricDeclaration declaration : producer.metrics()) {
                 var target = declaration.perFunction() ? functionDeclarations : declarations;
-                if (target.put(declaration.name(), declaration) != null) {
-                    throw new IllegalArgumentException("metric declared twice: " + declaration.name());
+                MetricDeclaration other = target.put(declaration.name(), declaration);
+                if (other != null && !other.equals(declaration)) {
+                    throw new IllegalArgumentException(
+                            "metric declared in two ways: " + other + " and " + declaration);
                 }
             }
         }

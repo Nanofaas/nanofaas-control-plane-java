@@ -232,7 +232,7 @@ static MetricReader concurrencyControlReads() {
 
 Names are the ones used to register the metric, and a dotted name covers its
 group. The methods are `static` because Spring reads them before the registry
-exists. Two declarations of the same metric stop the startup.
+exists. Two different declarations of the same metric stop the startup.
 `DeclaredMetricsTest` fails when a metric present after a call has no level.
 See [observability](observability.md) for the profiles and the settings.
 

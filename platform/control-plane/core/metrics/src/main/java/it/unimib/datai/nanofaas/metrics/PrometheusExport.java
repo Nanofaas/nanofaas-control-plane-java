@@ -7,13 +7,17 @@ import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.prometheusmetrics.PrometheusNamingConvention;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import io.prometheus.metrics.model.registry.PrometheusScrapeRequest;
+import io.prometheus.metrics.model.snapshots.CounterSnapshot;
 import io.prometheus.metrics.model.snapshots.DataPointSnapshot;
 import io.prometheus.metrics.model.snapshots.GaugeSnapshot;
+import io.prometheus.metrics.model.snapshots.HistogramSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshots;
+import io.prometheus.metrics.model.snapshots.SummarySnapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,11 +57,20 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
         }
         String family = naming.name(name, id.getType(), id.getBaseUnit());
         hidden.add(new Series(family, perFunction));
-        switch (id.getType()) {
-            case TIMER, LONG_TASK_TIMER, DISTRIBUTION_SUMMARY -> hidden.add(new Series(family + "_max", perFunction));
-            default -> { }
+        for (String suffix : alsoWrittenAs(id.getType())) {
+            hidden.add(new Series(family + suffix, perFunction));
         }
         return MeterFilterReply.ACCEPT;
+    }
+
+    /** What Micrometer appends to the name after this filter has run. */
+    private static List<String> alsoWrittenAs(Meter.Type type) {
+        return switch (type) {
+            case COUNTER -> List.of();
+            case GAUGE -> List.of("_seconds");
+            case TIMER, LONG_TASK_TIMER, DISTRIBUTION_SUMMARY -> List.of("_max");
+            case OTHER -> List.of("_sum", "_max", "_value", "_active_count", "_duration_sum");
+        };
     }
 
     @Override
@@ -84,14 +97,25 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
                 : new MetricSnapshots(all.stream().map(this::visible).filter(Objects::nonNull).toList());
     }
 
-    /** Only gauges mix a total and one series per function under a name; the rest go whole. */
+    /** A total and the series of single functions may share a name, and only one of them be hidden. */
     private MetricSnapshot visible(MetricSnapshot family) {
-        String name = family.getMetadata().getPrometheusName();
-        if (family instanceof GaugeSnapshot gauge) {
-            var kept = gauge.getDataPoints().stream().filter(point -> !hidden(name, point)).toList();
-            return kept.isEmpty() ? null : new GaugeSnapshot(gauge.getMetadata(), kept);
+        var metadata = family.getMetadata();
+        String name = metadata.getPrometheusName();
+        if (family.getDataPoints().stream().allMatch(point -> hidden(name, point))) {
+            return null;
         }
-        return family.getDataPoints().stream().allMatch(point -> hidden(name, point)) ? null : family;
+        return switch (family) {
+            case GaugeSnapshot gauge -> new GaugeSnapshot(metadata, visible(name, gauge.getDataPoints()));
+            case CounterSnapshot counter -> new CounterSnapshot(metadata, visible(name, counter.getDataPoints()));
+            case SummarySnapshot summary -> new SummarySnapshot(metadata, visible(name, summary.getDataPoints()));
+            case HistogramSnapshot histogram -> new HistogramSnapshot(
+                    histogram.isGaugeHistogram(), metadata, visible(name, histogram.getDataPoints()));
+            default -> family;
+        };
+    }
+
+    private <T extends DataPointSnapshot> List<T> visible(String family, List<T> points) {
+        return points.stream().filter(point -> !hidden(family, point)).toList();
     }
 
     private boolean hidden(String family, DataPointSnapshot point) {

@@ -3,6 +3,10 @@ package it.unimib.datai.nanofaas.metrics;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Measurement;
+import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.Statistic;
+import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
@@ -20,9 +24,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.SOAK;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -32,6 +39,10 @@ class PrometheusExportTest {
             MetricDeclaration.of("target", ADVANCED),
             MetricDeclaration.of("depth", BASIC),
             MetricDeclaration.perFunction("depth", ADVANCED),
+            MetricDeclaration.of("jobs_total", BASIC),
+            MetricDeclaration.perFunction("jobs_total", SOAK),
+            MetricDeclaration.timer("wait_ms", BASIC, ADVANCED),
+            MetricDeclaration.perFunction("wait_ms", SOAK),
             MetricDeclaration.timer("latency_ms", BASIC, ADVANCED));
 
     @Test
@@ -87,6 +98,32 @@ class PrometheusExportTest {
 
         assertThat(registry.find("depth").gauges()).hasSize(2);
         assertThat(registry.scrape()).contains("depth{function=\"\"} 7.0").doesNotContain("echo");
+    }
+
+    @Test
+    void hidingOneSeriesPerFunctionWorksForEveryTypeOfMetric() {
+        var registry = registry(ADVANCED, Map.of(), "jobs_total", "wait_ms");
+        for (String function : List.of("", "echo")) {
+            Counter.builder("jobs_total").tag("function", function).register(registry).increment();
+            Timer.builder("wait_ms").tag("function", function).register(registry).record(Duration.ofMillis(5));
+        }
+
+        assertThat(registry.get("jobs_total").tag("function", "echo").counter().count()).isEqualTo(1);
+        assertThat(registry.scrape())
+                .contains("jobs_total{function=\"\"} 1.0", "wait_ms_seconds_count{function=\"\"} 1",
+                        "wait_ms_seconds_max{function=\"\"}", "wait_ms_seconds_bucket{function=\"\"")
+                .doesNotContain("echo");
+    }
+
+    @Test
+    void aHiddenMetricLeavesNothingBehindWhateverNamesItIsWrittenUnder() {
+        var registry = registry(BASIC, Map.of("all", false), "uptime", "custom");
+        TimeGauge.builder("uptime", () -> 5, TimeUnit.SECONDS).register(registry);
+        Meter.builder("custom", Meter.Type.OTHER, Stream.of(Statistic.values())
+                .map(statistic -> new Measurement(() -> 1.0, statistic)).toList()).register(registry);
+
+        assertThat(registry.getMeters()).hasSize(2);
+        assertThat(registry.scrape()).isBlank();
     }
 
     @Test

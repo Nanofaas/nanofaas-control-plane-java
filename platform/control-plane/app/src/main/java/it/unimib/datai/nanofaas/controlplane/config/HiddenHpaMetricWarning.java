@@ -33,8 +33,13 @@ class HiddenHpaMetricWarning implements FunctionRegistrationListener {
             return;
         }
         READ_BY_THE_HPA.forEach((type, metric) -> {
-            if (scaling.metrics().stream().anyMatch(wanted -> type.equals(wanted.type()))
-                    && !selection.shown(metric, true)) {
+            if (scaling.metrics().stream().noneMatch(wanted -> type.equals(wanted.type()))) {
+                return;
+            }
+            if (!selection.declared(metric, true)) {
+                log.warn("Function {} scales on {} through the HPA, but this control plane has no queue module "
+                        + "and does not record {}", spec.name(), type, metric);
+            } else if (!selection.shown(metric, true)) {
                 log.warn("Function {} scales on {} through the HPA, which cannot see {}: "
                         + "set management.metrics.enable.{}=true", spec.name(), type, metric, metric);
             }

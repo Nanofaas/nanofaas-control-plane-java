@@ -37,6 +37,16 @@ or one dotted group, whatever the profile. `<name>` is the name in the code:
    `all=true` changes nothing: the profile still decides.
 3. The level of the metric, compared with the profile.
 
+Pass these settings on the command line
+(`--management.metrics.enable.function_latency_ms=false`), in a configuration file
+or in `SPRING_APPLICATION_JSON`. A plain environment variable does not work for a
+name with underscores: Spring reads
+`MANAGEMENT_METRICS_ENABLE_FUNCTION_LATENCY_MS` as `function.latency.ms`, which is
+no metric, and reports nothing.
+
+`management.metrics.distribution.percentiles-histogram.<name>` decides about the
+buckets of a metric in the same way, and also wins over the profile.
+
 A module can read a metric that Prometheus is not shown. For example,
 `concurrency-control` reads `function_latency_ms`: hiding it does not affect the
 module. The control plane keeps recording it and leaves it out of the scrape. A
@@ -44,7 +54,8 @@ metric that is neither shown nor read by a module is not recorded.
 
 The Kubernetes HPA reads `function_queue_depth`, `function_inFlight` and
 `function_dispatch_total` from Prometheus. If a function scales on one that is
-hidden, the control plane logs a warning when the function is registered.
+hidden, or that a build without a queue module does not record, the control plane
+logs a warning when the function is registered.
 
 A metric without a declared level appears from `advanced`. The control plane logs
 its name once.
