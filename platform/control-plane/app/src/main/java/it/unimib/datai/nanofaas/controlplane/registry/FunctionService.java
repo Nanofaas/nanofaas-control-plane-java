@@ -8,11 +8,12 @@ import static it.unimib.datai.nanofaas.common.logging.LogSanitizer.singleLine;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolver;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
-import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaStatus;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ResourceStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.time.Duration;
 import java.util.Collection;
@@ -220,31 +220,31 @@ public class FunctionService {
     }
 
     /**
-     * Changes the CPU limit, in cores, of a running DEPLOYMENT-mode function without restarting it.
+     * Changes the CPU and memory limits of a running DEPLOYMENT-mode function without restarting it.
+     * A null limit stays as it is in force.
      *
-     * @return the limit, or empty if the function is not registered
-     * @throws IllegalArgumentException if the function is not managed, declares no CPU limit, or the
-     *         new one is invalid
-     * @throws UnsupportedOperationException if its backend cannot change the CPU of a running replica
+     * @return all the limits now in force, or empty if the function is not registered
+     * @throws IllegalArgumentException if the function is not managed, both limits are null, or one
+     *         is not declared or invalid
+     * @throws UnsupportedOperationException if its backend cannot change a running replica
      */
-    public Optional<BigDecimal> setCpu(String name, BigDecimal limit) {
+    public Optional<ResourceQuantity> setResources(String name, ResourceQuantity limits) {
         ensureReady();
         return locks.withLock(name, () -> {
             requireNotPendingRemoval(name);
-            RegisteredFunction function = registry.getRegistered(name).orElse(null);
-            if (function == null || !managedDeploymentCoordinator.setCpu(requireDeployment(function), limit)) {
-                return Optional.<BigDecimal>empty();
-            }
-            log.info("Set CPU limit for function {} to {}", singleLine(name), limit);
-            return Optional.of(limit);
+            Optional<ResourceQuantity> inForce = registry.getRegistered(name).flatMap(function ->
+                    managedDeploymentCoordinator.setResources(requireDeployment(function), limits));
+            inForce.ifPresent(set -> log.info("Set limits for function {} to cpu={} memoryMiB={}",
+                    singleLine(name), set.cpu(), set.memoryMiB()));
+            return inForce;
         });
     }
 
     /** A read without the per-function operation lock, like {@link #getReplicaStatus}. */
-    public Optional<CpuStatus> getCpuStatus(String name) {
+    public Optional<ResourceStatus> getResourceStatus(String name) {
         requireNotPendingRemoval(name);
         return registry.getRegistered(name)
-                .map(function -> managedDeploymentCoordinator.getCpuStatus(requireDeployment(function)));
+                .map(function -> managedDeploymentCoordinator.getResourceStatus(requireDeployment(function)));
     }
 
     private ManagedDeploymentTarget requireDeployment(RegisteredFunction function) {

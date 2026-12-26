@@ -78,7 +78,7 @@ class ProfileEpochInputFactoryTest {
                 new ResourceSpec(null, new ResourceQuantity(java.math.BigDecimal.ONE, 1)),
                 30000, 8, 100, 0, null, ExecutionMode.DEPLOYMENT, RuntimeMode.HTTP, null,
                 new ScalingConfig(ScalingStrategy.NONE, 0, 8, List.of(), concurrency));
-        var function = new RegisteredFunction(spec, new DeploymentMetadata(ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "local", null).withDesiredReplicas(0).withDesiredCpu(desiredCpu));
+        var function = new RegisteredFunction(spec, new DeploymentMetadata(ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "local", null).withDesiredReplicas(0).withDesiredLimits(desiredCpu, null));
         when(control.generationOf(function)).thenReturn(new FunctionGeneration("f", 3));
         when(control.supportsPhysicalReplicaControl(any())).thenReturn(true);
         ForecastSource forecasts = query -> new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, 3.0, 1, "oracle", Instant.EPOCH);

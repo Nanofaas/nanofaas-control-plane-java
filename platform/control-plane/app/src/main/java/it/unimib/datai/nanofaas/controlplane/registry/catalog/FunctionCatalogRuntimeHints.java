@@ -1,8 +1,11 @@
 package it.unimib.datai.nanofaas.controlplane.registry.catalog;
 
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
+import org.springframework.aot.hint.ExecutableMode;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
+
+import java.lang.reflect.Method;
 
 /**
  * FunctionCatalog.save() serializes the snapshot through an ObjectMapper the AOT engine cannot
@@ -19,5 +22,9 @@ public class FunctionCatalogRuntimeHints implements RuntimeHintsRegistrar {
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
         new BindingReflectionHintsRegistrar()
                 .registerReflectionHints(hints.reflection(), FunctionCatalogSnapshot.class);
+        // Without it the native image finds no annotations on the mixin and writes the null fields.
+        for (Method method : FunctionCatalogCodec.OptionalLimits.class.getDeclaredMethods()) {
+            hints.reflection().registerMethod(method, ExecutableMode.INTROSPECT);
+        }
     }
 }

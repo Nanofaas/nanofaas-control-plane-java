@@ -24,7 +24,7 @@ class ErasedResponseBodyHintsTest {
         var core = Stream.of("FunctionResponse", "InvocationController$InvocationQuotaError");
         return Boolean.getBoolean("nanofaas.withManagedProvider")
                 ? Stream.concat(core, Stream.of("ReplicaResponse", "ReplicaStatusResponse",
-                        "CpuResponse", "CpuStatusResponse"))
+                        "ResourcesResponse", "ResourcesStatusResponse"))
                 : core;
     }
 
@@ -37,7 +37,7 @@ class ErasedResponseBodyHintsTest {
         String api = FunctionController.class.getPackageName() + ".";
         if (Boolean.getBoolean("nanofaas.withManagedProvider")) {
             registrar.registerRuntimeHints(hints, Class.forName(api + "ReplicaController"),
-                    Class.forName(api + "CpuController"));
+                    Class.forName(api + "ResourcesController"));
         }
         RecordComponent[] components = Class.forName(api + typeName).getRecordComponents();
 

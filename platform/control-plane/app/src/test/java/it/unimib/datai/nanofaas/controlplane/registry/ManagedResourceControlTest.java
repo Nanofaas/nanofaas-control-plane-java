@@ -1,14 +1,16 @@
 package it.unimib.datai.nanofaas.controlplane.registry;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
+import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
+import it.unimib.datai.nanofaas.common.model.ResourceSpec;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.deployment.ReplicaStatusSnapshot;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException;
-import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ResourceStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,8 +20,8 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 
-import static it.unimib.datai.nanofaas.controlplane.registry.DesiredCpuTest.cpu;
-import static it.unimib.datai.nanofaas.controlplane.registry.DesiredCpuTest.managed;
+import static it.unimib.datai.nanofaas.controlplane.registry.DesiredLimitsTest.cpu;
+import static it.unimib.datai.nanofaas.controlplane.registry.DesiredLimitsTest.managed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,34 +36,34 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The one way a CPU limit reaches a backend: fenced, validated and saved before it is applied. */
-class ManagedCpuControlTest {
-    private final ManagedDeploymentProvider provider = DesiredCpuTest.provider();
+/** The one way new limits reach a backend: fenced, validated and saved before they are applied. */
+class ManagedResourceControlTest {
+    private final ManagedDeploymentProvider provider = DesiredLimitsTest.provider();
     private final FunctionRegistry registry = spy(RegistryFixtures.registry());
     private final FunctionCapacityRegistry capacities = new FunctionCapacityRegistry();
     private final FunctionOperationLocks locks = new FunctionOperationLocks();
     private final ManagedDeploymentCoordinator coordinator = new ManagedDeploymentCoordinator(
-            DesiredCpuTest.resolver(provider), registry, locks, capacities,
+            DesiredLimitsTest.resolver(provider), registry, locks, capacities,
             ReplicaStatusSnapshot.withoutRefreshCapacity(InstantSource.system()));
     private final FunctionService service = RegistryFixtures.functionService(registry,
-            new FunctionDefaults(1_000, 1, 1, 0), _ -> { }, List.of(), DesiredCpuTest.resolver(provider), locks, coordinator);
+            new FunctionDefaults(1_000, 1, 1, 0), _ -> { }, List.of(), DesiredLimitsTest.resolver(provider), locks, coordinator);
     private final ManagedDeploymentTarget target = new ManagedDeploymentTarget("fn", "local");
 
     @BeforeEach
     void setUp() {
-        when(provider.supportsCpuControl()).thenReturn(true);
+        when(provider.supportsResourceControl()).thenReturn(true);
         capacities.register("fn", 4);
         registry.put(managed("fn"));
     }
 
     @Test
     void theLimitIsSavedBeforeItIsApplied() {
-        assertThat(coordinator.setCpu(capacities.activeGeneration("fn"), target, cpu("1.50"))).isTrue();
+        assertThat(coordinator.setResources(capacities.activeGeneration("fn"), target, limits("1.50", null))).isTrue();
 
         var order = inOrder(registry, provider);
         order.verify(registry).put(argThat((RegisteredFunction function) ->
                 cpu("1.5").equals(function.deploymentMetadata().desiredCpu())));
-        order.verify(provider).setCpu("fn", cpu("1.5"));
+        order.verify(provider).setResources("fn", limits("1.5", 256));
     }
 
     @Test
@@ -70,14 +72,14 @@ class ManagedCpuControlTest {
         capacities.remove("fn");
         capacities.register("fn", 4);
 
-        assertThat(coordinator.setCpu(retired, target, cpu("2"))).isFalse();
+        assertThat(coordinator.setResources(retired, target, limits("2", null))).isFalse();
         assertUntouched();
     }
 
     @Test
     void aFunctionOnAnotherBackendIsNotTouched() {
-        assertThat(coordinator.setCpu(capacities.activeGeneration("fn"),
-                new ManagedDeploymentTarget("fn", "k8s"), cpu("2"))).isFalse();
+        assertThat(coordinator.setResources(capacities.activeGeneration("fn"),
+                new ManagedDeploymentTarget("fn", "k8s"), limits("2", null))).isFalse();
         assertUntouched();
     }
 
@@ -86,18 +88,18 @@ class ManagedCpuControlTest {
         var generation = capacities.activeGeneration("fn");
         assertThat(coordinator.acquireReplicaLease(generation, "one-shot", Duration.ofMinutes(1))).isPresent();
 
-        assertThatThrownBy(() -> coordinator.setCpu(generation, target, cpu("2")))
+        assertThatThrownBy(() -> coordinator.setResources(generation, target, limits("2", null)))
                 .isInstanceOf(ReplicaOwnershipException.class);
-        assertThatThrownBy(() -> service.setCpu("fn", cpu("2"))).isInstanceOf(ReplicaOwnershipException.class);
+        assertThatThrownBy(() -> service.setResources("fn", limits("2", null))).isInstanceOf(ReplicaOwnershipException.class);
         assertUntouched();
     }
 
     @Test
     void aBackendWithoutSupportRefusesBeforeAnythingIsSaved() {
-        when(provider.supportsCpuControl()).thenReturn(false);
+        when(provider.supportsResourceControl()).thenReturn(false);
 
-        assertThatThrownBy(() -> service.setCpu("fn", cpu("2"))).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> service.getCpuStatus("fn")).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> service.setResources("fn", limits("2", null))).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> service.getResourceStatus("fn")).isInstanceOf(UnsupportedOperationException.class);
         assertUntouched();
     }
 
@@ -105,7 +107,7 @@ class ManagedCpuControlTest {
     void anInvalidLimitIsRefusedBeforeAnythingIsSaved() {
         // 0.25 is the declared request.
         for (String limit : List.of("0", "-1", "0.25", "1.0001")) {
-            assertThatIllegalArgumentException().isThrownBy(() -> service.setCpu("fn", cpu(limit)));
+            assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits(limit, null)));
         }
         assertUntouched();
     }
@@ -113,9 +115,9 @@ class ManagedCpuControlTest {
     /** Saved, it would fail every replica started later, and with them the restore after a restart. */
     @Test
     void aLimitTheBackendCanNeverApplyIsRefusedBeforeAnythingIsSaved() {
-        doThrow(new IllegalArgumentException("above the host's CPUs")).when(provider).validateCpu(cpu("8"));
+        doThrow(new IllegalArgumentException("above the host's CPUs")).when(provider).validateLimits("fn", limits("8", 256));
 
-        assertThatIllegalArgumentException().isThrownBy(() -> service.setCpu("fn", cpu("8")));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits("8", null)));
         assertUntouched();
     }
 
@@ -123,27 +125,61 @@ class ManagedCpuControlTest {
     void aFunctionWithoutADeclaredLimitIsRefused() {
         registry.put(new RegisteredFunction(managed("fn").spec().withResources(null), managed("fn").deploymentMetadata()));
 
-        assertThatIllegalArgumentException().isThrownBy(() -> service.setCpu("fn", cpu("2")));
-        assertThatIllegalArgumentException().isThrownBy(() -> service.getCpuStatus("fn"));
-        verify(provider, never()).setCpu(any(), any());
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits("2", null)));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.getResourceStatus("fn"));
+        verify(provider, never()).setResources(any(), any());
     }
 
     @Test
     void theSameRequestAfterAFailureIsAppliedAgainWithoutAnotherCatalogWrite() {
-        doThrow(new IllegalStateException("runtime down")).doNothing().when(provider).setCpu("fn", cpu("2"));
+        doThrow(new IllegalStateException("runtime down")).doNothing().when(provider).setResources("fn", limits("2", 256));
 
-        assertThatThrownBy(() -> service.setCpu("fn", cpu("2"))).hasMessage("runtime down");
+        assertThatThrownBy(() -> service.setResources("fn", limits("2", null))).hasMessage("runtime down");
         assertThat(desiredCpu()).isEqualTo(cpu("2"));
-        assertThat(service.setCpu("fn", cpu("2"))).contains(cpu("2"));
+        assertThat(service.setResources("fn", limits("2", null))).contains(limits("2", 256));
 
-        verify(provider, times(2)).setCpu("fn", cpu("2"));
+        verify(provider, times(2)).setResources("fn", limits("2", 256));
         verify(registry, times(1)).put(argThat((RegisteredFunction function) ->
                 function.deploymentMetadata().desiredCpu() != null));
     }
 
     @Test
+    void aLimitLeftOutReachesTheBackendAsItIsInForceAndNotAsDeclared() {
+        assertThat(service.setResources("fn", limits(null, 512))).contains(limits("1", 512));
+        assertThat(service.setResources("fn", limits("2", null))).contains(limits("2", 512));
+
+        var order = inOrder(provider);
+        order.verify(provider).setResources("fn", limits("1", 512));
+        order.verify(provider).validateLimits("fn", limits("2", 512));
+        order.verify(provider).setResources("fn", limits("2", 512));
+        assertThat(service.get("fn").orElseThrow().resources()).isEqualTo(managed("fn").spec().resources());
+    }
+
+    /** Nothing is half accepted: with one invalid value the other is not saved either. */
+    @Test
+    void oneInvalidLimitRefusesBoth() {
+        // 128 is the declared memory request.
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits("2", 128)));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits("0", 512)));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits(null, null)));
+        assertUntouched();
+    }
+
+    @Test
+    void aFunctionThatDeclaresOneLimitChangesThatOneAlone() {
+        registry.put(new RegisteredFunction(managed("fn").spec().withResources(
+                new ResourceSpec(null, new ResourceQuantity(null, 256))), managed("fn").deploymentMetadata()));
+        when(provider.getResourceStatus("fn")).thenReturn(new ResourceStatus(limits(null, 512), 1, 1));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("fn", limits("2", 512)));
+        assertThat(service.setResources("fn", limits(null, 512))).contains(limits(null, 512));
+        assertThat(service.getResourceStatus("fn")).contains(new ResourceStatus(limits(null, 512), 1, 1));
+        verify(provider, times(1)).setResources("fn", limits(null, 512));
+    }
+
+    @Test
     void scalingAfterwardsKeepsTheLimit() {
-        service.setCpu("fn", cpu("2"));
+        service.setResources("fn", limits("2", null));
         service.setReplicas("fn", 3);
 
         assertThat(desiredCpu()).isEqualTo(cpu("2"));
@@ -153,7 +189,7 @@ class ManagedCpuControlTest {
     /** The backend is already gone when the catalog refuses the delete: what is rebuilt is what ran. */
     @Test
     void aRemovalThatCannotBeSavedRebuildsTheReplicasWithTheirLimit() {
-        service.setCpu("fn", cpu("2"));
+        service.setResources("fn", limits("2", null));
         doThrow(new IllegalStateException("disk full")).when(registry).removeRegistered("fn");
         when(provider.reconcile(any(), anyInt(), any())).thenReturn(new ProvisionResult(null, "local", Map.of()));
 
@@ -165,12 +201,12 @@ class ManagedCpuControlTest {
 
     /** The unfinished rollout is retried with the same PATCH, which must reach the backend again. */
     @Test
-    void neitherCpuNorScaleCancelsAnUnfinishedUpdate() {
+    void neitherLimitsNorScaleCancelAnUnfinishedUpdate() {
         var update = new FunctionUpdateRequest(null, null, null, null, "img:2", null);
         doThrow(new IllegalStateException("half rolled out")).doNothing().when(provider).updateSpec(any());
         assertThatThrownBy(() -> service.update("fn", update)).isInstanceOf(FunctionApplicationPendingException.class);
 
-        service.setCpu("fn", cpu("2"));
+        service.setResources("fn", limits("2", null));
         service.setReplicas("fn", 3);
         assertThat(service.updatePending("fn")).isTrue();
         assertThat(service.update("fn", update)).isPresent();
@@ -181,10 +217,10 @@ class ManagedCpuControlTest {
 
     @Test
     void theStatusIsTheOneTheBackendReports() {
-        when(provider.getCpuStatus("fn")).thenReturn(new CpuStatus(cpu("2"), 3, 1));
+        when(provider.getResourceStatus("fn")).thenReturn(new ResourceStatus(limits("2", 512), 3, 1));
 
-        assertThat(service.getCpuStatus("fn")).contains(new CpuStatus(cpu("2"), 3, 1));
-        assertThat(coordinator.getCpuStatus(target)).isEqualTo(new CpuStatus(cpu("2"), 3, 1));
+        assertThat(service.getResourceStatus("fn")).contains(new ResourceStatus(limits("2", 512), 3, 1));
+        assertThat(coordinator.getResourceStatus(target)).isEqualTo(new ResourceStatus(limits("2", 512), 3, 1));
     }
 
     @Test
@@ -192,15 +228,20 @@ class ManagedCpuControlTest {
         registry.put(RegisteredFunction.nonManaged(managed("external").spec()
                 .withEndpoint("http://external", ExecutionMode.EXTERNAL)));
 
-        assertThat(service.setCpu("missing", cpu("2"))).isEmpty();
-        assertThat(service.getCpuStatus("missing")).isEmpty();
-        assertThatIllegalArgumentException().isThrownBy(() -> service.setCpu("external", cpu("2")));
-        assertThatIllegalArgumentException().isThrownBy(() -> service.getCpuStatus("external"));
+        assertThat(service.setResources("missing", limits("2", null))).isEmpty();
+        assertThat(service.getResourceStatus("missing")).isEmpty();
+        assertThatIllegalArgumentException().isThrownBy(() -> service.setResources("external", limits("2", null)));
+        assertThatIllegalArgumentException().isThrownBy(() -> service.getResourceStatus("external"));
     }
 
     private void assertUntouched() {
         assertThat(desiredCpu()).isNull();
-        verify(provider, never()).setCpu(any(), any());
+        assertThat(registry.getRegistered("fn").orElseThrow().deploymentMetadata().desiredMemoryMiB()).isNull();
+        verify(provider, never()).setResources(any(), any());
+    }
+
+    private static ResourceQuantity limits(String cpu, Integer memoryMiB) {
+        return new ResourceQuantity(cpu == null ? null : cpu(cpu), memoryMiB);
     }
 
     private BigDecimal desiredCpu() {

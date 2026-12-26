@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.deploymentproviderapi;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 
-import java.math.BigDecimal;
 import java.util.Map;
 
 public interface ManagedDeploymentProvider {
@@ -106,36 +106,42 @@ public interface ManagedDeploymentProvider {
         return new ReplicaStatus(readyReplicas, readyReplicas);
     }
 
-    /** True when this backend can change the CPU limit of replicas that already run. */
-    default boolean supportsCpuControl() {
+    /** True when this backend can change the CPU and memory limits of replicas that already run. */
+    default boolean supportsResourceControl() {
         return false;
     }
 
     /**
-     * Rejects a limit this backend already knows it can never apply. Called before the limit is
-     * saved: a saved limit also applies to every replica started later, so one that cannot be
-     * applied would keep the function from starting any.
+     * Rejects limits this backend already knows it can never apply. Called before they are saved:
+     * saved limits also apply to every replica started later, so ones that cannot be applied would
+     * keep the function from starting any.
      *
-     * @throws IllegalArgumentException when no replica can have {@code cpuLimit}
+     * @throws IllegalArgumentException when no replica of the function can have {@code limits}
      */
-    default void validateCpu(BigDecimal cpuLimit) {
+    default void validateLimits(String functionName, ResourceQuantity limits) {
         // No limit is known to be impossible by default.
     }
 
     /**
-     * Gives every replica, present and future, the CPU limit {@code cpuLimit} in cores without
-     * restarting any of them: a backend that cannot do that must not claim
-     * {@link #supportsCpuControl()}. The rule for the CPU request is
-     * {@link it.unimib.datai.nanofaas.common.model.ResourceSpec#withCpuLimit}. Called under the
-     * function's operation lock, with a limit already validated and saved. Repeating a call must
-     * apply the limit again: that is how a caller recovers from a failure.
+     * Gives every replica, present and future, {@code limits} without restarting any of them: a
+     * backend that cannot do that must not claim {@link #supportsResourceControl()}. They are all
+     * the limits in force, changed or not; one the function does not declare is null. The rule for
+     * the requests is {@link it.unimib.datai.nanofaas.common.model.ResourceSpec#withLimits}.
+     *
+     * <p>A replica that holds as much memory as the new limit, or more, must not be lowered to it:
+     * the kernel would kill it. Such a replica keeps its CPU too, and does not count as applied.</p>
+     *
+     * <p>Called under the function's operation lock, with limits already validated and saved.
+     * Repeating a call must apply them again: that is how a caller recovers from a failure.</p>
      */
-    default void setCpu(String functionName, BigDecimal cpuLimit) {
-        throw new UnsupportedOperationException("Backend '" + backendId() + "' cannot change the CPU of running replicas");
+    default void setResources(String functionName, ResourceQuantity limits) {
+        throw new UnsupportedOperationException("Backend '" + backendId()
+                + "' cannot change the resources of running replicas");
     }
 
     /** What the replicas run with now, read from the backend. */
-    default CpuStatus getCpuStatus(String functionName) {
-        throw new UnsupportedOperationException("Backend '" + backendId() + "' cannot change the CPU of running replicas");
+    default ResourceStatus getResourceStatus(String functionName) {
+        throw new UnsupportedOperationException("Backend '" + backendId()
+                + "' cannot change the resources of running replicas");
     }
 }

@@ -62,21 +62,75 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void updateCpu_changesOnlyTheCpuOfARunningContainer() {
+    void updateResources_changesCpuMemoryAndSwapOfARunningContainerAtOnce() {
+        var both = new ResourceSpec(
+                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.5"), 512));
+        for (boolean strict : new boolean[]{false, true}) {
+            var client = mock(DockerClient.class);
+            var update = mock(com.github.dockerjava.api.command.UpdateContainerCmd.class, RETURNS_SELF);
+            when(client.updateContainerCmd("nanofaas-echo-r1")).thenReturn(update);
+            var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080, strict);
+
+            adapter.updateResources("nanofaas-echo-r1", both);
+
+            assertThat(adapter.supportsResourceUpdate()).isTrue();
+            verify(update).withCpuShares(256);
+            verify(update).withNanoCPUs(1_500_000_000L);
+            verify(update).withMemory(512L << 20);
+            // Docker refuses to raise the memory above the swap limit; twice is its own default.
+            verify(update).withMemorySwap(strict ? 512L << 20 : 1024L << 20);
+            verify(update).exec();
+            verify(update).close();
+            org.mockito.Mockito.verifyNoMoreInteractions(update);
+        }
+    }
+
+    @Test
+    void updateResources_leavesALimitThatIsNotDeclaredAlone() {
         var client = mock(DockerClient.class);
         var update = mock(com.github.dockerjava.api.command.UpdateContainerCmd.class, RETURNS_SELF);
         when(client.updateContainerCmd("nanofaas-echo-r1")).thenReturn(update);
         var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
 
-        adapter.updateCpu("nanofaas-echo-r1", new ResourceSpec(
-                new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.5"), 512)));
+        adapter.updateResources("nanofaas-echo-r1", new ResourceSpec(null, new ResourceQuantity(BigDecimal.ONE, null)));
+        adapter.updateResources("nanofaas-echo-r1", new ResourceSpec(null, new ResourceQuantity(null, 512)));
 
-        assertThat(adapter.supportsCpuUpdate()).isTrue();
-        verify(update).withCpuShares(256);
-        verify(update).withNanoCPUs(1_500_000_000L);
-        verify(update).exec();
-        verify(update).close();
+        verify(update).withNanoCPUs(1_000_000_000L);
+        verify(update).withMemory(512L << 20);
+        verify(update).withMemorySwap(1024L << 20);
+        verify(update, org.mockito.Mockito.times(2)).exec();
+        verify(update, org.mockito.Mockito.times(2)).close();
         org.mockito.Mockito.verifyNoMoreInteractions(update);
+    }
+
+    @Test
+    void memoryUsageBytes_isWhatTheDaemonCountsAndNeverAGuess() {
+        var http = mock(com.github.dockerjava.transport.DockerHttpClient.class);
+        var response = mock(com.github.dockerjava.transport.DockerHttpClient.Response.class);
+        var request = ArgumentCaptor.forClass(com.github.dockerjava.transport.DockerHttpClient.Request.class);
+        when(http.execute(request.capture())).thenReturn(response);
+        when(response.getStatusCode()).thenReturn(200);
+        var adapter = new DockerJavaContainerRuntimeAdapter(com.github.dockerjava.core.DockerClientImpl.getInstance(
+                com.github.dockerjava.core.DefaultDockerClientConfig.createDefaultConfigBuilder().build(), http),
+                null, null, "127.0.0.1", () -> 18080);
+
+        when(response.getBody()).thenReturn(body("{\"memory_stats\":{\"usage\":5664768,\"limit\":67108864}}"));
+        assertThat(adapter.memoryUsageBytes("nanofaas-echo-r1")).isEqualTo(5_664_768L);
+        assertThat(request.getValue().path()).isEqualTo("/containers/nanofaas-echo-r1/stats?stream=false&one-shot=true");
+
+        // What a stopped container answers.
+        when(response.getBody()).thenReturn(body("{\"memory_stats\":{}}"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
+        when(response.getStatusCode()).thenReturn(404);
+        when(response.getBody()).thenReturn(body("{\"message\":\"No such container: x\"}"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("No such container");
+        verify(response, org.mockito.Mockito.times(3)).close();
+    }
+
+    private static java.io.InputStream body(String json) {
+        return new java.io.ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Test

@@ -16,7 +16,7 @@ import java.io.IOException;
 public record ControlPlaneCapabilities(
         boolean functionUpdate,
         boolean replicas,
-        boolean cpu,
+        boolean resources,
         boolean asyncInvocation,
         boolean buildMetadata,
         boolean runtimeConfig
@@ -30,8 +30,8 @@ public record ControlPlaneCapabilities(
                     has(paths, "/v1/functions/{name}", "patch"),
                     has(paths, "/v1/functions/{name}/replicas", "get")
                             && has(paths, "/v1/functions/{name}/replicas", "put"),
-                    has(paths, "/v1/functions/{name}/cpu", "get")
-                            && has(paths, "/v1/functions/{name}/cpu", "put"),
+                    has(paths, "/v1/functions/{name}/resources", "get")
+                            && has(paths, "/v1/functions/{name}/resources", "put"),
                     paths.path("/v1/functions/{name}:enqueue")
                             .path("post").path("responses").has("202"),
                     has(paths, "/modules/build-metadata", "get"),

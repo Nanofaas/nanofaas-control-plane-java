@@ -34,8 +34,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The CPU limit set on a running function: where it is kept and who gets to see it. */
-class DesiredCpuTest {
+/** The limits set on a running function: where they are kept and who gets to see them. */
+class DesiredLimitsTest {
     private static final ProvisionResult RECONCILED = new ProvisionResult(null, "local", Map.of("object", "new"));
 
     // As strict as the mapper application.yml configures.
@@ -45,7 +45,7 @@ class DesiredCpuTest {
 
     @Test
     void theCatalogKeepsTheDesiredCpuBesideTheDeclaredOne() {
-        RegisteredFunction changed = managed("fn").withDesiredCpu(cpu("1.5"));
+        RegisteredFunction changed = managed("fn").withLimits(new ResourceQuantity(cpu("1.5"), null));
 
         RegisteredFunction loaded = codec.decode(codec.encodeValidated(List.of(changed))).getFirst();
 
@@ -55,17 +55,44 @@ class DesiredCpuTest {
     }
 
     @Test
-    void aFunctionWhoseCpuNeverChangedIsWrittenAsBefore() {
+    void aFunctionWhoseLimitsNeverChangedIsWrittenAsBefore() {
         String json = new String(codec.encodeValidated(List.of(managed("fn"))), StandardCharsets.UTF_8);
 
         // An earlier control plane refuses unknown fields: it must still load such a catalog.
-        assertThat(json).doesNotContain("desiredCpu").doesNotContain("effectiveSpec");
+        assertThat(json).doesNotContain("desiredCpu").doesNotContain("desiredMemoryMiB").doesNotContain("effectiveSpec");
         assertThat(codec.decode(json.getBytes(StandardCharsets.UTF_8))).containsExactly(managed("fn"));
     }
 
     @Test
+    void onlyTheLimitThatChangedIsWritten() {
+        RegisteredFunction cpuOnly = managed("fn").withLimits(new ResourceQuantity(cpu("2"), null));
+        RegisteredFunction memoryOnly = managed("fn").withLimits(new ResourceQuantity(null, 512));
+        RegisteredFunction external = RegisteredFunction.nonManaged(managed("external").spec()
+                .withEndpoint("http://external", ExecutionMode.EXTERNAL));
+
+        // A control plane that knows the CPU alone must still load the first one.
+        assertThat(json(cpuOnly)).contains("\"desiredCpu\":2").doesNotContain("desiredMemoryMiB");
+        assertThat(json(memoryOnly)).contains("\"desiredMemoryMiB\":512").doesNotContain("desiredCpu");
+        assertThat(json(external)).contains("\"desiredReplicas\":null");
+        for (RegisteredFunction function : List.of(cpuOnly, memoryOnly, external)) {
+            assertThat(codec.decode(codec.encodeValidated(List.of(function)))).containsExactly(function);
+        }
+    }
+
+    @Test
+    void aLimitLeftOutStaysAsItIsInForce() {
+        RegisteredFunction changed = managed("fn").withLimits(new ResourceQuantity(null, 512))
+                .withLimits(new ResourceQuantity(cpu("2.0"), null));
+
+        assertThat(changed.effectiveSpec().resources().limits()).isEqualTo(new ResourceQuantity(cpu("2"), 512));
+        assertThat(changed.effectiveSpec().resources().requests()).isEqualTo(new ResourceQuantity(cpu("0.25"), 128));
+        assertThat(changed.withDesiredReplicas(5).withProvisionResult(RECONCILED).effectiveSpec().resources())
+                .isEqualTo(changed.effectiveSpec().resources());
+    }
+
+    @Test
     void scalingAndReconcilingKeepTheDesiredCpu() {
-        RegisteredFunction changed = managed("fn").withDesiredCpu(cpu("2"));
+        RegisteredFunction changed = managed("fn").withLimits(new ResourceQuantity(cpu("2"), null));
 
         assertThat(changed.withDesiredReplicas(5).deploymentMetadata().desiredCpu()).isEqualTo(cpu("2"));
         assertThat(changed.withProvisionResult(RECONCILED).deploymentMetadata().desiredCpu()).isEqualTo(cpu("2"));
@@ -77,23 +104,24 @@ class DesiredCpuTest {
         RegisteredFunction declared = managed("fn");
 
         assertThat(declared.effectiveSpec()).isEqualTo(declared.spec());
-        RegisteredFunction changed = declared.withDesiredCpu(cpu("2"));
+        RegisteredFunction changed = declared.withLimits(new ResourceQuantity(cpu("2"), null));
         assertThat(changed.spec()).isEqualTo(declared.spec());
         assertThat(changed.effectiveSpec()).isEqualTo(
-                declared.spec().withResources(declared.spec().resources().withCpuLimit(cpu("2"))));
+                declared.spec().withResources(declared.spec().resources().withLimits(new ResourceQuantity(cpu("2"), null))));
     }
 
     @Test
-    void onlyAManagedDeploymentHasADesiredCpu() {
+    void onlyAManagedDeploymentHasDesiredLimits() {
         DeploymentMetadata external = DeploymentMetadata.nonManaged(ExecutionMode.EXTERNAL);
 
-        assertThatIllegalArgumentException().isThrownBy(() -> external.withDesiredCpu(cpu("1")));
+        assertThatIllegalArgumentException().isThrownBy(() -> external.withDesiredLimits(cpu("1"), null));
+        assertThatIllegalArgumentException().isThrownBy(() -> external.withDesiredLimits(null, 512));
     }
 
     @Test
     void aRestartReconcilesTowardTheDesiredCpuWhileListenersSeeTheDeclaredSpec() {
         FunctionRegistry registry = RegistryFixtures.registry();
-        registry.put(managed("fn").withDesiredCpu(cpu("2")));
+        registry.put(managed("fn").withLimits(new ResourceQuantity(cpu("2"), null)));
         ManagedDeploymentProvider provider = provider();
         when(provider.reconcile(any(), anyInt(), anyMap())).thenReturn(RECONCILED);
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
@@ -110,7 +138,7 @@ class DesiredCpuTest {
     @Test
     void aPatchOfAnotherFieldHandsTheBackendTheDesiredCpu() {
         FunctionRegistry registry = RegistryFixtures.registry();
-        registry.put(managed("fn").withDesiredCpu(cpu("2")));
+        registry.put(managed("fn").withLimits(new ResourceQuantity(cpu("2"), null)));
         ManagedDeploymentProvider provider = provider();
         FunctionService service = RegistryFixtures.functionService(registry, new FunctionDefaults(1_000, 1, 1, 0),
                 _ -> { }, List.of(), resolver(provider));
@@ -120,6 +148,10 @@ class DesiredCpuTest {
         verify(provider).updateSpec(argThat(spec -> spec.concurrency() == 8 && limitOf(spec).equals(cpu("2"))));
         assertThat(limitOf(updated.spec())).isEqualTo(cpu("1"));
         assertThat(updated.deploymentMetadata().desiredCpu()).isEqualTo(cpu("2"));
+    }
+
+    private String json(RegisteredFunction function) {
+        return new String(codec.encodeValidated(List.of(function)), StandardCharsets.UTF_8);
     }
 
     static RegisteredFunction managed(String name) {

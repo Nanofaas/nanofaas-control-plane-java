@@ -18,6 +18,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -102,19 +103,23 @@ public final class ControlPlaneClient {
         return json.fromJson(response.body(), FunctionDetails.class);
     }
 
-    public Map<String, Object> getCpu(String name) {
-        return cpu("get CPU limit", name, HttpRequest.newBuilder().GET());
+    public Map<String, Object> getResources(String name) {
+        return resources("get resources", name, HttpRequest.newBuilder().GET());
     }
 
-    public Map<String, Object> setCpu(String name, BigDecimal limit) {
-        return cpu("set CPU limit", name, HttpRequest.newBuilder()
+    /** A null limit is left out of the request and stays as it is. */
+    public Map<String, Object> setResources(String name, BigDecimal cpu, Integer memoryMiB) {
+        var limits = new LinkedHashMap<String, Object>();
+        if (cpu != null) limits.put("cpu", cpu);
+        if (memoryMiB != null) limits.put("memoryMiB", memoryMiB);
+        return resources("set resources", name, HttpRequest.newBuilder()
                 .header(CONTENT_TYPE, APPLICATION_JSON)
-                .PUT(HttpRequest.BodyPublishers.ofString(json.toJson(Map.of("limit", limit)))));
+                .PUT(HttpRequest.BodyPublishers.ofString(json.toJson(Map.of("limits", limits)))));
     }
 
-    private Map<String, Object> cpu(String operation, String name, HttpRequest.Builder request) {
+    private Map<String, Object> resources(String operation, String name, HttpRequest.Builder request) {
         HttpResponse<String> resp = send(request
-                .uri(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + "/cpu"))
+                .uri(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + "/resources"))
                 .timeout(Duration.ofSeconds(30))
                 .build());
         if (resp.statusCode() != 200) {
@@ -123,7 +128,7 @@ public final class ControlPlaneClient {
         try {
             return json.mapper().readValue(resp.body(), new TypeReference<>() {});
         } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to parse CPU response", e);
+            throw new IllegalArgumentException("Failed to parse resources response", e);
         }
     }
 

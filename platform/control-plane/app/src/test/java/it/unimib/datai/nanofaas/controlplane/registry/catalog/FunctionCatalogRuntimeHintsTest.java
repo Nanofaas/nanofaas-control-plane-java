@@ -67,4 +67,10 @@ class FunctionCatalogRuntimeHintsTest {
                     .containsAll(accessors);
         }
     }
+
+    @Test
+    void registersTheMixinWhoseAnnotationsTheNativeImageWouldOtherwiseIgnore() {
+        assertThat(registeredMethods(registered(), FunctionCatalogCodec.OptionalLimits.class))
+                .containsExactlyInAnyOrder("desiredCpu", "desiredMemoryMiB");
+    }
 }

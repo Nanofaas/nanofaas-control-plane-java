@@ -5,6 +5,8 @@ import io.nanofaas.containerd.NetworkAttachment;
 import io.nanofaas.containerd.Container;
 import io.nanofaas.containerd.ContainerState;
 import io.nanofaas.containerd.ContainerStatus;
+import io.nanofaas.containerd.ContainerdException;
+import io.nanofaas.containerd.ResourceUpdate;
 import io.nanofaas.containerd.spi.ContainerdClient;
 import io.nanofaas.containerd.spi.Containers;
 import io.nanofaas.containerd.spi.Images;
@@ -74,20 +76,35 @@ class ContainerdRuntimeAdapterTest {
     }
 
     @Test
-    void updateCpuChangesTheCpuOfARunningContainerWithTheValuesItWouldStartWith() {
+    void updateResourcesGivesARunningContainerTheValuesItWouldStartWith() {
         var limit = new ResourceQuantity(new BigDecimal("1.25"), 128);
-        assertThat(adapter.supportsCpuUpdate()).isTrue();
+        assertThat(adapter.supportsResourceUpdate()).isTrue();
 
-        adapter.updateCpu("nanofaas-echo-092c79e8f8-r1",
+        adapter.updateResources("nanofaas-echo-092c79e8f8-r1",
                 new ResourceSpec(new ResourceQuantity(new BigDecimal("0.5"), 64), limit));
-        verify(containers).updateCpu("nanofaas-echo-092c79e8f8-r1", 512, 125_000, 100_000);
+        verify(containers).updateResources("nanofaas-echo-092c79e8f8-r1",
+                new ResourceUpdate(512, 125_000, 100_000, 134_217_728, 67_108_864));
 
-        // Without a request the shares stay as they are.
-        for (var request : new ResourceQuantity[] {null, new ResourceQuantity(null, 64)}) {
-            adapter.updateCpu("nanofaas-echo-092c79e8f8-r2", new ResourceSpec(request, limit));
-        }
-        verify(containers, times(2)).updateCpu("nanofaas-echo-092c79e8f8-r2", 0, 125_000, 100_000);
+        // What is not declared stays as it is.
+        adapter.updateResources("nanofaas-echo-092c79e8f8-r2", new ResourceSpec(null, limit));
+        verify(containers).updateResources("nanofaas-echo-092c79e8f8-r2",
+                new ResourceUpdate(0, 125_000, 100_000, 134_217_728, 0));
+        adapter.updateResources("nanofaas-echo-092c79e8f8-r2",
+                new ResourceSpec(null, new ResourceQuantity(new BigDecimal("1.25"), null)));
+        verify(containers).updateResources("nanofaas-echo-092c79e8f8-r2", new ResourceUpdate(0, 125_000, 100_000, 0, 0));
+        adapter.updateResources("nanofaas-echo-092c79e8f8-r2", new ResourceSpec(null, new ResourceQuantity(null, 128)));
+        verify(containers).updateResources("nanofaas-echo-092c79e8f8-r2", new ResourceUpdate(0, 0, 0, 134_217_728, 0));
         verifyNoMoreInteractions(containers);
+    }
+
+    @Test
+    void memoryUsageComesFromContainerdAndAMissingReadingIsAnError() {
+        when(containers.memoryUsage("nanofaas-echo-092c79e8f8-r1")).thenReturn(5_664_768L)
+                .thenThrow(new ContainerdException("no metrics"));
+
+        assertThat(adapter.memoryUsageBytes("nanofaas-echo-092c79e8f8-r1")).isEqualTo(5_664_768L);
+        assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-092c79e8f8-r1"))
+                .isInstanceOf(ContainerdException.class);
     }
 
     @Test

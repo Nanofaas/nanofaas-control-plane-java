@@ -15,8 +15,12 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
+
+    private static final Pattern MEMORY_USAGE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*([kKMGT]?i?B)");
 
     private final String runtimeAdapter;
     private final CliCommandExecutor executor;
@@ -133,21 +137,8 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                 LocalManagedDeploymentProvider.replicaIndex(spec.containerName()), baseUrl(hostPort), true);
     }
 
-    private static void addCpuFlags(List<String> command, ResourceQuantity requests, ResourceQuantity limits) {
-        if (requests != null && requests.cpu() != null) {
-            int shares = Math.max(2, requests.cpu().multiply(BigDecimal.valueOf(1024))
-                    .setScale(0, RoundingMode.HALF_UP).intValueExact());
-            command.add("--cpu-shares");
-            command.add(Integer.toString(shares));
-        }
-        if (limits != null && limits.cpu() != null) {
-            command.add("--cpus");
-            command.add(limits.cpu().stripTrailingZeros().toPlainString());
-        }
-    }
-
     @Override
-    public boolean supportsCpuUpdate() {
+    public boolean supportsResourceUpdate() {
         return true;
     }
 
@@ -159,14 +150,45 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
         return cpus.matches("[1-9]\\d{0,5}") ? OptionalInt.of(Integer.parseInt(cpus)) : OptionalInt.empty();
     }
 
+    /**
+     * What {@code stats} prints: rounded, and in Docker without the file cache the kernel can drop
+     * at once.
+     */
     @Override
-    public void updateCpu(String containerName, ResourceSpec resources) {
+    public long memoryUsageBytes(String containerName) {
+        ExecutionResult stats = executor.run(List.of(
+                runtimeAdapter, "stats", "--no-stream", "--format", "{{.MemUsage}}", containerName));
+        Matcher usage = MEMORY_USAGE.matcher(stats.output() == null ? "" : stats.output().strip());
+        long bytes = stats.isSuccess() && usage.lookingAt() ? bytes(usage) : 0;
+        // A container that runs holds some memory: zero is what a stopped one prints.
+        if (bytes <= 0) {
+            throw new IllegalStateException("Cannot read the memory of container '" + containerName + "': " + stats.output());
+        }
+        return bytes;
+    }
+
+    /** Docker prints 1.5MiB, Podman 1.573MB. */
+    private static long bytes(Matcher quantity) {
+        int power = "BKMGT".indexOf(Character.toUpperCase(quantity.group(2).charAt(0)));
+        return new BigDecimal(quantity.group(1))
+                .multiply(BigDecimal.valueOf(quantity.group(2).contains("i") ? 1024 : 1000).pow(power))
+                .setScale(0, RoundingMode.CEILING).longValueExact();
+    }
+
+    @Override
+    public void updateResources(String containerName, ResourceSpec resources) {
         List<String> command = new ArrayList<>(List.of(runtimeAdapter, "update"));
-        addCpuFlags(command, resources.requests(), resources.limits());
+        addResourceFlags(command, resources);
+        if (resources.limits().memoryMiB() != null && !strictMemory) {
+            // Docker refuses a memory limit above the swap limit, so both move. Twice the memory is
+            // what the runtime gives a container created without one.
+            command.add("--memory-swap");
+            command.add(2L * resources.limits().memoryMiB() + "m");
+        }
         command.add(containerName);
         ExecutionResult result = executor.run(command);
         if (!result.isSuccess()) {
-            throw new IllegalStateException("Failed to update the CPU of container '" + containerName + "': " + result.output());
+            throw new IllegalStateException("Failed to update the limits of container '" + containerName + "': " + result.output());
         }
     }
 
@@ -176,7 +198,16 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
         }
         ResourceQuantity requests = resources.requests();
         ResourceQuantity limits = resources.limits();
-        addCpuFlags(command, requests, limits);
+        if (requests != null && requests.cpu() != null) {
+            int shares = Math.max(2, requests.cpu().multiply(BigDecimal.valueOf(1024))
+                    .setScale(0, RoundingMode.HALF_UP).intValueExact());
+            command.add("--cpu-shares");
+            command.add(Integer.toString(shares));
+        }
+        if (limits != null && limits.cpu() != null) {
+            command.add("--cpus");
+            command.add(limits.cpu().stripTrailingZeros().toPlainString());
+        }
         if (requests != null && requests.memoryMiB() != null
                 && (limits == null || !requests.memoryMiB().equals(limits.memoryMiB()))) {
             command.add("--memory-reservation");

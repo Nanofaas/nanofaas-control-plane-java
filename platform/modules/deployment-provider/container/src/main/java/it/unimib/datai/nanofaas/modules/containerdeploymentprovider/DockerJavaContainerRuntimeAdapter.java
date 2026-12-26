@@ -15,9 +15,13 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
+import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.core.command.PullImageResultCallback;
+import com.github.dockerjava.transport.DockerHttpClient;
 import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.common.model.ResourceSpec;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -27,6 +31,8 @@ import java.util.Map;
 import java.util.OptionalInt;
 
 final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoCloseable {
+
+    private static final JsonMapper JSON = new JsonMapper();
 
     private final DockerClient client;
 
@@ -149,7 +155,7 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
     }
 
     @Override
-    public boolean supportsCpuUpdate() {
+    public boolean supportsResourceUpdate() {
         return true;
     }
 
@@ -164,12 +170,40 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
     }
 
     @Override
-    public void updateCpu(String containerName, ResourceSpec resources) {
+    public long memoryUsageBytes(String containerName) {
+        // Not statsCmd: docker-java cannot ask for one-shot, and without it the daemon takes a second
+        // to compare two samples.
+        var request = DockerHttpClient.Request.builder().method(DockerHttpClient.Request.Method.GET)
+                .path("/containers/" + containerName + "/stats?stream=false&one-shot=true").build();
+        try (var response = ((DockerClientImpl) client).getHttpClient().execute(request)) {
+            JsonNode body = JSON.readTree(response.getBody());
+            JsonNode usage = body.path("memory_stats").path("usage");
+            if (!usage.canConvertToLong()) {
+                throw new IllegalStateException("Docker does not report the memory of container '" + containerName
+                        + "': " + body.path("message").asString("it is not running"));
+            }
+            return usage.asLong();
+        }
+    }
+
+    @Override
+    public void updateResources(String containerName, ResourceSpec resources) {
+        ResourceQuantity limits = resources.limits();
         try (var update = client.updateContainerCmd(containerName)) {
             if (resources.requests() != null && resources.requests().cpu() != null) {
                 update.withCpuShares(cpuShares(resources.requests().cpu()));
             }
-            update.withNanoCPUs(nanoCpus(resources.limits().cpu())).exec();
+            if (limits.cpu() != null) {
+                update.withNanoCPUs(nanoCpus(limits.cpu()));
+            }
+            if (limits.memoryMiB() != null) {
+                // The reservation never changes: a request that is not the limit stays as declared.
+                long memory = mebibytes(limits.memoryMiB());
+                // Docker refuses a memory limit above the swap limit, so both move. Twice the memory
+                // is what it gives a container created without one.
+                update.withMemory(memory).withMemorySwap(strictMemory ? memory : 2 * memory);
+            }
+            update.exec();
         }
     }
 

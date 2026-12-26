@@ -8,6 +8,7 @@ import io.fabric8.kubernetes.api.model.apps.Deployment;
 import io.fabric8.kubernetes.api.model.discovery.v1.EndpointBuilder;
 import io.fabric8.kubernetes.api.model.discovery.v1.EndpointSliceBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.VersionInfo;
 import io.fabric8.kubernetes.client.server.mock.EnableKubernetesMockClient;
 import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
@@ -17,8 +18,8 @@ import it.unimib.datai.nanofaas.common.model.ResourceSpec;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
-import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ResourceStatus;
 import it.unimib.datai.nanofaas.modules.k8s.config.KubernetesProperties;
 import it.unimib.datai.nanofaas.modules.k8s.dispatch.KubernetesResourceManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,9 +45,7 @@ import static org.mockito.Mockito.when;
  * stored pod keeps its old limit.
  */
 @EnableKubernetesMockClient(crud = true)
-class KubernetesCpuControlTest {
-    private static final BigDecimal TWO = new BigDecimal("2");
-
+class KubernetesResourceControlTest {
     KubernetesClient client;
     KubernetesMockServer server;
 
@@ -71,12 +70,12 @@ class KubernetesCpuControlTest {
         pod("p1", "250m", "1", "1");
         pod("p2", "250m", "1", "1");
 
-        provider.setCpu("echo", new BigDecimal("1.5"));
+        provider.setResources("echo", limits("1.5", 256));
 
         String onlyTheLimit = "{\"spec\":{\"containers\":[{\"name\":\"function\",\"resources\":{\"limits\":{\"cpu\":\"1500m\"}}}]}}";
         assertThat(resizes).containsExactlyInAnyOrder("p1 " + onlyTheLimit, "p2 " + onlyTheLimit);
         assertThat(deployment()).isEqualTo(before);
-        assertThat(provider.supportsCpuControl()).isTrue();
+        assertThat(provider.supportsResourceControl()).isTrue();
     }
 
     @Test
@@ -85,10 +84,88 @@ class KubernetesCpuControlTest {
         provider.provision(spec(null, "1"));
         pod("p1", "1000m", "1", "1");
 
-        provider.setCpu("echo", TWO);
+        provider.setResources("echo", limits("2", 256));
 
         assertThat(resizes).singleElement().asString()
                 .contains("\"limits\":{\"cpu\":\"2\"}").contains("\"requests\":{\"cpu\":\"2\"}");
+    }
+
+    @Test
+    void cpuAndMemoryTravelInOneResize() {
+        provider.provision(spec("0.25", "1"));
+        Deployment before = deployment();
+        podWithMemory("p1", "128Mi", "256Mi", "256Mi");
+        podWithMemory("guaranteed", "256Mi", "256Mi", "256Mi");
+
+        provider.setResources("echo", limits("2", 512));
+
+        assertThat(resizes).containsExactlyInAnyOrder(
+                "p1 {\"spec\":{\"containers\":[{\"name\":\"function\",\"resources\":"
+                        + "{\"limits\":{\"cpu\":\"2\",\"memory\":\"512Mi\"}}}]}}",
+                // Each request follows its own limit: here only the memory's is equal to it.
+                "guaranteed {\"spec\":{\"containers\":[{\"name\":\"function\",\"resources\":"
+                        + "{\"limits\":{\"cpu\":\"2\",\"memory\":\"512Mi\"},\"requests\":{\"memory\":\"512Mi\"}}}]}}");
+        assertThat(deployment()).isEqualTo(before);
+    }
+
+    @Test
+    void onlyTheLimitThePodDoesNotHaveIsSent() {
+        provider.provision(spec("0.25", "1"));
+        podWithMemory("p1", "128Mi", "256Mi", "256Mi");
+
+        provider.setResources("echo", limits("1", 384));
+
+        assertThat(resizes).singleElement().asString().contains("\"limits\":{\"memory\":\"384Mi\"}").doesNotContain("cpu");
+    }
+
+    /** The kubelet leaves the whole resize out while the container holds more than the new limit. */
+    @Test
+    void aPodThatStillHasItsOldMemoryIsNotCountedAsApplied() {
+        provider.provision(spec("0.25", "1"));
+        podWithMemory("done", "128Mi", "192Mi", "192Mi");
+        podWithMemory("in-use", "128Mi", "192Mi", "256Mi");
+
+        provider.setResources("echo", limits("1", 192));
+
+        assertThat(resizes).isEmpty();
+        assertThat(provider.getResourceStatus("echo")).isEqualTo(new ResourceStatus(limits("1", 192), 2, 1));
+    }
+
+    /** Up to 1.33 the API server refuses it: saved, it would be retried forever. */
+    @Test
+    void aClusterThatCannotLowerTheMemoryRefusesItBeforeItIsSaved() {
+        provider.provision(spec("0.25", "1"));
+        podWithMemory("raised", "128Mi", "512Mi", "512Mi");
+        serverVersion("33+");
+
+        // Below the template's 256: a pod born later could never have it.
+        for (int memory : new int[]{192, 255}) {
+            assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", memory)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Kubernetes 1.34").hasMessageContaining("1.33");
+        }
+        // Below what a running pod has.
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", 384)))
+                .isInstanceOf(IllegalArgumentException.class);
+        provider.validateLimits("echo", limits("2", 512));
+        provider.validateLimits("echo", limits("2", 1024));
+        provider.validateLimits("echo", limits("2", null));
+
+        serverVersion("34");
+        provider.validateLimits("echo", limits("1", 192));
+    }
+
+    @Test
+    void aFunctionThatDeclaresMemoryAloneIsResizedAndRestoredByItsMemory() {
+        provider.provision(memoryOnly(256));
+        podWithMemory("p1", "128Mi", "256Mi", "256Mi");
+
+        provider.setResources("echo", limits(null, 512));
+        assertThat(resizes).singleElement().asString().contains("\"limits\":{\"memory\":\"512Mi\"}").doesNotContain("cpu");
+        assertThat(provider.getResourceStatus("echo")).isEqualTo(new ResourceStatus(limits(null, 512), 1, 0));
+
+        resizes.clear();
+        restartWith(memoryOnly(512));
+        awaitResizeOf("p1", "\"memory\":\"512Mi\"");
     }
 
     @Test
@@ -99,10 +176,10 @@ class KubernetesCpuControlTest {
                 .editStatus().withPhase("Succeeded").endStatus().build()).create();
         resizable("finished");
 
-        provider.setCpu("echo", TWO);
+        provider.setResources("echo", limits("2", 256));
 
         assertThat(resizes).isEmpty();
-        assertThat(provider.getCpuStatus("echo")).isEqualTo(new CpuStatus(TWO, 1, 1));
+        assertThat(provider.getResourceStatus("echo")).isEqualTo(new ResourceStatus(limits("2", 256), 1, 1));
     }
 
     @Test
@@ -113,7 +190,7 @@ class KubernetesCpuControlTest {
         server.expect().get().withPath("/api/v1/namespaces/default/pods/gone").andReturn(404, "not found").always();
         pod("p1", "250m", "1", "1");
 
-        provider.setCpu("echo", TWO);
+        provider.setResources("echo", limits("2", 256));
 
         assertThat(resizes).singleElement().asString().startsWith("p1 ");
     }
@@ -131,7 +208,7 @@ class KubernetesCpuControlTest {
                 .withCode(403).withStatus("Failure").withMessage("pods \"p1\" cannot be read").build()).always();
         pod("p2", "250m", "1", "1");
 
-        assertThatThrownBy(() -> provider.setCpu("echo", TWO))
+        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1 of 2")
                 .hasMessageEndingWith("pods \"p1\" cannot be read");
 
@@ -144,7 +221,7 @@ class KubernetesCpuControlTest {
         client.resource(build("p1", "250m", "1", "1")).create();
         server.expect().patch().withPath(resizePath("p1")).andReturn(404, "not found").always();
 
-        assertThatThrownBy(() -> provider.setCpu("echo", TWO))
+        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Kubernetes 1.33");
     }
 
@@ -156,7 +233,7 @@ class KubernetesCpuControlTest {
                 + " cannot patch resource \"pods/resize\" in API group \"\" in the namespace \"nf\"");
         pod("p2", "250m", "1", "1");
 
-        assertThatThrownBy(() -> provider.setCpu("echo", TWO))
+        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Role needs the patch verb")
                 .hasMessageContaining("1 of 2");
 
@@ -172,8 +249,8 @@ class KubernetesCpuControlTest {
                 + " requested: 100000, allocatable: 4000";
         refuse("p1", reason);
 
-        assertThatThrownBy(() -> provider.setCpu("echo", new BigDecimal("100")))
-                .isInstanceOf(IllegalStateException.class).hasMessageEndingWith("was not changed: " + reason);
+        assertThatThrownBy(() -> provider.setResources("echo", limits("100", 256)))
+                .isInstanceOf(IllegalStateException.class).hasMessageEndingWith("were not changed: " + reason);
     }
 
     @Test
@@ -183,13 +260,13 @@ class KubernetesCpuControlTest {
         pod("deferred", "250m", "2", "1");
         pod("starting", "250m", "2", null);
 
-        assertThat(provider.getCpuStatus("echo")).isEqualTo(new CpuStatus(TWO, 3, 1));
+        assertThat(provider.getResourceStatus("echo")).isEqualTo(new ResourceStatus(limits("2", 256), 3, 1));
     }
 
     @Test
     void aPodBornLaterIsResizedWhenItsEndpointAppears() {
         provider.provision(spec("0.25", "1"));
-        provider.setCpu("echo", TWO);
+        provider.setResources("echo", limits("2", 256));
         pod("late", "250m", "1", "1");
         assertThat(resizes).isEmpty();
 
@@ -202,7 +279,7 @@ class KubernetesCpuControlTest {
     @Test
     void aChangeDuringThePassOverNewPodsHasTheLastWord() throws Exception {
         provider.provision(spec("0.25", "1"));
-        provider.setCpu("echo", TWO);
+        provider.setResources("echo", limits("2", 256));
         pod("late", "250m", "1", "1");
         var passStarted = new CountDownLatch(1);
         var finishPass = new CountDownLatch(1);
@@ -219,7 +296,7 @@ class KubernetesCpuControlTest {
         endpoint("10.0.0.9");
         assertThat(passStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
-        var change = Thread.startVirtualThread(() -> provider.setCpu("echo", new BigDecimal("3")));
+        var change = Thread.startVirtualThread(() -> provider.setResources("echo", limits("3", 256)));
         change.join(Duration.ofMillis(300));
         finishPass.countDown();
         change.join();
@@ -231,7 +308,7 @@ class KubernetesCpuControlTest {
     }
 
     @Test
-    void aFunctionWhoseCpuNeverChangedIsLeftToItsTemplate() throws Exception {
+    void aFunctionWhoseLimitsNeverChangedIsLeftToItsTemplate() throws Exception {
         provider.provision(spec("0.25", "1"));
         pod("p1", "250m", "3", "3");
 
@@ -269,8 +346,8 @@ class KubernetesCpuControlTest {
 
     @Test
     void aFunctionThisProcessDoesNotOwnIsAnError() {
-        assertThatThrownBy(() -> provider.setCpu("echo", TWO)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> provider.getCpuStatus("echo")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256))).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> provider.getResourceStatus("echo")).isInstanceOf(IllegalStateException.class);
     }
 
     private void restartWith(FunctionSpec spec) {
@@ -283,6 +360,25 @@ class KubernetesCpuControlTest {
     private void pod(String name, String request, String limit, String applied) {
         client.resource(build(name, request, limit, applied)).create();
         resizable(name);
+    }
+
+    /** A pod at one CPU, with this memory asked for and this memory in its cgroup. */
+    private void podWithMemory(String name, String request, String limit, String applied) {
+        client.resource(new PodBuilder(build(name, "250m", "1", "1"))
+                .editSpec().editMatchingContainer(container -> "function".equals(container.getName())).editResources()
+                .addToRequests("memory", new Quantity(request)).addToLimits("memory", new Quantity(limit))
+                .endResources().endContainer().endSpec()
+                .editStatus().editContainerStatus(0).editResources().addToLimits("memory", new Quantity(applied))
+                .endResources().endContainerStatus().endStatus().build()).create();
+        resizable(name);
+    }
+
+    private void serverVersion(String minor) {
+        server.setVersionInfo(new VersionInfo.Builder().withMajor("1").withMinor(minor).build());
+    }
+
+    private static ResourceQuantity limits(String cpu, Integer memoryMiB) {
+        return new ResourceQuantity(cpu == null ? null : new BigDecimal(cpu), memoryMiB);
     }
 
     private void refuse(String pod, String message) {
@@ -315,7 +411,7 @@ class KubernetesCpuControlTest {
                 .endContainerStatus().endStatus();
         if (applied == null) return pod.build();
         return pod.editStatus().editContainerStatus(0).withNewResources()
-                .addToLimits("cpu", new Quantity(applied)).endResources().endContainerStatus().endStatus().build();
+                .addToLimits("cpu", new Quantity(applied)).addToLimits("memory", new Quantity("256Mi")).endResources().endContainerStatus().endStatus().build();
     }
 
     private Deployment deployment() {
@@ -332,11 +428,15 @@ class KubernetesCpuControlTest {
     }
 
     private void awaitResizeOf(String pod) {
+        awaitResizeOf(pod, "\"cpu\":\"2\"");
+    }
+
+    private void awaitResizeOf(String pod, String value) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (resizes.stream().noneMatch(resize -> resize.startsWith(pod + " ")) && System.nanoTime() < deadline) {
             Thread.onSpinWait();
         }
-        assertThat(resizes).anySatisfy(resize -> assertThat(resize).startsWith(pod + " ").contains("\"cpu\":\"2\""));
+        assertThat(resizes).anySatisfy(resize -> assertThat(resize).startsWith(pod + " ").contains(value));
     }
 
     private void awaitReachable() {
@@ -349,6 +449,10 @@ class KubernetesCpuControlTest {
             }
         }
         throw new AssertionError("the endpoint never reached the pool");
+    }
+
+    private static FunctionSpec memoryOnly(int memoryMiB) {
+        return spec("0.25", "1").withResources(new ResourceSpec(null, limits(null, memoryMiB)));
     }
 
     private static FunctionSpec spec(String request, String limit) {

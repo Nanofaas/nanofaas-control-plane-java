@@ -186,7 +186,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle,AutoCloseable {
         var selected=p.snapshot.identities().keySet();
         if(!selected.containsAll(leases.keySet())) throw new IllegalArgumentException("drain removed functions before changing scope");
         for(var row:p.snapshot.baseProblem().functions()) {
-            var f=function(row.id());var spec=f.spec();var cc=spec.scalingConfig()==null?null:spec.scalingConfig().concurrencyControl();
+            var f=function(row.id());var spec=f.effectiveSpec();var cc=spec.scalingConfig()==null?null:spec.scalingConfig().concurrencyControl();
             if((spec.concurrency()==null || spec.concurrency()<p.snapshot.desiredReplicas().getOrDefault(row.id(),0)) || spec.env()==null || !"true".equals(spec.env().get("NANOFAAS_ONE_SHOT_PROFILE")) || !"1".equals(spec.env().get("NANOFAAS_MAX_CONCURRENT_HANDLERS"))
                 || cc==null || cc.mode()!=ConcurrencyControlMode.STATIC_PER_POD || !Integer.valueOf(1).equals(cc.targetInFlightPerPod()) || spec.scalingConfig().strategy()==ScalingStrategy.HPA
                 || spec.resources()==null || spec.resources().limits()==null || !Long.valueOf(row.memoryMiB()).equals(spec.resources().limits().memoryMiB()==null?null:spec.resources().limits().memoryMiB().longValue())

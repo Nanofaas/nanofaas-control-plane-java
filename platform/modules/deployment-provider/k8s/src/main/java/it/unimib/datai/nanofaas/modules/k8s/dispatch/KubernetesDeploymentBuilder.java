@@ -227,7 +227,7 @@ public class KubernetesDeploymentBuilder {
         return envVars;
     }
 
-    private ResourceRequirementsBuilder buildResources(FunctionSpec spec) {
+    static ResourceRequirementsBuilder buildResources(FunctionSpec spec) {
         ResourceRequirementsBuilder resources = new ResourceRequirementsBuilder();
         if (spec.resources() != null) {
             addResources(resources, spec.resources().requests(), true);
@@ -262,7 +262,7 @@ public class KubernetesDeploymentBuilder {
         }
     }
 
-    static String kubernetesCpu(BigDecimal cores) {
+    private static String kubernetesCpu(BigDecimal cores) {
         BigDecimal normalized = cores.stripTrailingZeros();
         return normalized.scale() <= 0
                 ? normalized.toPlainString()

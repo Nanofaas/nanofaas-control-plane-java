@@ -58,31 +58,36 @@ class DockerJavaContainerRuntimeAdapterIntegrationTest {
     }
 
     @Test
-    void updateCpuReachesTheProcessWithoutRestartingIt() throws Exception {
-        String containerName = "nanofaas-cpu-update-" + UUID.randomUUID();
+    void updateResourcesReachesTheProcessWithoutRestartingIt() throws Exception {
+        String containerName = "nanofaas-resource-update-" + UUID.randomUUID();
         DockerClient client = ContainerDeploymentProviderConfiguration.createDockerClient();
         DockerJavaContainerRuntimeAdapter adapter = new DockerJavaContainerRuntimeAdapter(client);
         assumeTrue(adapter.isAvailable(), "Docker Engine is unavailable");
         pullTestImage(client);
-        var memory = 64;
         try {
             adapter.runContainer(new ContainerInstanceSpec(containerName, TEST_IMAGE,
-                    List.of("sh", "-c", "sleep 30"), Map.of(), resources("0.25", "0.5", memory), null));
+                    List.of("sh", "-c", "sleep 30"), Map.of(), resources("0.25", "0.5", 64), null));
             InspectContainerResponse before = client.inspectContainerCmd(containerName).exec();
+            assertThat(adapter.memoryUsageBytes(containerName)).isBetween(1L, 64L << 20);
 
             int ceiling = adapter.cpuCeiling().orElseThrow();
-            assertThatThrownBy(() -> adapter.updateCpu(containerName, resources("0.25", ceiling + ".001", memory)))
+            assertThatThrownBy(() -> adapter.updateResources(containerName, resources("0.25", ceiling + ".001", 64)))
                     .hasMessageContaining("range of CPUs");
-            adapter.updateCpu(containerName, resources("0.25", "0.75", memory));
+            // Up beyond the swap limit the container was created with, then down again.
+            for (int memory : new int[]{256, 32}) {
+                adapter.updateResources(containerName, resources("0.25", "0.75", memory));
 
-            InspectContainerResponse after = client.inspectContainerCmd(containerName).exec();
-            assertThat(after.getHostConfig().getNanoCPUs()).isEqualTo(750_000_000L);
-            assertThat(after.getHostConfig().getCpuShares()).isEqualTo(256);
-            assertThat(after.getHostConfig().getMemory()).isEqualTo(before.getHostConfig().getMemory());
-            assertThat(after.getState().getPidLong()).isEqualTo(before.getState().getPidLong());
-            assertThat(after.getState().getStartedAt()).isEqualTo(before.getState().getStartedAt());
+                InspectContainerResponse after = client.inspectContainerCmd(containerName).exec();
+                assertThat(after.getHostConfig().getNanoCPUs()).isEqualTo(750_000_000L);
+                assertThat(after.getHostConfig().getCpuShares()).isEqualTo(256);
+                assertThat(after.getHostConfig().getMemory()).isEqualTo((long) memory << 20);
+                assertThat(after.getHostConfig().getMemorySwap()).isEqualTo((long) memory << 21);
+                assertThat(after.getState().getPidLong()).isEqualTo(before.getState().getPidLong());
+                assertThat(after.getState().getStartedAt()).isEqualTo(before.getState().getStartedAt());
+            }
         } finally {
             adapter.removeContainer(containerName);
+            assertThatThrownBy(() -> adapter.memoryUsageBytes(containerName)).isInstanceOf(IllegalStateException.class);
             adapter.close();
         }
     }

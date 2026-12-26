@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.registry.catalog;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import jakarta.validation.Validator;
 import tools.jackson.databind.ObjectMapper;
@@ -17,13 +18,7 @@ public final class FunctionCatalogCodec {
     private final Validator validator;
 
     public FunctionCatalogCodec(ObjectMapper objectMapper, Validator validator) {
-        // A null CPU is left out: DeploymentMetadata.desiredCpu is newer than the schema, and a control
-        // plane from before it refuses the unknown field even when it is null. By type and not by
-        // annotation because the contract library that owns the record has no Jackson.
-        this.objectMapper = objectMapper.rebuild()
-                .withConfigOverride(BigDecimal.class, override -> override.setInclude(
-                        JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.NON_NULL)))
-                .build();
+        this.objectMapper = objectMapper.rebuild().addMixIn(DeploymentMetadata.class, OptionalLimits.class).build();
         this.validator = validator;
     }
 
@@ -43,4 +38,16 @@ public final class FunctionCatalogCodec {
         return FunctionCatalogRecords.validateAndSort(functions, spec -> validator.validate(spec).isEmpty());
     }
 
+    /**
+     * The fields of {@link DeploymentMetadata} newer than the schema. A null one is left out: a control
+     * plane from before it refuses the unknown field even when it is null. A mixin because the contract
+     * library that owns the record has no Jackson.
+     */
+    interface OptionalLimits {
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        BigDecimal desiredCpu();
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Integer desiredMemoryMiB();
+    }
 }

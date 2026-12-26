@@ -14,34 +14,34 @@ import java.util.concurrent.Callable;
 
 import static it.unimib.datai.nanofaas.controlplane.api.FunctionController.notFound;
 
-/** The CPU limit of a running function, changed without restarting its replicas. */
+/** The CPU and memory limits of a running function, changed without restarting its replicas. */
 @RestController
-@RequestMapping("/v1/functions/{name}/cpu")
+@RequestMapping("/v1/functions/{name}/resources")
 @Validated
 // ResponseEntity<Object> hides the response records from native AOT inference.
-@RegisterReflectionForBinding({CpuResponse.class, CpuStatusResponse.class})
-public class CpuController {
+@RegisterReflectionForBinding({ResourcesResponse.class, ResourcesStatusResponse.class})
+public class ResourcesController {
     private final FunctionService functionService;
 
-    public CpuController(FunctionService functionService) {
+    public ResourcesController(FunctionService functionService) {
         this.functionService = functionService;
     }
 
     @PutMapping
-    public Mono<ResponseEntity<Object>> setCpu(
+    public Mono<ResponseEntity<Object>> setResources(
             @PathVariable @NotBlank(message = "Function name is required") String name,
-            @Valid @RequestBody CpuRequest request) {
-        return blocking(() -> functionService.setCpu(name, request.limit())
-                .map(limit -> ResponseEntity.ok().<Object>body(new CpuResponse(name, limit)))
+            @Valid @RequestBody ResourcesRequest request) {
+        return blocking(() -> functionService.setResources(name, request.limits())
+                .map(limits -> ResponseEntity.ok().<Object>body(new ResourcesResponse(name, limits)))
                 .orElse(notFound()));
     }
 
     @GetMapping
-    public Mono<ResponseEntity<Object>> getCpu(
+    public Mono<ResponseEntity<Object>> getResources(
             @PathVariable @NotBlank(message = "Function name is required") String name) {
-        return blocking(() -> functionService.getCpuStatus(name)
-                .map(status -> ResponseEntity.ok().<Object>body(new CpuStatusResponse(
-                        name, status.limit(), status.replicas(), status.appliedReplicas())))
+        return blocking(() -> functionService.getResourceStatus(name)
+                .map(status -> ResponseEntity.ok().<Object>body(new ResourcesStatusResponse(
+                        name, status.limits(), status.replicas(), status.appliedReplicas())))
                 .orElse(notFound()));
     }
 
@@ -49,6 +49,6 @@ public class CpuController {
         return FunctionController.blocking(work)
                 .onErrorResume(UnsupportedOperationException.class, ex -> Mono.just(
                         ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).body(
-                                ApiErrorResponses.body("CPU_CONTROL_UNSUPPORTED", ex.getMessage()))));
+                                ApiErrorResponses.body("RESOURCE_CONTROL_UNSUPPORTED", ex.getMessage()))));
     }
 }
