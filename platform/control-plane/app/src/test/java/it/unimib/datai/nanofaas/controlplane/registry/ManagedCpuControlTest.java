@@ -8,6 +8,7 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ReplicaOwnershipException;
 import it.unimib.datai.nanofaas.deploymentproviderapi.CpuStatus;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -15,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
+import java.util.Map;
 
 import static it.unimib.datai.nanofaas.controlplane.registry.DesiredCpuTest.cpu;
 import static it.unimib.datai.nanofaas.controlplane.registry.DesiredCpuTest.managed;
@@ -22,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -145,6 +148,19 @@ class ManagedCpuControlTest {
 
         assertThat(desiredCpu()).isEqualTo(cpu("2"));
         verify(provider).setReplicas("fn", 3);
+    }
+
+    /** The backend is already gone when the catalog refuses the delete: what is rebuilt is what ran. */
+    @Test
+    void aRemovalThatCannotBeSavedRebuildsTheReplicasWithTheirLimit() {
+        service.setCpu("fn", cpu("2"));
+        doThrow(new IllegalStateException("disk full")).when(registry).removeRegistered("fn");
+        when(provider.reconcile(any(), anyInt(), any())).thenReturn(new ProvisionResult(null, "local", Map.of()));
+
+        assertThatThrownBy(() -> service.remove("fn")).hasStackTraceContaining("disk full");
+
+        verify(provider).reconcile(argThat(spec -> cpu("2").equals(spec.resources().limits().cpu())), anyInt(), any());
+        assertThat(service.get("fn").orElseThrow().resources().limits().cpu()).isEqualTo(cpu("1"));
     }
 
     /** The unfinished rollout is retried with the same PATCH, which must reach the backend again. */

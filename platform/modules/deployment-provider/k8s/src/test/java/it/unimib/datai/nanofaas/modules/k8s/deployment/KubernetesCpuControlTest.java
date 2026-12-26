@@ -26,9 +26,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,10 +54,11 @@ class KubernetesCpuControlTest {
     /** "pod body" of every resize the server received. */
     private final List<String> resizes = new CopyOnWriteArrayList<>();
 
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
+
     @BeforeEach
     void setUp() {
-        @SuppressWarnings("unchecked")
-        ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
         when(clients.getObject()).thenReturn(client);
         provider = new KubernetesManagedDeploymentProvider(
                 new KubernetesResourceManager(clients, new KubernetesProperties("default")), clients);
@@ -113,6 +116,26 @@ class KubernetesCpuControlTest {
         provider.setCpu("echo", TWO);
 
         assertThat(resizes).singleElement().asString().startsWith("p1 ");
+    }
+
+    /** Whether the pod is gone or the cluster has no resize is unknown: neither may be claimed. */
+    @Test
+    void aPodThatCannotBeCheckedDoesNotKeepTheOthersFromTheirLimit() {
+        provider.provision(spec("0.25", "1"));
+        client.resource(build("p1", "250m", "1", "1")).create();
+        // The client reads the pod before it patches it; the check comes after.
+        server.expect().get().withPath("/api/v1/namespaces/default/pods/p1")
+                .andReturn(200, build("p1", "250m", "1", "1")).once();
+        server.expect().patch().withPath(resizePath("p1")).andReturn(404, "not found").always();
+        server.expect().get().withPath("/api/v1/namespaces/default/pods/p1").andReturn(403, new StatusBuilder()
+                .withCode(403).withStatus("Failure").withMessage("pods \"p1\" cannot be read").build()).always();
+        pod("p2", "250m", "1", "1");
+
+        assertThatThrownBy(() -> provider.setCpu("echo", TWO))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("1 of 2")
+                .hasMessageEndingWith("pods \"p1\" cannot be read");
+
+        assertThat(resizes).singleElement().asString().startsWith("p2 ");
     }
 
     @Test
@@ -175,6 +198,38 @@ class KubernetesCpuControlTest {
         awaitResizeOf("late");
     }
 
+    /** The pass over new pods is on its own thread: the older limit it read must never land last. */
+    @Test
+    void aChangeDuringThePassOverNewPodsHasTheLastWord() throws Exception {
+        provider.provision(spec("0.25", "1"));
+        provider.setCpu("echo", TWO);
+        pod("late", "250m", "1", "1");
+        var passStarted = new CountDownLatch(1);
+        var finishPass = new CountDownLatch(1);
+        // Asked for by the pass once it has read the limit to apply.
+        when(clients.getObject()).thenAnswer(_ -> {
+            boolean pass = StackWalker.getInstance().walk(frames ->
+                    frames.anyMatch(frame -> frame.getMethodName().contains("resizeNewPods")));
+            if (pass) {
+                passStarted.countDown();
+                finishPass.await(5, TimeUnit.SECONDS);
+            }
+            return client;
+        });
+        endpoint("10.0.0.9");
+        assertThat(passStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+        var change = Thread.startVirtualThread(() -> provider.setCpu("echo", new BigDecimal("3")));
+        change.join(Duration.ofMillis(300));
+        finishPass.countDown();
+        change.join();
+        awaitResizeOf("late");
+
+        // The stored pod keeps its old limit, so later passes repeat the current one.
+        assertThat(resizes.getFirst()).contains("\"cpu\":\"2\"");
+        assertThat(resizes.getLast()).contains("\"cpu\":\"3\"");
+    }
+
     @Test
     void aFunctionWhoseCpuNeverChangedIsLeftToItsTemplate() throws Exception {
         provider.provision(spec("0.25", "1"));
@@ -219,9 +274,6 @@ class KubernetesCpuControlTest {
     }
 
     private void restartWith(FunctionSpec spec) {
-        @SuppressWarnings("unchecked")
-        ObjectProvider<KubernetesClient> clients = mock(ObjectProvider.class);
-        when(clients.getObject()).thenReturn(client);
         new KubernetesManagedDeploymentProvider(
                 new KubernetesResourceManager(clients, new KubernetesProperties("default")), clients)
                 .reconcile(spec, 1, Map.of(ProvisionResult.NAMESPACE, "default",

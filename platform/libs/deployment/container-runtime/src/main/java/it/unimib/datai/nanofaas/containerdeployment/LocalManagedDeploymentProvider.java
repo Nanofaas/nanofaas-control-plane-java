@@ -536,9 +536,12 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     public CpuStatus getCpuStatus(String functionName) {
         FunctionState state = states.get(functionName);
         if (state == null) throw notDeployed(functionName);
+        // The limit first: setCpu marks the replicas before it publishes a new one, so a limit read
+        // here is never newer than the marks read next.
+        BigDecimal limit = state.spec.resources().limits().cpu();
         List<ReplicaState> replicas = List.copyOf(state.replicas.values());
         int applied = (int) replicas.stream().filter(replica -> !state.cpuBehind.contains(replica.containerName())).count();
-        return new CpuStatus(state.spec.resources().limits().cpu(), replicas.size(), applied);
+        return new CpuStatus(limit, replicas.size(), applied);
     }
 
     private void updateCpu(FunctionState state, String containerName) {

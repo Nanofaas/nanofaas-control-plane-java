@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.concurrent.Semaphore;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -93,6 +95,28 @@ class LocalCpuControlTest {
         provider.setCpu("echo", TWO);
         assertThat(provider.getCpuStatus("echo")).isEqualTo(new CpuStatus(TWO, 3, 3));
         assertNoContainerReplaced();
+    }
+
+    /** The status is read without the lifecycle lock, so it can meet a change at any point. */
+    @Test
+    void aStatusReadDuringAChangeNeverCountsReplicasThatDoNotHaveTheLimitYet() throws Exception {
+        provision(3);
+        var updating = new Semaphore(0);
+        doAnswer(_ -> {
+            updating.acquireUninterruptibly();
+            return null;
+        }).when(adapter).updateCpu(any(), any());
+        for (int round = 0; round < 3_000; round++) {
+            BigDecimal limit = round % 2 == 0 ? TWO : new BigDecimal("3");
+            var change = Thread.startVirtualThread(() -> provider.setCpu("echo", limit));
+            CpuStatus seen;
+            do {
+                seen = provider.getCpuStatus("echo");
+            } while (seen.limit().compareTo(limit) != 0);
+            updating.release(3);
+            change.join();
+            assertThat(seen.appliedReplicas()).as("round %d", round).isZero();
+        }
     }
 
     @Test

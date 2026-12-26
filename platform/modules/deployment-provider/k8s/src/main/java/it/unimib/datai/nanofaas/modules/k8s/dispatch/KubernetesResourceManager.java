@@ -458,8 +458,15 @@ public class KubernetesResourceManager {
             try {
                 resize(client, pod.getMetadata().getName(), resources);
             } catch (KubernetesClientException failure) {
-                if (failure.getCode() == 404 && podOf(client, pod).get() == null) continue;   // scaled down meanwhile
-                failures.add(new IllegalStateException(explain(failure), failure));
+                KubernetesClientException cause = failure;
+                if (failure.getCode() == 404) {
+                    try {
+                        if (podOf(client, pod).get() == null) continue;   // scaled down meanwhile
+                    } catch (KubernetesClientException unknown) {
+                        cause = unknown;
+                    }
+                }
+                failures.add(new IllegalStateException(explain(cause), cause));
             }
         }
         if (failures.isEmpty()) return;
