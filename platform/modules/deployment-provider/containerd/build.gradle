@@ -15,12 +15,12 @@ dependencies {
     implementation project(':common')
     implementation project(':deployment-provider-api')
     implementation 'org.springframework.boot:spring-boot-starter'
-    implementation 'io.github.nanofaas:containerd-java-cni:0.26.0'
+    implementation 'io.github.nanofaas:containerd-java-cni:0.27.0'
     implementation 'com.google.protobuf:protobuf-java:4.36.2'
     runtimeOnly 'com.google.protobuf:protobuf-java-util:4.36.2'
 
     testFixturesImplementation 'org.springframework.boot:spring-boot-autoconfigure'
-    testFixturesImplementation 'io.github.nanofaas:containerd-java-cni:0.26.0'
+    testFixturesImplementation 'io.github.nanofaas:containerd-java-cni:0.27.0'
     testFixturesImplementation 'org.mockito:mockito-core'
     testImplementation project(':control-plane')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

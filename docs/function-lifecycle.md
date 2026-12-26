@@ -341,7 +341,7 @@ curl --fail-with-body "$API/v1/functions/greet/cpu"
 |---|---|
 | Docker, Podman | `docker update` or `podman update`. The limit must be at least 0.01 and, on Docker, at most the host's CPU count |
 | Kubernetes | [Pod resize](k8s.md#changing-the-cpu-of-a-running-function), from version 1.33 |
-| Rootless containerd | None: `501 CPU_CONTROL_UNSUPPORTED` |
+| Rootless containerd | containerd's task update. The limit must be at least 0.01 |
 
 An active one-shot lease answers `409 REPLICA_CONTROL_OWNED`: its plan holds for
 the CPU the replicas have. A control plane from before this feature cannot load a

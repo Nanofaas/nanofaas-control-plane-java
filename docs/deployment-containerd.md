@@ -19,8 +19,8 @@ containerd makes explicit-resource catalog round trips safe.
 
 ## Build with published libraries
 
-Gradle resolves `io.github.nanofaas:containerd-java:0.26.0`,
-`io.github.nanofaas:containerd-java-cni:0.26.0`, and the transitive
+Gradle resolves `io.github.nanofaas:containerd-java:0.27.0`,
+`io.github.nanofaas:containerd-java-cni:0.27.0`, and the transitive
 `io.github.nanofaas:libcni-java:0.25.0` from Maven Central without credentials.
 The Java package names remain `io.nanofaas.containerd` and `io.libcni`.
 The [library publishing guide](https://github.com/Nanofaas/libcni-java/blob/master/docs/publishing.md)
@@ -133,7 +133,7 @@ builds with `-PcontainerdMavenLocal=true` and
 `-Dmaven.repo.local=<remote repository>`. Point it at an isolated bootstrap
 output; do not stage an entire personal Maven cache. The runner's staging
 allowlist must include group `io.github.nanofaas`, `containerd-java` and
-`containerd-java-cni` 0.26.0, with `libcni-java` 0.25.0. NanoLab runners whose
+`containerd-java-cni` 0.27.0, with `libcni-java` 0.25.0. NanoLab runners whose
 allowlist still uses the previous groups or versions require an update before
 using the new bootstrap output. The NanoLab scenario
 revision in `dependencies.env` is pinned to the exact scenario checkout used by
@@ -190,7 +190,7 @@ Function images must be pushed to a registry reachable *inside* RootlessKit;
 Docker's local image store is separate. For HTTP endpoints, custom CA trust or
 mirrors, set `nanofaas.containerd.registry-hosts-directory` (environment:
 `NANOFAAS_CONTAINERD_REGISTRYHOSTSDIRECTORY`) to the absolute daemon-side directory
-containing registry-specific `hosts.toml` files. The pinned `containerd-java` 0.26.0
+containing registry-specific `hosts.toml` files. The pinned `containerd-java` 0.27.0
 passes this directory in `OCIRegistry.resolver.host_dir` for Transfer pulls.
 The path must be readable in containerd's filesystem and mount namespace;
 NanoFaaS does not check its existence against the JVM's filesystem. Leaving it
@@ -210,10 +210,12 @@ A positive CPU limit below `0.01` can yield a quota below 1000 microseconds and
 may be rejected by the kernel; the provider does not silently clamp it. Optional
 `cpuset` and `cgroups-path` must fit the delegated rootless cgroup subtree.
 These function limits are separate from the control-plane systemd unit limits.
-They are fixed when a replica starts: this backend cannot
-[change the CPU of a running function](function-lifecycle.md#change-the-cpu-of-a-running-function)
-and answers `501 CPU_CONTROL_UNSUPPORTED`, because the pinned `containerd-java`
-exposes no task update.
+The CPU quota and shares can also
+[change while the function runs](function-lifecycle.md#change-the-cpu-of-a-running-function):
+the provider updates the running task and the container's stored spec, without
+restarting the replica.
+With systemd cgroups the runtime rounds a limit up to a hundredth of a CPU: `0.251`
+becomes `0.26`, both when a replica starts and when the limit changes.
 With systemd cgroups, configure `cgroups-path` as a parent **slice name** such
 as `user.slice`, not a complete OCI scope. The provider derives each scope as
 `<slice>:nanofaas:<client-scope>-<container-id>`, following the

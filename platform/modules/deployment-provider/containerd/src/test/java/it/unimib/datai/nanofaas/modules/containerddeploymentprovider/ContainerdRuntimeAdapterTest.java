@@ -74,6 +74,23 @@ class ContainerdRuntimeAdapterTest {
     }
 
     @Test
+    void updateCpuChangesTheCpuOfARunningContainerWithTheValuesItWouldStartWith() {
+        var limit = new ResourceQuantity(new BigDecimal("1.25"), 128);
+        assertThat(adapter.supportsCpuUpdate()).isTrue();
+
+        adapter.updateCpu("nanofaas-echo-092c79e8f8-r1",
+                new ResourceSpec(new ResourceQuantity(new BigDecimal("0.5"), 64), limit));
+        verify(containers).updateCpu("nanofaas-echo-092c79e8f8-r1", 512, 125_000, 100_000);
+
+        // Without a request the shares stay as they are.
+        for (var request : new ResourceQuantity[] {null, new ResourceQuantity(null, 64)}) {
+            adapter.updateCpu("nanofaas-echo-092c79e8f8-r2", new ResourceSpec(request, limit));
+        }
+        verify(containers, times(2)).updateCpu("nanofaas-echo-092c79e8f8-r2", 0, 125_000, 100_000);
+        verifyNoMoreInteractions(containers);
+    }
+
+    @Test
     void runBracketsIpv6Address() {
         when(containers.networkAttachment("nanofaas-echo-092c79e8f8-r1")).thenReturn(
                 new NetworkAttachment(List.of("fd00::2/64"), List.of(), List.of(), List.of(), null));
