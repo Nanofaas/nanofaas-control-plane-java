@@ -210,10 +210,11 @@ A positive CPU limit below `0.01` can yield a quota below 1000 microseconds and
 may be rejected by the kernel; the provider does not silently clamp it. Optional
 `cpuset` and `cgroups-path` must fit the delegated rootless cgroup subtree.
 These function limits are separate from the control-plane systemd unit limits.
-The CPU quota and shares can also
-[change while the function runs](function-lifecycle.md#change-the-cpu-of-a-running-function):
+These values can also
+[change while the function runs](function-lifecycle.md#change-the-cpu-and-memory-of-a-running-function):
 the provider updates the running task and the container's stored spec, without
-restarting the replica.
+restarting the replica. Before it lowers the memory it reads what the task holds from
+containerd, which needs cgroup v2.
 With systemd cgroups the runtime rounds a limit up to a hundredth of a CPU: `0.251`
 becomes `0.26`, both when a replica starts and when the limit changes.
 With systemd cgroups, configure `cgroups-path` as a parent **slice name** such

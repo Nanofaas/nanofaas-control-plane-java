@@ -15,7 +15,7 @@ control plane with only this provider on the classpath).
 - Service: ClusterIP for internal access.
 - ServiceAccount + RBAC: create/list/watch Deployments, Services, HPAs, Pods;
   get/list/watch EndpointSlices; patch `pods/resize` to
-  [change the CPU of a running function](#changing-the-cpu-of-a-running-function).
+  [change the CPU and memory of a running function](#changing-the-cpu-and-memory-of-a-running-function).
 
 ## Function execution (DEPLOYMENT)
 
@@ -60,13 +60,16 @@ The `container-local` backend uses CPU shares/memory reservation for requests
 and CPU quota/memory limit for limits. See [Function definition](function-definition.md)
 for the resource contract and [catalog recovery](control-plane.md#persistent-function-catalog).
 
-### Changing the CPU of a running function
+### Changing the CPU and memory of a running function
 
-`PUT /v1/functions/{name}/cpu` ([semantics](function-lifecycle.md#change-the-cpu-of-a-running-function))
+`PUT /v1/functions/{name}/resources`
+([semantics](function-lifecycle.md#change-the-cpu-and-memory-of-a-running-function))
 resizes the function's pods in place through the pod `resize` subresource. No pod
 is restarted or replaced. It needs:
 
 - **Kubernetes 1.33 or newer**, where in-place resize is enabled by default.
+  **Lowering the memory needs 1.34**: an older API server refuses it on a running pod,
+  so the request answers 400 and saves nothing.
 - **`patch` on `pods/resize`** in the control plane's Role:
 
   ```yaml
@@ -75,21 +78,25 @@ is restarted or replaced. It needs:
     verbs: ["patch"]
   ```
 
-Without either, the request answers 503 and says which one is missing. The limit
-stays saved, so repeat the request once the cluster is fixed.
+Without resize support or the permission, the request answers 503 and says which one
+is missing. The limits stay saved, so repeat the request once the cluster is fixed.
 
-The Deployment's pod template keeps the declared limit, because changing it would
+The Deployment's pod template keeps the declared limits, because changing it would
 roll out every pod. A pod created later, by a scale-up or a rollout, is therefore
-born with the declared limit and resized as soon as its endpoint appears; it can
+born with the declared limits and resized as soon as its endpoint appears; it can
 serve briefly before that. The control plane retries a failed resize every 30
-seconds.
+seconds. For the memory this means that:
 
-A resize that raises the CPU request can find no room on the node: Kubernetes then
-defers it, or refuses it when the node could never hold it. `GET
-/v1/functions/{name}/cpu` reads the pods' status, so `appliedReplicas` counts only
-the pods that really run with the limit.
+- the function must be able to start with the memory it declares;
+- a JVM always sizes its heap on the declared memory. To change the heap, register the
+  function again with other declared limits.
 
-**With an HPA on CPU**, a declared CPU request equal to the limit moves with it,
+The kubelet can take a resize later. It defers one that raises a request the node has no
+room for, and one that lowers the memory below what the container holds, CPU included.
+`GET /v1/functions/{name}/resources` reads the pods' status, so `appliedReplicas` counts
+only the pods that really run with all the limits.
+
+**With an HPA on CPU or memory**, a declared request equal to the limit moves with it,
 and the HPA measures utilization against that request: the same load then reads as
 a different percentage and changes the replica count. Declare a request lower than
 the limit, or do not combine the two.

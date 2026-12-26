@@ -311,41 +311,58 @@ Managed image and environment changes use
 A supplied environment replaces all user variables. Check the pending
 header and retry a failed rollout before assuming the new version is live.
 
-### Change the CPU of a running function
+### Change the CPU and memory of a running function
 
-A managed function that declares `resources.limits.cpu` can get another CPU limit
-while it runs. Its replicas are neither restarted nor replaced:
+A managed function can get other CPU and memory limits while it runs, as long as it
+declares them in `resources.limits`. Its replicas are neither restarted nor replaced:
 
 ```bash
-curl --fail-with-body -X PUT "$API/v1/functions/greet/cpu" \
-  -H 'Content-Type: application/json' -d '{"limit": 1.5}'
-curl --fail-with-body "$API/v1/functions/greet/cpu"
+curl --fail-with-body -X PUT "$API/v1/functions/greet/resources" \
+  -H 'Content-Type: application/json' -d '{"limits": {"cpu": 1.5, "memoryMiB": 512}}'
+curl --fail-with-body "$API/v1/functions/greet/resources"
 ```
 
 ```json
-{"function":"greet","limit":1.5,"replicas":3,"appliedReplicas":2}
+{"function":"greet","limits":{"cpu":1.5,"memoryMiB":512},"replicas":3,"appliedReplicas":2}
 ```
 
-- `limit` is in cores, with at most three decimals. Only the limit changes. A
-  declared CPU request equal to the limit moves with it; a different one stays,
-  and the new limit must be greater.
+- Send one limit or both: the one left out stays as it is in force. `cpu` is in
+  cores, with at most three decimals. Only limits change. A declared request equal
+  to its limit moves with it; a different one stays, and the new limit must be greater.
 - The declared specification does not change: `GET /v1/functions/{name}` keeps
-  showing it. The new limit is saved beside it in the catalog, survives a restart
-  and applies to replicas created later. Deleting the function discards it.
-- `appliedReplicas` tells how many replicas already run with the limit. A backend
-  may apply it later.
-- An invalid limit answers 400 and changes nothing. A valid one is saved before it
-  is applied: after a 503, repeat the same request to apply it again.
+  showing it. The new limits are saved beside it in the catalog, survive a restart
+  and apply to replicas created later. Deleting the function discards them.
+- `appliedReplicas` tells how many replicas already run with all the limits. A
+  backend may apply them later.
+- An invalid limit answers 400 and changes nothing. Valid ones are saved before they
+  are applied: after a 503, repeat the same request to apply them again.
+
+**Lowering the memory.** The kernel kills a process that holds more than its new
+limit. A replica that holds as much memory as the new limit, or more, is therefore
+left as it is, CPU included, and does not count as applied. Docker, Podman and
+containerd answer 503: repeat the request later. Kubernetes answers 200 and retries
+by itself. The check is not a guarantee, because the replica can grow right after it.
+
+**Runtimes that size themselves at startup**, such as a JVM, do not follow the limit:
+
+- After a raise, the heap keeps its old maximum. The extra memory serves the rest of
+  the process.
+- After a cut, the heap can still grow to its old maximum, and the kernel then kills
+  the process, even if the check had passed.
+
+Replicas created later size themselves on the new limit, except
+[on Kubernetes](k8s.md#changing-the-cpu-and-memory-of-a-running-function). A limit too
+low for the function to start also keeps later replicas from starting.
 
 | Backend | Support |
 |---|---|
-| Docker, Podman | `docker update` or `podman update`. The limit must be at least 0.01 and, on Docker, at most the host's CPU count |
-| Kubernetes | [Pod resize](k8s.md#changing-the-cpu-of-a-running-function), from version 1.33 |
-| Rootless containerd | containerd's task update. The limit must be at least 0.01 |
+| Docker, Podman | `docker update` or `podman update`. At least 0.01 CPUs and 6 MiB; on Docker, at most the host's CPU count. The swap limit moves with the memory: equal to it with `strict-memory`, otherwise twice as much |
+| Kubernetes | [Pod resize](k8s.md#changing-the-cpu-and-memory-of-a-running-function), from version 1.33; lowering the memory needs 1.34 |
+| Rootless containerd | containerd's task update. At least 0.01 CPUs and 6 MiB |
 
 An active one-shot lease answers `409 REPLICA_CONTROL_OWNED`: its plan holds for
-the CPU the replicas have. A control plane from before this feature cannot load a
-catalog that holds a changed limit. Before downgrading, delete those functions and
+the resources the replicas have. A control plane from before this feature cannot load
+a catalog that holds a changed limit. Before downgrading, delete those functions and
 register them again after it.
 
 Function env is literal and is persisted in plaintext. Kubernetes Secret refs

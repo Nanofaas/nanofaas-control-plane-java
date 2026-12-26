@@ -69,8 +69,8 @@ nanofaas fn apply|list|get|delete|test
 nanofaas fn update <name> -f patch.yaml
 nanofaas fn replicas get <name>
 nanofaas fn replicas set <name> <count>
-nanofaas fn cpu get <name>
-nanofaas fn cpu set <name> <cores>
+nanofaas fn resources get <name>
+nanofaas fn resources set <name> [--cpu <cores>] [--memory <MiB>]
 nanofaas invoke <function> <json|@file|@->
 nanofaas enqueue <function> <json|@file|@->
 nanofaas exec get <execution-id>
@@ -95,8 +95,9 @@ entire user map. Use `env: {}` to clear it. A timeout or template change can
 restart replicas. `fn apply` uses PATCH for managed image and env changes.
 Retry the same manifest after a pending rollout. See
 [update semantics](function-definition.md#registration-and-updates). `fn replicas get`/`set` read and
-change the desired replica count of a managed deployment. `fn cpu get`/`set` read and change the
-CPU limit of its running replicas, without restarting them. `control-plane info`
+change the desired replica count of a managed deployment. `fn resources get`/`set` read and change the
+[CPU and memory limits](function-lifecycle.md#change-the-cpu-and-memory-of-a-running-function) of its
+running replicas, without restarting them. `control-plane info`
 prints the build identity and the capabilities derived from the OpenAPI
 contract; `control-plane contract` prints that contract unchanged.
 `control-plane config get|validate|patch` administer hot runtime configuration:
