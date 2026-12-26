@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CliContainerRuntimeAdapterTest {
 
@@ -397,8 +398,9 @@ class CliContainerRuntimeAdapterTest {
     @Test
     void listManagedContainers_returnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
-                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\trevision\nnanofaas-echo-r2\texited\n"))
-                .withResult(ExecutionResult.success("0.0.0.0:31001"));
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\nnanofaas-echo-r2\texited\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"))
+                .withResult(ExecutionResult.success("revision\n"));
         CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
 
         assertThat(adapter.listManagedContainers("echo")).containsExactly(
@@ -411,8 +413,37 @@ class CliContainerRuntimeAdapterTest {
                         "docker", "ps", "-a",
                         "--filter", "label=io.nanofaas.managed=true",
                         "--filter", "label=io.nanofaas.function=echo",
-                        "--format", "{{.Names}}\t{{.State}}\t{{.Label \"io.nanofaas.template\"}}"),
-                List.of("docker", "port", "nanofaas-echo-r1", "8080/tcp")
+                        "--format", "{{.Names}}\t{{.State}}"),
+                List.of("docker", "port", "nanofaas-echo-r1", "8080/tcp"),
+                // `podman ps` 4.9 has no {{.Label}}, and the two runtimes disagree on {{.Labels}}.
+                List.of("docker", "container", "inspect",
+                        "--format", "{{index .Config.Labels \"io.nanofaas.template\"}}", "nanofaas-echo-r1")
         );
+    }
+
+    @Test
+    void listManagedContainers_reportsNoTemplateForAContainerWithoutTheLabel() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"))
+                .withResult(ExecutionResult.success("\n"));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.listManagedContainers("echo")).containsExactly(
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:31001", true));
+    }
+
+    /** Read as "no template", a failed lookup would make reconcile replace a replica that is fine. */
+    @Test
+    void listManagedContainers_failsWhenTheTemplateCannotBeRead() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
+                .withResult(ExecutionResult.success("0.0.0.0:31001"))
+                .withResult(ExecutionResult.failure(125, "daemon hiccup"));
+        var adapter = new CliContainerRuntimeAdapter("podman", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThatThrownBy(() -> adapter.listManagedContainers("echo"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("nanofaas-echo-r1").hasMessageContaining("daemon hiccup");
     }
 }

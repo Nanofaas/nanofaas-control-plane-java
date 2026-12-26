@@ -217,7 +217,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
                 runtimeAdapter, "ps", "-a",
                 "--filter", "label=" + LocalManagedDeploymentProvider.MANAGED_LABEL + "=true",
                 "--filter", "label=" + LocalManagedDeploymentProvider.FUNCTION_LABEL + "=" + functionName,
-                "--format", "{{.Names}}\t{{.State}}\t{{.Label \"io.nanofaas.template\"}}"));
+                "--format", "{{.Names}}\t{{.State}}"));
         if (!listing.isSuccess()) {
             throw new IllegalStateException("Failed to list managed containers of '" + functionName + "': " + listing.output());
         }
@@ -230,14 +230,29 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             String[] fields = line.split("\t", -1);
             String name = fields[0].strip();
             boolean running = fields.length >= 2 && running(fields[1].strip());
-            String template = fields.length >= 3 && !fields[2].isBlank() ? fields[2].strip() : null;
             containers.add(new ManagedContainer(
                     name,
                     LocalManagedDeploymentProvider.replicaIndex(name),
                     running ? baseUrl(publishedPort(name)) : null,
-                    running, template));
+                    running,
+                    running ? template(name) : null));
         }
         return containers;
+    }
+
+    /**
+     * The revision a container was started from, or null when it carries none. Inspected, because
+     * {@code podman ps} 4.9 has no {{.Label}} and renders {{.Labels}} differently from Docker. A
+     * lookup that fails is an error: read as an absence, it makes reconcile replace a good replica.
+     */
+    private String template(String containerName) {
+        ExecutionResult label = executor.run(List.of(runtimeAdapter, "container", "inspect",
+                "--format", "{{index .Config.Labels \"" + LocalManagedDeploymentProvider.TEMPLATE_LABEL + "\"}}",
+                containerName));
+        if (!label.isSuccess()) {
+            throw new IllegalStateException("cannot read the labels of " + containerName + ": " + label.output());
+        }
+        return label.output().isBlank() ? null : label.output().strip();
     }
 
     /**
