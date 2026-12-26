@@ -143,6 +143,19 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
     }
 
     @Override
+    public boolean supportsCpuUpdate() {
+        return true;
+    }
+
+    @Override
+    public void updateCpu(String containerName, ResourceSpec resources) {
+        ResourceQuantity request = resources.requests();
+        // containerd-java leaves a value of 0 as it is.
+        long shares = request == null || request.cpu() == null ? 0 : cpuShares(request.cpu());
+        containers.updateCpu(containerName, shares, cpuQuotaMicros(resources.limits().cpu()), CPU_PERIOD_MICROS);
+    }
+
+    @Override
     public List<ManagedContainer> listManagedContainers(String functionName) {
         List<Container> pending = containers.pendingRemovals();
         Map<String, Container> inventory = inventory(pending, container -> ours(container)
@@ -233,20 +246,24 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
         ResourceQuantity request = resources.requests();
         ResourceQuantity limit = resources.limits();
         if (request != null) {
-            if (request.cpu() != null) {
-                long shares = request.cpu().multiply(BigDecimal.valueOf(1024))
-                        .setScale(0, RoundingMode.HALF_UP).longValueExact();
-                target.cpuShares(Math.max(2, shares));
-            }
+            if (request.cpu() != null) target.cpuShares(cpuShares(request.cpu()));
             if (request.memoryMiB() != null) target.memoryReservationBytes(mebibytes(request.memoryMiB()));
         }
         if (limit != null) {
             if (limit.cpu() != null) {
                 target.cpuPeriodMicros(CPU_PERIOD_MICROS);
-                target.cpuQuotaMicros(limit.cpu().multiply(BigDecimal.valueOf(CPU_PERIOD_MICROS)).longValueExact());
+                target.cpuQuotaMicros(cpuQuotaMicros(limit.cpu()));
             }
             if (limit.memoryMiB() != null) target.memoryLimitBytes(mebibytes(limit.memoryMiB()));
         }
+    }
+
+    private static long cpuShares(BigDecimal cpu) {
+        return Math.max(2, cpu.multiply(BigDecimal.valueOf(1024)).setScale(0, RoundingMode.HALF_UP).longValueExact());
+    }
+
+    private static long cpuQuotaMicros(BigDecimal cpu) {
+        return cpu.multiply(BigDecimal.valueOf(CPU_PERIOD_MICROS)).longValueExact();
     }
 
     private static long mebibytes(int amount) {
