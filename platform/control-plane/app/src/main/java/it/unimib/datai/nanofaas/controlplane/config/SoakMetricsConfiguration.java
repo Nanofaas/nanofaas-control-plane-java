@@ -7,7 +7,6 @@ import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,7 +15,6 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.SOAK;
 
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(name = "nanofaas.metrics.profile", havingValue = "soak")
 class SoakMetricsConfiguration {
     @Bean
     static MetricProducer soakMetrics() {

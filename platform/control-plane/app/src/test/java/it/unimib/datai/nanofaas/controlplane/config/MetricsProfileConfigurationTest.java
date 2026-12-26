@@ -1,28 +1,55 @@
 package it.unimib.datai.nanofaas.controlplane.config;
 
+import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.Timer;
-import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import it.unimib.datai.nanofaas.metrics.MetricSelection;
+import it.unimib.datai.nanofaas.metrics.PrometheusExport;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
+import it.unimib.datai.nanofaas.metricsapi.MetricLevel;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class MetricsProfileConfigurationTest {
     private final MetricsProfileConfiguration configuration = new MetricsProfileConfiguration();
 
+    /** The levels the cases below need. DeclaredMetricsTest checks the ones the platform declares. */
+    private static final MetricProducer DECLARED = () -> List.of(
+            MetricDeclaration.of("function_dispatch_total", BASIC),
+            MetricDeclaration.of("function_cold_start_total", BASIC),
+            MetricDeclaration.timer("function_latency_ms", BASIC, ADVANCED),
+            MetricDeclaration.timer("function_completion_latency_ms", ADVANCED, ADVANCED),
+            MetricDeclaration.timer("scheduler_switch_duration", BASIC, ADVANCED),
+            MetricDeclaration.of("function_concurrency_controller_mode", ADVANCED),
+            MetricDeclaration.of("sync_queue_depth", BASIC),
+            MetricDeclaration.perFunction("sync_queue_depth", ADVANCED),
+            MetricDeclaration.of("nanofaas_oneshot_epochs_total", BASIC),
+            MetricDeclaration.of("nanofaas_oneshot_operational_seconds", BASIC),
+            MetricDeclaration.of("nanofaas_oneshot_solver_seconds", BASIC),
+            MetricDeclaration.of("nanofaas_oneshot_auction_seconds", BASIC),
+            MetricDeclaration.of("p2p_peers", BASIC),
+            MetricDeclaration.of("p2p_peers_active", BASIC),
+            MetricDeclaration.of("p2p_peer_rtt_ms", BASIC));
+
     @Test
     void completionHistogramIsAvailableInAdvancedOnly() {
-        PrometheusMeterRegistry advanced = prometheusFor(MetricsProfileConfiguration.MetricsProfile.ADVANCED);
+        PrometheusMeterRegistry advanced = prometheusFor(MetricLevel.ADVANCED);
         var idleMetrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(advanced, new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry());
         idleMetrics.registerFunction("idle");
         assertThat(advanced.scrape().lines().anyMatch(line ->
@@ -35,7 +62,7 @@ class MetricsProfileConfigurationTest {
                 .tags("function", "echo", "path", "async", "outcome", "success")
                 .register(advanced).record(80, TimeUnit.MILLISECONDS);
         assertThat(advanced.scrape()).contains("function_completion_latency_ms_seconds_bucket");
-        PrometheusMeterRegistry basic = prometheusFor(MetricsProfileConfiguration.MetricsProfile.BASIC);
+        PrometheusMeterRegistry basic = prometheusFor(MetricLevel.BASIC);
         Timer.builder("function_completion_latency_ms")
                 .tags("function", "echo", "path", "async", "outcome", "success")
                 .register(basic).record(80, TimeUnit.MILLISECONDS);
@@ -44,7 +71,7 @@ class MetricsProfileConfigurationTest {
 
     @Test
     void oneShotAndPeerMetersKeepTheirPrometheusNamesInEveryProfile() {
-        for (var profile : MetricsProfileConfiguration.MetricsProfile.values()) {
+        for (var profile : MetricLevel.values()) {
             var registry = prometheusFor(profile);
             try {
                 registry.counter("nanofaas_oneshot_epochs_total", "status", "PREPARED").increment();
@@ -81,7 +108,7 @@ class MetricsProfileConfigurationTest {
 
     @Test
     void basicKeepsOperationalMetricsAndDropsAdvancedMetrics() {
-        SimpleMeterRegistry registry = registryFor(MetricsProfileConfiguration.MetricsProfile.BASIC);
+        SimpleMeterRegistry registry = registryFor(MetricLevel.BASIC);
 
         Counter.builder("function_dispatch_total").tag("function", "echo").register(registry);
         Counter.builder("function_cold_start_total").tag("function", "echo").register(registry);
@@ -97,52 +124,8 @@ class MetricsProfileConfigurationTest {
     }
 
     @Test
-    void everyMeterAControlLoopReadsSurvivesBasic() {
-        // Some meters are not observability, they are inputs. Denying one of these
-        // does not make the platform quieter - it makes a control loop steer on
-        // zero, and a NoopTimer answers count() and totalTime() without complaint.
-        //
-        // Until 2026-08-23 basic denied the first two, and basic is the profile a
-        // deployment gets when nobody says otherwise.
-        record ControlInput(String meter, String reader) {}
-        var inputs = new ControlInput[]{
-                // Read inside this JVM.
-                new ControlInput("function_latency_ms", "ConcurrencyGovernor, Vegas signal"),
-                new ControlInput("function_e2e_latency_ms", "ConcurrencyGovernor, Vegas signal"),
-                new ControlInput("function_dispatch_total", "autoscaler, ScalingMetricsReader"),
-                // Read outside it, by Kubernetes. The HPA specs this platform builds
-                // (KubernetesMetricsTranslator) name nanofaas_in_flight,
-                // nanofaas_rps and nanofaas_queue_depth, which prometheus-adapter
-                // maps from these three series - see the rules in
-                // the platform chart values. Deny one and the HPA stops
-                // scaling, with nothing in this process to say why.
-                new ControlInput("function_inFlight", "HPA via nanofaas_in_flight"),
-                new ControlInput("function_queue_depth", "HPA via nanofaas_queue_depth"),
-        };
-
-        SimpleMeterRegistry basic = registryFor(MetricsProfileConfiguration.MetricsProfile.BASIC);
-        for (ControlInput input : inputs) {
-            if (input.meter().endsWith("_total")) {
-                Counter.builder(input.meter()).tag("function", "echo").register(basic);
-            } else if (!input.meter().endsWith("_ms")) {
-                Gauge.builder(input.meter(), () -> 1).tag("function", "echo").register(basic);
-            } else {
-                io.micrometer.core.instrument.Timer.builder(input.meter())
-                        .tag("function", "echo").register(basic);
-            }
-        }
-
-        for (ControlInput input : inputs) {
-            assertThat(basic.find(input.meter()).meter())
-                    .describedAs("%s is read by %s and must survive basic",
-                            input.meter(), input.reader())
-                    .isNotNull();
-        }
-    }
-
-    @Test
     void basicKeepsGlobalSyncQueueDepthAndDropsPerFunctionSeries() {
-        SimpleMeterRegistry registry = registryFor(MetricsProfileConfiguration.MetricsProfile.BASIC);
+        SimpleMeterRegistry registry = registryFor(MetricLevel.BASIC);
 
         Gauge.builder("sync_queue_depth", () -> 1).tag("function", "").register(registry);
         Gauge.builder("sync_queue_depth", () -> 1).tag("function", "echo").register(registry);
@@ -153,13 +136,12 @@ class MetricsProfileConfigurationTest {
 
     @Test
     void advancedKeepsDetailedMetricsAndConfiguresFunctionTimerHistograms() {
-        SimpleMeterRegistry registry = registryFor(MetricsProfileConfiguration.MetricsProfile.ADVANCED);
+        SimpleMeterRegistry registry = registryFor(MetricLevel.ADVANCED);
         Counter.builder("function_cold_start_total").tag("function", "echo").register(registry);
 
         Meter.Id timerId = new Meter.Id(
                 "function_latency_ms", Tags.of("function", "echo"), null, null, Meter.Type.TIMER);
-        DistributionStatisticConfig distribution = configuration
-                .metricsProfileFilter(MetricsProfileConfiguration.MetricsProfile.ADVANCED)
+        DistributionStatisticConfig distribution = export(MetricLevel.ADVANCED)
                 .configure(timerId, DistributionStatisticConfig.DEFAULT);
 
         assertThat(registry.find("function_cold_start_total").counter()).isNotNull();
@@ -173,10 +155,7 @@ class MetricsProfileConfigurationTest {
         // without buckets. The timer carries no function tag and there is one
         // engine, so this histogram is a fixed bucket set rather than one scaled
         // by the number of functions, which is why it can be on at all.
-        for (MetricsProfileConfiguration.MetricsProfile profile
-                : new MetricsProfileConfiguration.MetricsProfile[]{
-                        MetricsProfileConfiguration.MetricsProfile.ADVANCED,
-                        MetricsProfileConfiguration.MetricsProfile.SOAK}) {
+        for (MetricLevel profile : List.of(MetricLevel.ADVANCED, MetricLevel.SOAK)) {
             PrometheusMeterRegistry registry = prometheusFor(profile);
             Timer.builder("scheduler_switch_duration").register(registry)
                     .record(1, TimeUnit.MILLISECONDS);
@@ -188,8 +167,7 @@ class MetricsProfileConfigurationTest {
                     .contains("scheduler_switch_duration_seconds_bucket{le=\"+Inf\"");
         }
 
-        PrometheusMeterRegistry basic = prometheusFor(
-                MetricsProfileConfiguration.MetricsProfile.BASIC);
+        PrometheusMeterRegistry basic = prometheusFor(MetricLevel.BASIC);
         Timer.builder("scheduler_switch_duration").register(basic)
                 .record(1, TimeUnit.MILLISECONDS);
 
@@ -205,17 +183,15 @@ class MetricsProfileConfigurationTest {
     @Test
     void soakParsesCaseInsensitivelyAndUsesAdvancedHistogramConfiguration() {
         assertThat(configuration.metricsProfile("soak"))
-                .isEqualTo(MetricsProfileConfiguration.MetricsProfile.SOAK);
+                .isEqualTo(MetricLevel.SOAK);
         assertThat(configuration.metricsProfile("SoAk"))
-                .isEqualTo(MetricsProfileConfiguration.MetricsProfile.SOAK);
+                .isEqualTo(MetricLevel.SOAK);
 
         Meter.Id timerId = new Meter.Id(
                 "function_latency_ms", Tags.of("function", "echo"), null, null, Meter.Type.TIMER);
-        DistributionStatisticConfig advanced = configuration
-                .metricsProfileFilter(MetricsProfileConfiguration.MetricsProfile.ADVANCED)
+        DistributionStatisticConfig advanced = export(MetricLevel.ADVANCED)
                 .configure(timerId, DistributionStatisticConfig.DEFAULT);
-        DistributionStatisticConfig soak = configuration
-                .metricsProfileFilter(MetricsProfileConfiguration.MetricsProfile.SOAK)
+        DistributionStatisticConfig soak = export(MetricLevel.SOAK)
                 .configure(timerId, DistributionStatisticConfig.DEFAULT);
 
         assertThat(soak.isPercentileHistogram()).isEqualTo(advanced.isPercentileHistogram());
@@ -224,7 +200,7 @@ class MetricsProfileConfigurationTest {
     @Test
     void publishesActiveProfileAndRejectsUnknownValues() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        MetricsProfileConfiguration.MetricsProfile profile = configuration.metricsProfile("AdVaNcEd");
+        MetricLevel profile = configuration.metricsProfile("AdVaNcEd");
 
         configuration.metricsProfileInfo(registry, profile);
 
@@ -245,17 +221,20 @@ class MetricsProfileConfigurationTest {
                 .withMessageContaining("advanced");
     }
 
-    private SimpleMeterRegistry registryFor(MetricsProfileConfiguration.MetricsProfile profile) {
+    private static PrometheusExport export(MetricLevel profile) {
+        return new PrometheusExport(new MetricSelection(profile, Map.of(), List.of(DECLARED), List.of()));
+    }
+
+    private static SimpleMeterRegistry registryFor(MetricLevel profile) {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        MeterFilter filter = configuration.metricsProfileFilter(profile);
-        registry.config().meterFilter(filter);
+        registry.config().meterFilter(export(profile));
         return registry;
     }
 
-    private PrometheusMeterRegistry prometheusFor(
-            MetricsProfileConfiguration.MetricsProfile profile) {
-        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-        registry.config().meterFilter(configuration.metricsProfileFilter(profile));
+    private static PrometheusMeterRegistry prometheusFor(MetricLevel profile) {
+        PrometheusExport export = export(profile);
+        var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT, export, Clock.SYSTEM);
+        registry.config().meterFilter(export);
         return registry;
     }
 }
