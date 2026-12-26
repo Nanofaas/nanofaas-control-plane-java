@@ -46,6 +46,7 @@ class LocalResourceControlTest {
     @BeforeEach
     void setUp() {
         when(adapter.supportsResourceUpdate()).thenReturn(true);
+        when(adapter.memoryLimitBytes(anyString())).thenReturn(256 * MIB);
         when(adapter.runContainer(any())).thenAnswer(call -> {
             String name = call.<ContainerInstanceSpec>getArgument(0).containerName();
             return new ManagedContainer(name, LocalManagedDeploymentProvider.replicaIndex(name), "http://" + name, true);
@@ -256,15 +257,17 @@ class LocalResourceControlTest {
         verify(adapter, never()).updateResources(anyString(), any());
     }
 
-    /** The runtime may have applied it before it failed: the limit the container has is not known. */
+    /** The runtime may have applied it before it failed: what counts is the limit the container has. */
     @Test
-    void afterAFailedUpdateTheMemoryIsReadAgainEvenToRaiseIt() {
+    void afterAFailedUpdateALimitBelowTheOneTheContainerGotIsChecked() {
         provision(1);
         doThrow(new IllegalStateException("timeout")).doNothing().when(adapter).updateResources(anyString(), any());
-        var raised = new ResourceQuantity(TWO, 512);
-        assertThatThrownBy(() -> provider.setResources("echo", raised)).hasMessageContaining("timeout");
+        assertThatThrownBy(() -> provider.setResources("echo", new ResourceQuantity(TWO, 1024)))
+                .hasMessageContaining("timeout");
         verify(adapter, never()).memoryUsageBytes(anyString());
 
+        when(adapter.memoryLimitBytes("nanofaas-echo-r1")).thenReturn(1024 * MIB);
+        var raised = new ResourceQuantity(TWO, 512);
         when(adapter.memoryUsageBytes("nanofaas-echo-r1")).thenReturn(600 * MIB);
         assertThatThrownBy(() -> provider.setResources("echo", raised)).hasMessageContaining("600 MiB");
         when(adapter.memoryUsageBytes("nanofaas-echo-r1")).thenReturn(100 * MIB);
@@ -277,6 +280,7 @@ class LocalResourceControlTest {
     void anAdoptedContainerThatHoldsMoreMemoryThanTheSavedLimitKeepsServingWithItsOwn() {
         when(adapter.listManagedContainers("echo")).thenReturn(List.of(
                 new ManagedContainer("nanofaas-echo-r1", 1, "http://nanofaas-echo-r1", true)));
+        when(adapter.memoryLimitBytes("nanofaas-echo-r1")).thenReturn(512 * MIB);
         when(adapter.memoryUsageBytes("nanofaas-echo-r1")).thenReturn(300 * MIB);
 
         reconcile(spec(1, resources("0.25", "2")));
@@ -284,6 +288,22 @@ class LocalResourceControlTest {
         verify(adapter, never()).updateResources(anyString(), any());
         assertThat(provider.getResourceStatus("echo")).isEqualTo(new ResourceStatus(TWO_CPUS, 1, 0));
         assertNoContainerReplaced();
+    }
+
+    /** Page cache fills the memory of a function that reads files: there is nothing to lower. */
+    @Test
+    void anAdoptedContainerThatFillsTheLimitItAlreadyHasCanStillChange() {
+        when(adapter.listManagedContainers("echo")).thenReturn(List.of(
+                new ManagedContainer("nanofaas-echo-r1", 1, "http://nanofaas-echo-r1", true)));
+        when(adapter.memoryUsageBytes("nanofaas-echo-r1")).thenReturn(256 * MIB);
+
+        reconcile(spec(1, resources("0.25", "1")));
+        assertThat(provider.getResourceStatus("echo").appliedReplicas()).isEqualTo(1);
+        provider.setResources("echo", new ResourceQuantity(TWO, null));
+
+        assertThat(provider.getResourceStatus("echo")).isEqualTo(new ResourceStatus(TWO_CPUS, 1, 1));
+        // Reading it takes the Docker CLI over a second for each container.
+        verify(adapter, never()).memoryUsageBytes(anyString());
     }
 
     @Test

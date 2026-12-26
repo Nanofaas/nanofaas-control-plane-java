@@ -32,6 +32,15 @@ public interface ContainerRuntimeAdapter {
     }
 
     /**
+     * The memory limit a running container has now, in bytes.
+     *
+     * @throws RuntimeException when the runtime does not say: zero would make any limit look higher
+     */
+    default long memoryLimitBytes(String containerName) {
+        throw new UnsupportedOperationException("This container runtime does not report the limits of a container");
+    }
+
+    /**
      * The memory a running container holds now, in bytes.
      *
      * @throws RuntimeException when the runtime does not say: zero would make any limit look safe

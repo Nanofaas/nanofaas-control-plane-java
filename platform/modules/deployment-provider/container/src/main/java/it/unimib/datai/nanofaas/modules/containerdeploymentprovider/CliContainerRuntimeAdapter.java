@@ -150,6 +150,23 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
         return cpus.matches("[1-9]\\d{0,5}") ? OptionalInt.of(Integer.parseInt(cpus)) : OptionalInt.empty();
     }
 
+    @Override
+    public long memoryLimitBytes(String containerName) {
+        ExecutionResult answer = executor.run(List.of(runtimeAdapter, "container", "inspect", "--format",
+                "{{.HostConfig.Memory}} {{.HostConfig.Runtime}}", containerName));
+        // "oci" is Podman: up to version 4 it goes on showing the limit the container was created with.
+        // Docker has no such field in its statistics, which take it a second.
+        if (answer.isSuccess() && answer.output().strip().endsWith(" oci")) {
+            answer = executor.run(List.of(
+                    runtimeAdapter, "stats", "--no-stream", "--format", "{{.MemLimit}}", containerName));
+        }
+        String limit = answer.output() == null ? "" : answer.output().strip().split(" ")[0];
+        if (!answer.isSuccess() || !limit.matches("[1-9]\\d{0,17}")) {
+            throw new IllegalStateException("Cannot read the memory limit of container '" + containerName + "': " + answer.output());
+        }
+        return Long.parseLong(limit);
+    }
+
     /**
      * What {@code stats} prints: rounded, and in Docker without the file cache the kernel can drop
      * at once.

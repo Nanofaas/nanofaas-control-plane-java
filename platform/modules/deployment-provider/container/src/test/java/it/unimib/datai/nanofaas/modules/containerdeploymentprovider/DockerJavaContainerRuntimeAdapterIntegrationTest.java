@@ -76,6 +76,7 @@ class DockerJavaContainerRuntimeAdapterIntegrationTest {
             // Up beyond the swap limit the container was created with, then down again.
             for (int memory : new int[]{256, 32}) {
                 adapter.updateResources(containerName, resources("0.25", "0.75", memory));
+                assertThat(adapter.memoryLimitBytes(containerName)).isEqualTo((long) memory << 20);
 
                 InspectContainerResponse after = client.inspectContainerCmd(containerName).exec();
                 assertThat(after.getHostConfig().getNanoCPUs()).isEqualTo(750_000_000L);

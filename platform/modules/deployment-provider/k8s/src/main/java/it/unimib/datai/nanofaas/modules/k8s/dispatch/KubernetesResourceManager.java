@@ -437,15 +437,21 @@ public class KubernetesResourceManager {
         if (memoryMiB == null) return;
         KubernetesClient client = clientProvider.getObject();
         BigDecimal limit = new Quantity(memoryMiB + "Mi").getNumericalAmount();
-        Deployment deployment = deploymentOf(client, functionName);
-        boolean lowered = Stream.concat(
-                        Stream.ofNullable(deployment).map(existing -> functionContainer(existing).getResources()),
-                        activePods(client, functionName).stream().map(KubernetesResourceManager::functionResources))
-                .filter(Objects::nonNull).map(ResourceRequirements::getLimits).filter(Objects::nonNull)
-                .map(limits -> limits.get("memory")).filter(Objects::nonNull)
-                .anyMatch(current -> limit.compareTo(current.getNumericalAmount()) < 0);
-        if (!lowered) return;
-        VersionInfo version = client.getKubernetesVersion();
+        VersionInfo version;
+        try {
+            Deployment deployment = deploymentOf(client, functionName);
+            boolean lowered = Stream.concat(
+                            Stream.ofNullable(deployment).map(existing -> functionContainer(existing).getResources()),
+                            activePods(client, functionName).stream().map(KubernetesResourceManager::functionResources))
+                    .filter(Objects::nonNull).map(ResourceRequirements::getLimits).filter(Objects::nonNull)
+                    .map(limits -> limits.get("memory")).filter(Objects::nonNull)
+                    .anyMatch(current -> limit.compareTo(current.getNumericalAmount()) < 0);
+            if (!lowered) return;
+            version = client.getKubernetesVersion();
+        } catch (KubernetesClientException failure) {
+            throw new IllegalStateException("Could not read the memory limits of function '" + functionName + "': "
+                    + failure.getMessage(), failure);
+        }
         int major = leadingNumber(version.getMajor());
         int minor = leadingNumber(version.getMinor());
         if (major < 1 || (major == 1 && minor < 34)) {
@@ -473,13 +479,7 @@ public class KubernetesResourceManager {
         KubernetesClient client = clientProvider.getObject();
         Map<String, Quantity> desired = limits(spec);
         List<IllegalStateException> failures = new ArrayList<>();
-        List<Pod> pods;
-        try {
-            pods = activePods(client, spec.name());
-        } catch (KubernetesClientException failure) {
-            throw new IllegalStateException("Could not list the pods of function '" + spec.name() + "': "
-                    + failure.getMessage(), failure);
-        }
+        List<Pod> pods = activePods(client, spec.name());
         for (Pod pod : pods) {
             Map<String, Object> resources = difference(desired, functionResources(pod));
             if (resources.isEmpty()) continue;
@@ -595,7 +595,14 @@ public class KubernetesResourceManager {
     }
 
     private List<Pod> activePods(KubernetesClient client, String functionName) {
-        return client.pods().inNamespace(resolvedNamespace).withLabel("function", functionName).list().getItems().stream()
+        List<Pod> pods;
+        try {
+            pods = client.pods().inNamespace(resolvedNamespace).withLabel("function", functionName).list().getItems();
+        } catch (KubernetesClientException failure) {
+            throw new IllegalStateException("Could not list the pods of function '" + functionName + "': "
+                    + failure.getMessage(), failure);
+        }
+        return pods.stream()
                 .filter(pod -> pod.getMetadata().getDeletionTimestamp() == null)
                 .filter(pod -> pod.getStatus() == null || (!"Succeeded".equals(pod.getStatus().getPhase())
                         && !"Failed".equals(pod.getStatus().getPhase())))

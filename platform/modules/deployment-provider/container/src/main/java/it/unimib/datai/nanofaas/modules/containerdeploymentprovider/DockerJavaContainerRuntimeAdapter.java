@@ -169,20 +169,30 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
         }
     }
 
+    /** Not from inspect: Podman answers this API too, there with the limit the container was created with. */
+    @Override
+    public long memoryLimitBytes(String containerName) {
+        return memoryStatistic(containerName, "limit");
+    }
+
     @Override
     public long memoryUsageBytes(String containerName) {
+        return memoryStatistic(containerName, "usage");
+    }
+
+    private long memoryStatistic(String containerName, String name) {
         // Not statsCmd: docker-java cannot ask for one-shot, and without it the daemon takes a second
         // to compare two samples.
         var request = DockerHttpClient.Request.builder().method(DockerHttpClient.Request.Method.GET)
                 .path("/containers/" + containerName + "/stats?stream=false&one-shot=true").build();
         try (var response = ((DockerClientImpl) client).getHttpClient().execute(request)) {
             JsonNode body = JSON.readTree(response.getBody());
-            JsonNode usage = body.path("memory_stats").path("usage");
-            if (!usage.canConvertToLong()) {
+            JsonNode bytes = body.path("memory_stats").path(name);
+            if (!bytes.canConvertToLong()) {
                 throw new IllegalStateException("Docker does not report the memory of container '" + containerName
                         + "': " + body.path("message").asString("it is not running"));
             }
-            return usage.asLong();
+            return bytes.asLong();
         }
     }
 

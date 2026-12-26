@@ -98,10 +98,12 @@ class ContainerdRuntimeAdapterTest {
     }
 
     @Test
-    void memoryUsageComesFromContainerdAndAMissingReadingIsAnError() {
-        when(containers.memoryUsage("nanofaas-echo-092c79e8f8-r1")).thenReturn(5_664_768L)
+    void memoryUsageAndLimitComeFromContainerdAndAMissingReadingIsAnError() {
+        var memory = new io.nanofaas.containerd.MemoryUsage(5_664_768L, 67_108_864L);
+        when(containers.memoryUsage("nanofaas-echo-092c79e8f8-r1")).thenReturn(memory, memory)
                 .thenThrow(new ContainerdException("no metrics"));
 
+        assertThat(adapter.memoryLimitBytes("nanofaas-echo-092c79e8f8-r1")).isEqualTo(67_108_864L);
         assertThat(adapter.memoryUsageBytes("nanofaas-echo-092c79e8f8-r1")).isEqualTo(5_664_768L);
         assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-092c79e8f8-r1"))
                 .isInstanceOf(ContainerdException.class);

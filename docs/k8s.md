@@ -88,8 +88,8 @@ serve briefly before that. The control plane retries a failed resize every 30
 seconds. For the memory this means that:
 
 - the function must be able to start with the memory it declares;
-- a JVM always sizes its heap on the declared memory. To change the heap, register the
-  function again with other declared limits.
+- a JVM always sizes its heap on the declared memory. To change the heap, delete the
+  function and register it with other declared limits.
 
 The kubelet can take a resize later. It defers one that raises a request the node has no
 room for, and one that lowers the memory below what the container holds, CPU included.

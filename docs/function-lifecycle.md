@@ -343,6 +343,10 @@ left as it is, CPU included, and does not count as applied. Docker, Podman and
 containerd answer 503: repeat the request later. Kubernetes answers 200 and retries
 by itself. The check is not a guarantee, because the replica can grow right after it.
 
+The file cache counts as memory held, except with the Docker CLI. A function that reads
+many files can therefore be refused for a long time, although the kernel could free
+that memory.
+
 **Runtimes that size themselves at startup**, such as a JVM, do not follow the limit:
 
 - After a raise, the heap keeps its old maximum. The extra memory serves the rest of

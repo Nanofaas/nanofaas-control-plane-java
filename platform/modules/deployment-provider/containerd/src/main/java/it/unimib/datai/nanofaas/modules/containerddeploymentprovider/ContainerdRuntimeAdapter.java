@@ -149,8 +149,13 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
     }
 
     @Override
+    public long memoryLimitBytes(String containerName) {
+        return containers.memoryUsage(containerName).limitBytes();
+    }
+
+    @Override
     public long memoryUsageBytes(String containerName) {
-        return containers.memoryUsage(containerName);
+        return containers.memoryUsage(containerName).usedBytes();
     }
 
     @Override

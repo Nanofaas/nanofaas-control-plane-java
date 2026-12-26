@@ -154,6 +154,25 @@ class KubernetesResourceControlTest {
         provider.validateLimits("echo", limits("1", 192));
     }
 
+    /** The API answers 503 with the reason to this exception, and a bare 500 to the client's own. */
+    @Test
+    void aClusterThatCannotBeReadIsReportedWithItsReason() {
+        provider.provision(spec("0.25", "1"));
+        var denied = new StatusBuilder().withCode(403).withMessage("no reading today").build();
+        server.expect().get().withPath("/api/v1/namespaces/default/pods?labelSelector=function%3Decho")
+                .andReturn(403, denied).always();
+
+        assertThatThrownBy(() -> provider.getResourceStatus("echo"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("no reading today");
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", 512)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("no reading today");
+
+        server.expect().get().withPath("/apis/apps/v1/namespaces/default/deployments/"
+                + deployment().getMetadata().getName()).andReturn(403, denied).always();
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", 512)))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("no reading today");
+    }
+
     @Test
     void aFunctionThatDeclaresMemoryAloneIsResizedAndRestoredByItsMemory() {
         provider.provision(memoryOnly(256));

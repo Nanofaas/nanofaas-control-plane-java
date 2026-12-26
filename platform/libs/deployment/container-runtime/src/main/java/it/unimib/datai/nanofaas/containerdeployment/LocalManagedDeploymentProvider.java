@@ -561,8 +561,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
      */
     private void updateResources(FunctionState state, String containerName) {
         ResourceQuantity limits = state.spec.resources().limits();
-        ResourceQuantity current = state.appliedLimits.get(containerName);
-        if (limits.memoryMiB() != null && (current == null || limits.memoryMiB() < current.memoryMiB())) {
+        // The runtime knows: an adopted container, or one whose last update failed, may have any limit.
+        if (limits.memoryMiB() != null && limits.memoryMiB() * MEBIBYTE < adapter.memoryLimitBytes(containerName)) {
             long held = adapter.memoryUsageBytes(containerName);
             if (held >= limits.memoryMiB() * MEBIBYTE) {
                 throw new IllegalStateException("container " + containerName + " holds " + held / MEBIBYTE

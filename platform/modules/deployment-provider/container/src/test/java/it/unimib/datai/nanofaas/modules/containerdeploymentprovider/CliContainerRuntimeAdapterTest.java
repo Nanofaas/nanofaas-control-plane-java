@@ -146,6 +146,36 @@ class CliContainerRuntimeAdapterTest {
                 "nanofaas-echo-r1")::equals);
     }
 
+    /** Podman 4 keeps showing in {@code inspect} the limit the container was created with. */
+    @Test
+    void memoryLimitBytes_isReadWhereTheRuntimeTellsTheOneInForce() {
+        var executor = new RecordingCliCommandExecutor()
+                .withResult(ExecutionResult.success("536870912 runc\n"))
+                .withResult(ExecutionResult.success("268435456 oci\n")).withResult(ExecutionResult.success("536870912\n"));
+        // Podman may answer under the name of docker.
+        var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
+
+        assertThat(adapter.memoryLimitBytes("nanofaas-echo-r1")).isEqualTo(512L << 20);
+        assertThat(adapter.memoryLimitBytes("nanofaas-echo-r1")).isEqualTo(512L << 20);
+
+        var inspect = List.of("docker", "container", "inspect", "--format",
+                "{{.HostConfig.Memory}} {{.HostConfig.Runtime}}", "nanofaas-echo-r1");
+        assertThat(executor.commands()).containsExactly(inspect, inspect,
+                List.of("docker", "stats", "--no-stream", "--format", "{{.MemLimit}}", "nanofaas-echo-r1"));
+    }
+
+    @Test
+    void memoryLimitBytes_neverTakesAMissingReadingForALowLimit() {
+        for (var result : List.of(ExecutionResult.failure(1, "no such container"), ExecutionResult.success(""),
+                ExecutionResult.success("0 runc"))) {
+            var adapter = new CliContainerRuntimeAdapter("docker", new RecordingCliCommandExecutor().withResult(result),
+                    null, "127.0.0.1", () -> 18080);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryLimitBytes("nanofaas-echo-r1"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
+        }
+    }
+
     /** A stopped container prints zero: taken for a reading, any limit would look safe. */
     @Test
     void memoryUsageBytes_neverTakesAMissingReadingForLittleMemory() {

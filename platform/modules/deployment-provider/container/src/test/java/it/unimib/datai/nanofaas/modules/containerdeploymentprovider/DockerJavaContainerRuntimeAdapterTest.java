@@ -104,7 +104,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void memoryUsageBytes_isWhatTheDaemonCountsAndNeverAGuess() {
+    void memoryUsageAndLimit_areWhatTheDaemonCountsAndNeverAGuess() {
         var http = mock(com.github.dockerjava.transport.DockerHttpClient.class);
         var response = mock(com.github.dockerjava.transport.DockerHttpClient.Response.class);
         var request = ArgumentCaptor.forClass(com.github.dockerjava.transport.DockerHttpClient.Request.class);
@@ -118,15 +118,20 @@ class DockerJavaContainerRuntimeAdapterTest {
         assertThat(adapter.memoryUsageBytes("nanofaas-echo-r1")).isEqualTo(5_664_768L);
         assertThat(request.getValue().path()).isEqualTo("/containers/nanofaas-echo-r1/stats?stream=false&one-shot=true");
 
+        when(response.getBody()).thenReturn(body("{\"memory_stats\":{\"usage\":5664768,\"limit\":67108864}}"));
+        assertThat(adapter.memoryLimitBytes("nanofaas-echo-r1")).isEqualTo(64L << 20);
+
         // What a stopped container answers.
-        when(response.getBody()).thenReturn(body("{\"memory_stats\":{}}"));
+        when(response.getBody()).thenAnswer(_ -> body("{\"memory_stats\":{}}"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryLimitBytes("nanofaas-echo-r1"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
         when(response.getStatusCode()).thenReturn(404);
         when(response.getBody()).thenReturn(body("{\"message\":\"No such container: x\"}"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("No such container");
-        verify(response, org.mockito.Mockito.times(3)).close();
+        verify(response, org.mockito.Mockito.times(5)).close();
     }
 
     private static java.io.InputStream body(String json) {
