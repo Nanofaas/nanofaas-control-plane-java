@@ -4,6 +4,9 @@
 
 ### Metrics profiles
 
+Each metric declares a level next to the code that records it. The profile
+picks the levels Prometheus is shown.
+
 `nanofaas.metrics.profile` selects a cumulative metrics profile:
 
 | Profile | Metrics enabled |
@@ -23,15 +26,37 @@ histogram, the `function_init_duration_ms`, `function_queue_wait_ms` and
 `sync_queue_*` series (the global `function=""` series stay). Queries on those
 return nothing under the default profile.
 
+#### Choosing single metrics
+
+`management.metrics.enable.<name>` shows (`true`) or hides (`false`) one metric
+or one dotted group, whatever the profile. `<name>` is the name in the code:
+`function_latency_ms`, `http.server`. These rules apply in order:
+
+1. The setting for the metric, or for its closest dotted group.
+2. `management.metrics.enable.all=false` hides everything else.
+   `all=true` changes nothing: the profile still decides.
+3. The level of the metric, compared with the profile.
+
+A module can read a metric that Prometheus is not shown. For example,
+`concurrency-control` reads `function_latency_ms`: hiding it does not affect the
+module. The control plane keeps recording it and leaves it out of the scrape. A
+metric that is neither shown nor read by a module is not recorded.
+
+The Kubernetes HPA reads `function_queue_depth`, `function_inFlight` and
+`function_dispatch_total` from Prometheus. If a function scales on one that is
+hidden, the control plane logs a warning when the function is registered.
+
+A metric without a declared level appears from `advanced`. The control plane logs
+its name once.
+
 Timers named `*_ms` are exported by Prometheus in **seconds**, as
 `<name>_seconds_count`, `<name>_seconds_sum` and, with a histogram,
 `<name>_seconds_bucket`: `function_latency_ms` is scraped as
 `function_latency_ms_seconds_*`.
 
-Selecting `soak` also enables every `advanced` histogram. The SOAK gauges are
-registered only when the effective profile is `soak`; they are absent for an
-unset profile, `basic`, and `advanced`. All nine gauges are aggregate and
-unlabelled, so each has cardinality `1` per process.
+Selecting `soak` also enables every `advanced` histogram. Only `soak` shows the
+SOAK gauges: five from the control plane and one from the Java SDK. They are
+aggregate and unlabelled, so each has cardinality `1` per process.
 
 | Component | Metric | Unit | Authoritative owner | Settlement/release event | Cardinality |
 |---|---|---|---|---|---|
