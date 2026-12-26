@@ -134,6 +134,16 @@ class LocalCpuControlTest {
         provider.validateCpu(new BigDecimal("99"));
     }
 
+    /** The kernel does: once saved, such a limit would keep every new replica from starting. */
+    @Test
+    void aLimitBelowAHundredthOfACpuIsInvalidOnEveryRuntime() {
+        when(adapter.cpuCeiling()).thenReturn(OptionalInt.empty());
+
+        assertThatThrownBy(() -> provider.validateCpu(new BigDecimal("0.009")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("0.01");
+        provider.validateCpu(new BigDecimal("0.01"));
+    }
+
     @Test
     void replicasStartedLaterAreBornWithTheLimit() {
         provision(0);

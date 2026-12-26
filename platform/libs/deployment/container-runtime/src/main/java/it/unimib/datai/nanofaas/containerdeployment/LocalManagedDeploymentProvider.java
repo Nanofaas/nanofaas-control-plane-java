@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -35,6 +36,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
 
     private static final String PROXY_RESOURCE = "local invocation proxy";
 
+    /** The kernel refuses a quota below 1 ms, and every runtime counts it over 100 ms. */
     private static final BigDecimal MIN_RUNTIME_CPU = new BigDecimal("0.01");
 
     public static final String TEMPLATE_LABEL = "io.nanofaas.template";
@@ -491,12 +493,12 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
 
     @Override
     public void validateCpu(BigDecimal cpuLimit) {
-        adapter.cpuCeiling().ifPresent(cpus -> {
-            if (cpuLimit.compareTo(MIN_RUNTIME_CPU) < 0 || cpuLimit.compareTo(BigDecimal.valueOf(cpus)) > 0) {
-                throw new IllegalArgumentException("CPU limit must be between " + MIN_RUNTIME_CPU + " and " + cpus
-                        + ", the CPUs of the host of backend '" + backendId() + "'");
-            }
-        });
+        OptionalInt cpus = adapter.cpuCeiling();
+        boolean tooHigh = cpus.isPresent() && cpuLimit.compareTo(BigDecimal.valueOf(cpus.getAsInt())) > 0;
+        if (tooHigh || cpuLimit.compareTo(MIN_RUNTIME_CPU) < 0) {
+            throw new IllegalArgumentException("CPU limit must be at least " + MIN_RUNTIME_CPU + (cpus.isEmpty() ? ""
+                    : " and at most " + cpus.getAsInt() + ", the CPUs of the host of backend '" + backendId() + "'"));
+        }
     }
 
     @Override

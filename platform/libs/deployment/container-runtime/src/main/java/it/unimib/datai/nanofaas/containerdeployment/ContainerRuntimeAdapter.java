@@ -25,7 +25,7 @@ public interface ContainerRuntimeAdapter {
 
     /**
      * The highest CPU limit, in cores, the runtime accepts for a container: Docker refuses one above
-     * the host's CPU count, or below 0.01. Empty when the runtime has no such range or did not say.
+     * the host's CPU count. Empty when the runtime has no ceiling or did not say.
      */
     default OptionalInt cpuCeiling() {
         return OptionalInt.empty();
