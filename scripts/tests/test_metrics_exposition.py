@@ -31,6 +31,14 @@ def test_values_ports_and_label_order_do_not_count(tmp_path):
     assert result.returncode == 0, result.stdout
 
 
+def test_run_directories_and_object_ids_do_not_count_but_status_codes_do(tmp_path):
+    before = TEXT + 'disk{path="/tmp/one/."} 1\nused{id="783705240"} 1\nanswers{status="200"} 1\n'
+    after = before.replace("/tmp/one", "/srv/two").replace("783705240", "251458170")
+    assert compare(tmp_path, before, after).returncode == 0
+    result = compare(tmp_path, before, after.replace('"200"', '"404"'))
+    assert 'basic + answers{status="404"}' in result.stdout
+
+
 def test_a_new_and_a_missing_series_are_listed(tmp_path):
     after = TEXT.replace('path="sync"', 'path="async"')
     result = compare(tmp_path, TEXT, after)

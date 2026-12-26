@@ -5,8 +5,10 @@ capture DIR LABEL -- COMMAND...
     Start COMMAND once per metrics profile, send each the same small load and save
     DIR/LABEL-PROFILE.prom. COMMAND may carry settings of its own.
 diff DIR BEFORE AFTER [--ignore REGEX]
-    Compare families, types and labels in every profile. Values and port numbers
-    do not count. Lists each difference and exits with 1 when there is one.
+    Compare families, types and labels in every profile. Values do not count, nor do
+    ports, run directories and object identities inside labels. Lists each difference
+    and exits with 1 when there is one. Whether jvm_gc_concurrent_phase_time appears
+    depends on when the collector runs: ignore it.
 """
 
 from __future__ import annotations
@@ -33,8 +35,15 @@ START_SECONDS = 120
 SETTLE_SECONDS = 6
 
 
+def stable(value: str) -> str:
+    """Drop what changes at every start from a label value."""
+    if re.fullmatch(r"[0-9]{6,}", value):
+        return "ID"
+    return re.sub(r"^/.*/\.$", "DIRECTORY", re.sub(r":[0-9]+$", ":PORT", value))
+
+
 def parse(text: str) -> tuple[dict[str, str], set[str]]:
-    """Return the type of each family and every series, without values or ports."""
+    """Return the type of each family and every series, without its value."""
     types, series = {}, set()
     for line in text.splitlines():
         if line.startswith("# TYPE "):
@@ -44,7 +53,7 @@ def parse(text: str) -> tuple[dict[str, str], set[str]]:
             name = re.split(r"[{ ]", line, maxsplit=1)[0]
             labels = sorted(LABEL.findall(line[len(name):])) if line[len(name)] == "{" else []
             series.add(name + "{" + ",".join(
-                f'{key}="{re.sub(r":[0-9]+$", ":PORT", value)}"' for key, value in labels) + "}")
+                f'{key}="{stable(value)}"' for key, value in labels) + "}")
     return types, series
 
 
