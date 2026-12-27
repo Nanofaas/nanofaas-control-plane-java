@@ -1,35 +1,46 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
-import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
-import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.metricsapi.MetricReading;
+import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.OptionalDouble;
+import java.util.Set;
 
 public class ScalingMetricsReader {
     private static final Logger log = LoggerFactory.getLogger(ScalingMetricsReader.class);
 
-    private final WorkloadMetricsSource scalingMetricsSource;
-    private final InvocationObservations observations;
-    private final Map<String, CounterSample> lastDispatchSamples = new ConcurrentHashMap<>();
+    private static final String DISPATCHED = "function_dispatch_total";
+    static final Set<String> READS = Set.of(DISPATCHED);
 
-    public ScalingMetricsReader(WorkloadMetricsSource scalingMetricsSource, InvocationObservations observations) {
+    private final WorkloadMetricsSource scalingMetricsSource;
+    private final MetricReadings readings;
+    private MetricReading earlier = MetricReading.NONE;
+    private MetricReading latest = MetricReading.NONE;
+
+    public ScalingMetricsReader(WorkloadMetricsSource scalingMetricsSource, MetricReadings readings) {
         this.scalingMetricsSource = scalingMetricsSource;
-        this.observations = observations;
+        this.readings = readings;
     }
 
-    public double readMetric(String functionName, ScalingMetric metric) {
+    /** Once at the start of a cycle: a rate is what changed since the previous one. */
+    void refresh() {
+        earlier = latest;
+        latest = readings.now(READS);
+    }
+
+    /** Empty when nobody knows, as in the first cycle, or the first one of another version of the function. */
+    public OptionalDouble readMetric(String functionName, ScalingMetric metric) {
         return switch (metric.type()) {
-            case "queue_depth" -> readQueueDepth(functionName);
-            case "in_flight" -> readInFlight(functionName);
-            case "rps" -> readRps(functionName);
+            case "queue_depth" -> OptionalDouble.of(scalingMetricsSource.queueDepth(functionName));
+            case "in_flight" -> OptionalDouble.of(scalingMetricsSource.inFlight(functionName));
+            case "rps" -> latest.since(earlier, functionName).perSecond(DISPATCHED);
             default -> {
                 log.warn("Unknown metric type '{}' for function {}, returning 0", metric.type(), functionName);
-                yield 0.0;
+                yield OptionalDouble.of(0);
             }
         };
     }
@@ -37,40 +48,5 @@ public class ScalingMetricsReader {
     public boolean hasPendingWork(String functionName) {
         return scalingMetricsSource.queueDepth(functionName) > 0
                 || scalingMetricsSource.inFlight(functionName) > 0;
-    }
-
-    private double readQueueDepth(String functionName) {
-        return scalingMetricsSource.queueDepth(functionName);
-    }
-
-    private double readInFlight(String functionName) {
-        return scalingMetricsSource.inFlight(functionName);
-    }
-
-    void removeFunctionState(String functionName) {
-        lastDispatchSamples.remove(functionName);
-    }
-
-    private double readRps(String functionName) {
-        var sample = observations.snapshot(functionName);
-        if (sample.generation() == null) {
-            lastDispatchSamples.remove(functionName);
-            return 0;
-        }
-        CounterSample current = new CounterSample(sample.generation(), sample.dispatched(), System.currentTimeMillis());
-        CounterSample previous = lastDispatchSamples.put(functionName, current);
-        if (previous == null || !previous.generation().equals(current.generation())) {
-            return 0.0;
-        }
-
-        double deltaCount = current.count() - previous.count();
-        long deltaMs = current.epochMs() - previous.epochMs();
-        if (deltaCount <= 0.0 || deltaMs <= 0L) {
-            return 0.0;
-        }
-        return deltaCount / (deltaMs / 1000.0);
-    }
-
-    private record CounterSample(FunctionGeneration generation, double count, long epochMs) {
     }
 }

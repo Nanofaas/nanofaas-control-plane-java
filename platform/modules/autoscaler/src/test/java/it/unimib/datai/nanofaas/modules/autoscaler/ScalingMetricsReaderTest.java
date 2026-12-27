@@ -1,9 +1,10 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.metricsapi.MetricReading;
+import it.unimib.datai.nanofaas.metricsapi.Sample;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -11,14 +12,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map;
+import java.util.OptionalDouble;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ScalingMetricsReaderTest {
+    private static final long SECOND = 1_000_000_000L;
 
     @Test
     void configurationRunsAfterEitherQueueProvider() {
@@ -32,14 +36,12 @@ class ScalingMetricsReaderTest {
     @Mock
     private WorkloadMetricsSource scalingMetricsSource;
 
-    @Mock
-    private it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations observations;
-
+    private final Deque<MetricReading> readings = new ArrayDeque<>();
     private ScalingMetricsReader reader;
 
     @BeforeEach
     void setUp() {
-        reader = new ScalingMetricsReader(scalingMetricsSource, observations);
+        reader = new ScalingMetricsReader(scalingMetricsSource, names -> readings.removeFirst());
     }
 
     @Test
@@ -58,97 +60,66 @@ class ScalingMetricsReaderTest {
     void readMetricQueueDepth() {
         when(scalingMetricsSource.queueDepth("echo")).thenReturn(7);
 
-        double value = reader.readMetric("echo", new ScalingMetric("queue_depth", "5", null));
-        assertEquals(7.0, value);
+        assertThat(reader.readMetric("echo", new ScalingMetric("queue_depth", "5", null))).hasValue(7.0);
     }
 
     @Test
     void readMetricQueueDepthReturnsZeroWhenQueueNotFound() {
         when(scalingMetricsSource.queueDepth("echo")).thenReturn(0);
 
-        double value = reader.readMetric("echo", new ScalingMetric("queue_depth", "5", null));
-        assertEquals(0.0, value);
+        assertThat(reader.readMetric("echo", new ScalingMetric("queue_depth", "5", null))).hasValue(0.0);
     }
 
     @Test
     void readMetricInFlight() {
         when(scalingMetricsSource.inFlight("echo")).thenReturn(3);
 
-        double value = reader.readMetric("echo", new ScalingMetric("in_flight", "4", null));
-        assertEquals(3.0, value);
+        assertThat(reader.readMetric("echo", new ScalingMetric("in_flight", "4", null))).hasValue(3.0);
     }
 
+    /** Nobody will ever measure it: unknown would keep the replicas up for good. */
     @Test
     void readMetricUnknownTypeReturnsZero() {
-        double value = reader.readMetric("echo", new ScalingMetric("unknown_metric", "10", null));
-        assertEquals(0.0, value);
+        assertThat(reader.readMetric("echo", new ScalingMetric("unknown_metric", "10", null))).hasValue(0.0);
     }
 
     @Test
-    void readMetricRpsCanBeUnitTestedWithAWorkloadSourceStub() {
-        // RPS is read from a meter rather than WorkloadMetricsSource. This unit test uses a stub
-        // only to isolate the reader; the autoscaler module itself requires a queue provider.
-        SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        ScalingMetricsReader r = new ScalingMetricsReader(new WorkloadMetricsSource() {
-            public int queueDepth(String functionName) { return 0; }
-            public int inFlight(String functionName) { return 0; }
-            public int effectiveConcurrency(String functionName) { return 0; }
-            public int dispatchableBacklog(String functionName) { return 0; }
-        }, new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry, new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry()));
+    void theRateIsWhatWasDispatchedSinceThePreviousCycle() {
+        readings.add(dispatched(5, 1L, 300));
+        readings.add(dispatched(10, 1L, 310));
+        readings.add(dispatched(15, 1L, 310));
 
-        assertEquals(0.0, r.readMetric("echo", new ScalingMetric("rps", "1", null)));
-        assertEquals(0.0, r.readMetric("echo", new ScalingMetric("queue_depth", "5", null)));
+        reader.refresh();
+        assertThat(rps()).as("the first cycle has nothing to compare with").isEmpty();
+        reader.refresh();
+        assertThat(rps()).hasValue(2);
+        assertThat(rps()).as("as often as it is asked in one cycle").hasValue(2);
+        reader.refresh();
+        assertThat(rps()).hasValue(0);
     }
 
-    @SuppressWarnings("java:S2925") // clock advancement: the per-interval metric window must advance before the second read
     @Test
-    void readMetricRpsUsesPerIntervalDeltaInsteadOfCumulativeCounter() throws Exception {
-        SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        var capacity = new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
-        capacity.register("echo", 1);
-        var metrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry, capacity);
-        metrics.registerFunction("echo");
-        Counter counter = Counter.builder("function_dispatch_total").tag("function", "echo").register(registry);
-        counter.increment(3.0);
+    void theRateOfAnotherVersionOfTheFunctionIsNotKnownYet() {
+        readings.add(dispatched(5, 1L, 1));
+        readings.add(dispatched(10, 2L, 9));
+        readings.add(dispatched(15, 2L, 19));
+        readings.add(new MetricReading(20 * SECOND, Map.of(), Map.of()));
 
-        ScalingMetricsReader r = new ScalingMetricsReader(scalingMetricsSource, metrics);
-        double first = r.readMetric("echo", new ScalingMetric("rps", "1", null));
-
-        Thread.sleep(Duration.ofMillis(1100));
-        counter.increment(2.0);
-
-        double second = r.readMetric("echo", new ScalingMetric("rps", "1", null));
-
-        assertEquals(0.0, first);
-        assertThat(second).isBetween(1.5, 2.5);
+        reader.refresh();
+        reader.refresh();
+        assertThat(rps()).isEmpty();
+        reader.refresh();
+        assertThat(rps()).hasValue(2);
+        reader.refresh();
+        assertThat(rps()).as("removed").isEmpty();
     }
-    @Test
-    void rpsDoesNotRecreateRemovedMetersOrCompareDifferentGenerations() {
-        var registry = new SimpleMeterRegistry();
-        // Registration and removal in production order: capacity first, as the listeners do.
-        var capacity = new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
-        var metrics = new it.unimib.datai.nanofaas.controlplane.service.Metrics(registry, capacity);
-        var localReader = new ScalingMetricsReader(scalingMetricsSource, metrics);
-        var rps = new ScalingMetric("rps", "1", null);
-        capacity.register("echo", 1);
-        metrics.registerFunction("echo");
-        metrics.dispatch("echo");
-        assertThat(localReader.readMetric("echo", rps)).isZero();
-        capacity.remove("echo");
-        metrics.removeFunction("echo");
-        localReader.removeFunctionState("echo");
-        assertThat(localReader.readMetric("echo", rps)).isZero();
-        assertThat(registry.getMeters()).isEmpty();
-        capacity.register("echo", 1);
-        metrics.registerFunction("echo");
-        metrics.dispatch("echo");
-        metrics.dispatch("echo");
-        assertThat(localReader.readMetric("echo", rps)).isZero();
-        // Generation changes also reset the sample if a polling cycle races lifecycle cleanup.
-        capacity.remove("echo");
-        metrics.removeFunction("echo");
-        capacity.register("echo", 1);
-        metrics.registerFunction("echo");
-        assertThat(localReader.readMetric("echo", rps)).isZero();
+
+    private OptionalDouble rps() {
+        return reader.readMetric("echo", new ScalingMetric("rps", "1", null));
+    }
+
+    private static MetricReading dispatched(int second, long version, double total) {
+        return new MetricReading(second * SECOND, Map.of("echo", version), Map.of(
+                new Series("function_dispatch_total", Map.of("function", "echo")), new Sample(total, true)));
     }
 }

@@ -137,6 +137,7 @@ public class InternalScaler implements SmartLifecycle {
     // Package-private for testing
     void scalingLoop() {
         try {
+            metricsReader.refresh();
             for (RegisteredFunction registeredFunction : registry.listRegistered()) {
                 FunctionSpec spec = registeredFunction.spec();
                 ScalingConfig scaling = spec.scalingConfig();
@@ -195,12 +196,20 @@ public class InternalScaler implements SmartLifecycle {
         // *serving* (ready) replicas — the formula's semantics are preserved; only the
         // comparison against the already-requested target changes.
         ScalingDecision decision = decisionCalculator.calculate(spec, readyReplicas);
+        Instant now = instantSource.instant();
+        int recommended = decision.desiredReplicas();
+        if (decision.incomplete()) {
+            // The metrics that are known may ask for more replicas. That fewer are enough takes them all:
+            // after a restart nobody knows the request rate yet, and zero would empty a busy function.
+            cooldownTracker.resetScaleToZero(functionName);
+            if (recommended > requestedReplicas) {
+                scaleUp(generation, target, functionName, decision, requestedReplicas, now);
+            }
+            return;
+        }
         if (registration != null) {
             decisionMetrics.recordDecision(registration, decision);
         }
-
-        Instant now = instantSource.instant();
-        int recommended = decision.desiredReplicas();
 
         if (recommended == 0 && requestedReplicas > 0) {
             // A quiet RPS interval alone must not terminate a newly woken or busy pod.

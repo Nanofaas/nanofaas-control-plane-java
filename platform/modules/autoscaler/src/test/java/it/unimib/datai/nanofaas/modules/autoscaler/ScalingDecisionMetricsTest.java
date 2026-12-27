@@ -33,7 +33,7 @@ class ScalingDecisionMetricsTest {
         // The case that could not be diagnosed before: the deployment sits at
         // maxReplicas, and the replica count alone cannot say whether the ratio
         // asked for exactly that or for far more.
-        record(new ScalingDecision(5, 18, 5, 5, 3.65, false));
+        record(new ScalingDecision(5, 18, 5, 5, 3.65, false, false));
 
         assertEquals(18.0, gauge("function_scaling_recommended_replicas"));
         assertEquals(5.0, gauge("function_scaling_desired_replicas"));
@@ -42,7 +42,7 @@ class ScalingDecisionMetricsTest {
 
     @Test
     void everyGaugeDeclaresItsLevel() {
-        record(new ScalingDecision(1, 3, 3, 3, 3.0, false));
+        record(new ScalingDecision(1, 3, 3, 3, 3.0, false, false));
 
         assertThat(registry.getMeters()).extracting(meter -> meter.getId().getName()).isSubsetOf(
                 AutoscalerConfiguration.scalingDecisionLevels().metrics().stream().map(MetricDeclaration::name).toList());
@@ -50,7 +50,7 @@ class ScalingDecisionMetricsTest {
 
     @Test
     void anUncappedDecisionReportsNoLimit() {
-        record(new ScalingDecision(1, 3, 3, 3, 3.0, false));
+        record(new ScalingDecision(1, 3, 3, 3, 3.0, false, false));
 
         assertEquals(3.0, gauge("function_scaling_recommended_replicas"));
         assertEquals(3.0, gauge("function_scaling_desired_replicas"));
@@ -61,7 +61,7 @@ class ScalingDecisionMetricsTest {
     void theRatioSurvivesAsMilliUnitsRatherThanBeingRoundedAway() {
         // 3.65 is the ratio a 365 req/s load produces against a target of 100.
         // Rounded to an integer gauge it would read 4, which is a different number.
-        record(new ScalingDecision(1, 4, 4, 4, 3.65, false));
+        record(new ScalingDecision(1, 4, 4, 4, 3.65, false, false));
 
         assertEquals(3650.0, gauge("function_scaling_ratio_milli"));
     }
@@ -69,15 +69,15 @@ class ScalingDecisionMetricsTest {
     @Test
     void aScaledRatioAboveIntRangeIsNotWrappedNegative() {
         // Sample 1.0 against target 0.0000004: ratio 2.5e6, scaled 2.5e9 > Integer.MAX_VALUE.
-        record(new ScalingDecision(1, 4, 4, 4, 1.0 / 0.0000004, false));
+        record(new ScalingDecision(1, 4, 4, 4, 1.0 / 0.0000004, false, false));
 
         assertEquals(2_500_000_000.0, gauge("function_scaling_ratio_milli"));
     }
 
     @Test
     void recordingTwiceUpdatesInPlaceRatherThanRegisteringAgain() {
-        record(new ScalingDecision(1, 2, 2, 2, 2.0, false));
-        record(new ScalingDecision(2, 7, 5, 5, 3.5, false));
+        record(new ScalingDecision(1, 2, 2, 2, 2.0, false, false));
+        record(new ScalingDecision(2, 7, 5, 5, 3.5, false, false));
 
         assertEquals(1, registry.find("function_scaling_desired_replicas").gauges().size());
         assertEquals(5.0, gauge("function_scaling_desired_replicas"));
@@ -87,8 +87,8 @@ class ScalingDecisionMetricsTest {
     void latestTracksRecordedDecisionsWithoutCreatingMeters() {
         assertEquals(java.util.Optional.empty(), metrics.latest("echo"));
         assertEquals(0, registry.getMeters().size());
-        var first = new ScalingDecision(1, 2, 2, 2, 2.0, false);
-        var second = new ScalingDecision(2, 7, 5, 5, 3.5, false);
+        var first = new ScalingDecision(1, 2, 2, 2, 2.0, false, false);
+        var second = new ScalingDecision(2, 7, 5, 5, 3.5, false, false);
         record(first);
         org.junit.jupiter.api.Assertions.assertSame(first, metrics.latest("echo").orElseThrow());
         record(second);
@@ -101,7 +101,7 @@ class ScalingDecisionMetricsTest {
     @Test
     void aLateDecisionCannotRecreateMetersOrLeakIntoASameNameReplacement() {
         var old = metrics.registration("echo");
-        var decision = new ScalingDecision(1, 2, 2, 2, 2.0, false);
+        var decision = new ScalingDecision(1, 2, 2, 2, 2.0, false, false);
         metrics.remove("echo");
         metrics.recordDecision(old, decision);
         assertEquals(java.util.Optional.empty(), metrics.latest("echo"));
@@ -117,7 +117,7 @@ class ScalingDecisionMetricsTest {
 
     @Test
     void removingAFunctionTakesItsGaugesWithIt() {
-        record(new ScalingDecision(1, 2, 2, 2, 2.0, false));
+        record(new ScalingDecision(1, 2, 2, 2, 2.0, false, false));
 
         metrics.remove("echo");
 

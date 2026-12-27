@@ -7,13 +7,16 @@ package it.unimib.datai.nanofaas.autoscalerapi;
  * what survived {@code minReplicas}/{@code maxReplicas}. Keeping both is the difference
  * between "the metric stopped rising" and "the answer was capped" — a distinction the
  * Kubernetes HPA never exposes, because it publishes only the clamped value.
+ *
+ * @param incomplete whether a metric was not known, so that the load may be higher than the ratio says
  */
 public record ScalingDecision(int currentReplicas,
                               int recommendedReplicas,
                               int desiredReplicas,
                               int effectiveReplicas,
                               double maxRatio,
-                              boolean downscaleSignal) {
+                              boolean downscaleSignal,
+                              boolean incomplete) {
 
     /** Whether minReplicas/maxReplicas changed the answer the ratio produced. */
     public boolean limited() {

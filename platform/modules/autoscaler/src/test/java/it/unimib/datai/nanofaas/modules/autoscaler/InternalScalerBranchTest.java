@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -83,7 +84,7 @@ class InternalScalerBranchTest {
         when(deploymentCoordinator.observeReplicaStatus(target(bad))).thenReturn(observed(1, 1));
         when(deploymentCoordinator.observeReplicaStatus(target(good))).thenReturn(observed(1, 1));
         when(metricsReader.readMetric(eq("bad"), any())).thenThrow(new RuntimeException("metric failure"));
-        when(metricsReader.readMetric(eq("good"), any())).thenReturn(15.0);
+        when(metricsReader.readMetric(eq("good"), any())).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
 
@@ -96,7 +97,7 @@ class InternalScalerBranchTest {
 
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric(eq("echo"), any())).thenReturn(15.0);
+        when(metricsReader.readMetric(eq("echo"), any())).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
         scaler.scalingLoop();
@@ -110,7 +111,7 @@ class InternalScalerBranchTest {
 
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(3, 3));
-        when(metricsReader.readMetric(eq("echo"), any())).thenReturn(0.0);
+        when(metricsReader.readMetric(eq("echo"), any())).thenReturn(OptionalDouble.of(0.0));
 
         scaler.scalingLoop();
         scaler.scalingLoop();
@@ -126,8 +127,8 @@ class InternalScalerBranchTest {
         when(registry.listRegistered()).thenReturn(List.of(blankTarget, invalidTarget));
         when(deploymentCoordinator.observeReplicaStatus(target(blankTarget))).thenReturn(observed(1, 1));
         when(deploymentCoordinator.observeReplicaStatus(target(invalidTarget))).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric(eq("blank"), any())).thenReturn(10.0);   // 10/50 => 0.2 => no scale
-        when(metricsReader.readMetric(eq("invalid"), any())).thenReturn(25.0); // 25/50 => 0.5 => no scale
+        when(metricsReader.readMetric(eq("blank"), any())).thenReturn(OptionalDouble.of(10.0));   // 10/50 => 0.2 => no scale
+        when(metricsReader.readMetric(eq("invalid"), any())).thenReturn(OptionalDouble.of(25.0)); // 25/50 => 0.5 => no scale
 
         scaler.scalingLoop();
 
@@ -149,8 +150,8 @@ class InternalScalerBranchTest {
         FunctionSpec spec = registered.spec();
         ScalingDecisionCalculator calculator = new ScalingDecisionCalculator(metricsReader);
 
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(15.0);
-        when(metricsReader.readMetric("echo", scaling.metrics().get(1))).thenReturn(40.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(15.0));
+        when(metricsReader.readMetric("echo", scaling.metrics().get(1))).thenReturn(OptionalDouble.of(40.0));
 
         ScalingDecision decision = calculator.calculate(spec, 2);
 
@@ -158,22 +159,6 @@ class InternalScalerBranchTest {
         assertThat(decision.desiredReplicas()).isEqualTo(5);
         assertThat(decision.maxRatio()).isEqualTo(4.0);
         assertThat(decision.downscaleSignal()).isFalse();
-    }
-
-    /** #321: reading rps consumes the dispatch sample, so two rps targets must share one observation. */
-    @Test
-    void calculatorReadsEachMetricOncePerEvaluation() {
-        for (List<String> targets : List.of(List.of("1e99", "1"), List.of("1", "1e99"))) {
-            List<ScalingMetric> metrics = targets.stream().map(target -> new ScalingMetric("rps", target, null)).toList();
-            FunctionSpec spec = spec("echo", 1, 10, metrics).spec();
-            ScalingMetricsReader reader = mock(ScalingMetricsReader.class);
-            // The first read sees the traffic; a second one finds the sample already advanced.
-            when(reader.readMetric(eq("echo"), any())).thenReturn(1_000_000.0, 0.0);
-
-            ScalingDecision decision = new ScalingDecisionCalculator(reader).calculate(spec, 1);
-
-            assertThat(decision.desiredReplicas()).as("targets %s", targets).isEqualTo(10);
-        }
     }
 
     @Test

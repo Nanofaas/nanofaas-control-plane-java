@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -105,7 +106,7 @@ class InternalScalerTest {
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(1, 1));
         // queue_depth = 15, target = 5, ratio = 3.0, desired = ceil(3.0 * 1) = 3
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(15.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
 
@@ -173,7 +174,7 @@ class InternalScalerTest {
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(1, 1));
         // queue_depth = 5, target = 5, ratio = 1.0, desired = ceil(1.0 * 1) = 1 (same as current)
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(5.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(5.0));
 
         scaler.scalingLoop();
 
@@ -189,7 +190,7 @@ class InternalScalerTest {
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(3, 3));
         // queue_depth = 100, target = 1, ratio = 100, desired = ceil(100*3)=300 → clamped to 5
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(100.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(100.0));
 
         scaler.scalingLoop();
 
@@ -206,7 +207,7 @@ class InternalScalerTest {
         // 0 ready replicas, minReplicas=0 → currentReplicas should be treated as 1
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(0, 0));
         // in_flight = 4, target = 2, ratio = 2.0, desired = ceil(2.0 * 1) = 2
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(4.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(4.0));
 
         scaler.scalingLoop();
 
@@ -222,7 +223,7 @@ class InternalScalerTest {
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(2, 2));
         // in_flight = 0, target = 2, ratio = 0.0, desired = ceil(0 * 2) = 0, clamped to min=0
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
 
         scaler.scalingLoop();
         clock.advanceMillis(60_000);
@@ -238,7 +239,7 @@ class InternalScalerTest {
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(2, 2));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         wakeUpCoordinator.protectAndScaleUp(wakeUpResources.generation("echo"), target(spec),
                 System.nanoTime() + TimeUnit.SECONDS.toNanos(1), () -> { });
 
@@ -256,7 +257,7 @@ class InternalScalerTest {
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(2, 2));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         // A protection whose deadline has already passed must no longer hold the scale-down.
         wakeUpCoordinator.protectAndScaleUp(wakeUpResources.generation("echo"), target(spec),
                 System.nanoTime() - 1, () -> { });
@@ -280,7 +281,7 @@ class InternalScalerTest {
 
         when(registry.listRegistered()).thenReturn(List.of(function));
         when(registry.getRegistered("echo")).thenReturn(Optional.of(function));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         // The scaler's periodic read is the cached path; the wake-up gate reads fresh.
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(2, 2));
         when(deploymentCoordinator.getFreshReplicaStatus(target))
@@ -329,7 +330,7 @@ class InternalScalerTest {
 
         when(registry.listRegistered()).thenReturn(List.of(spec));
         when(deploymentCoordinator.observeReplicaStatus(target(spec))).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(15.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
         scaler.scalingLoop();

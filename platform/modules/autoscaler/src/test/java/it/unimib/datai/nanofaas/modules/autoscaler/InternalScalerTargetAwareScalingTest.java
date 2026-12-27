@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
@@ -107,7 +108,7 @@ class InternalScalerTargetAwareScalingTest {
         RegisteredFunction fn = function("echo", scaling);
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(10.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(10.0));
 
         InternalScaler scaler = scaler();
 
@@ -132,7 +133,7 @@ class InternalScalerTargetAwareScalingTest {
         RegisteredFunction fn = function("echo", scaling);
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(10.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(10.0));
 
         InternalScaler scaler = scaler();
 
@@ -160,7 +161,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         InternalScaler scaler = scaler();
 
         scaler.scalingLoop();
@@ -174,7 +175,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pending", "load", "unavailable", "failure", "zero", "removed", "replaced"})
+    @ValueSource(strings = {"pending", "load", "unknown", "unavailable", "failure", "zero", "removed", "replaced"})
     void interruptedQuietWindowMustStartAgain(String interruption) {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 1,
                 List.of(new ScalingMetric("rps", "100", null)));
@@ -182,14 +183,16 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
         clock.advanceMillis(60_000);
 
         switch (interruption) {
             case "pending" -> when(metricsReader.hasPendingWork("echo")).thenReturn(true);
-            case "load" -> when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(1.0);
+            case "load" -> when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(1.0));
+            case "unknown" -> when(metricsReader.readMetric("echo", scaling.metrics().get(0)))
+                    .thenReturn(OptionalDouble.empty());
             case "unavailable" -> when(deploymentCoordinator.observeReplicaStatus(target))
                     .thenReturn(ReplicaObservation.unavailable(clock.instant(), "provider unavailable"));
             case "failure" -> when(deploymentCoordinator.observeReplicaStatus(target))
@@ -209,7 +212,7 @@ class InternalScalerTargetAwareScalingTest {
         scaler.scalingLoop();
         // doReturn also replaces the deliberately throwing provider stub.
         doReturn(observed(1, 1)).when(deploymentCoordinator).observeReplicaStatus(target);
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         if (interruption.equals("pending")) {
             when(metricsReader.hasPendingWork("echo")).thenReturn(false);
         }
@@ -230,7 +233,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
         clock.advanceMillis(60_000);
@@ -251,7 +254,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         var capacity = wakeUpResources.generations();
         var other = capacity.register("other", 1).generation();
         var acquired = new java.util.concurrent.atomic.AtomicReference<
@@ -287,7 +290,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
         clock.advanceMillis(60_000);
@@ -313,7 +316,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(10, 2));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
 
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
@@ -334,7 +337,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(10, 2));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(5.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(5.0));
 
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
@@ -354,7 +357,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(15.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(15.0));
         // The function is removed between the scaler's lookup and the apply: setReplicas no-ops.
         when(deploymentCoordinator.setReplicas(any(FunctionGeneration.class), eq(target), eq(3))).thenReturn(false);
 
@@ -375,7 +378,7 @@ class InternalScalerTargetAwareScalingTest {
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.generationOf(fn)).thenReturn(stale);
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(2, 2));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(0.0));
 
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
@@ -393,7 +396,7 @@ class InternalScalerTargetAwareScalingTest {
         ManagedDeploymentTarget target = target(fn);
         when(registry.listRegistered()).thenReturn(List.of(fn));
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(10, 2));
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(5.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(5.0));
 
         InternalScaler scaler = scaler();
         scaler.scalingLoop();
