@@ -49,7 +49,7 @@ class KubernetesClientConfigTest {
                     .withCaCertFile(ca.toString())
                     .build();
 
-            assertThatThrownBy(() -> KubernetesClientConfig.kubernetesClient(config).close())
+            assertThatThrownBy(() -> KubernetesClientConfig.kubernetesClient(config))
                     .as("CA contents %s", contents)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(ca.toString());
@@ -81,7 +81,8 @@ class KubernetesClientConfigTest {
         inPodWithServiceAccount("other-ca.crt");
 
         try (KubernetesClient client = new KubernetesClientConfig().kubernetesClient()) {
-            assertThatThrownBy(() -> client.pods().inNamespace("functions").list())
+            var pods = client.pods().inNamespace("functions");
+            assertThatThrownBy(pods::list)
                     .isInstanceOf(KubernetesClientException.class)
                     .hasRootCauseInstanceOf(CertPathBuilderException.class);
         }

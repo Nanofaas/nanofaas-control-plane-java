@@ -107,7 +107,8 @@ class ReactiveInvocationCoordinatorOffloadTest {
         var route=new it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute(it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute.Kind.REMOTE,"http://b:8080","b",1,"grant",Map.of(),null);
         when(offloadGateway.planRoute(any(),any())).thenReturn(java.util.Optional.of(route));
         when(offloadGateway.invokePlannedRemote(any(),eq(route),any(),anyInt())).thenReturn(Mono.error(new RemoteInvocationException(route.targetUrl(),false,"sent then disconnected")));
-        assertThatThrownBy(()->coordinator(null).invoke(lookup,spec,1000).block()).isInstanceOf(RemoteInvocationException.class);
+        var call = coordinator(null).invoke(lookup,spec,1000);
+        assertThatThrownBy(call::block).isInstanceOf(RemoteInvocationException.class);
         assertThat(lookup.executionRecord().plannedRoute()).isEqualTo(route);
         verify(offloadGateway,times(1)).invokePlannedRemote(any(),eq(route),any(),anyInt());
         verify(offloadGateway,never()).invokeRemote(any(),any(),any(),anyInt());verify(completionHandler,never()).dispatch(any());
@@ -129,7 +130,8 @@ class ReactiveInvocationCoordinatorOffloadTest {
         doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
                         Map.of("Retry-After", "1", "X-Queue-Reject-Reason", "depth"))).when(queue).enqueueOrThrow(any());
         when(offloadGateway.enabled()).thenReturn(true);when(offloadGateway.shouldOffloadOnPressure(spec)).thenReturn(true);
-        assertThatThrownBy(()->coordinator(queue).invoke(lookup,spec,1000,new OffloadContext(true,null,null)).block()).isInstanceOf(AdmissionRejectedException.class);
+        var call = coordinator(queue).invoke(lookup,spec,1000,new OffloadContext(true,null,null));
+        assertThatThrownBy(call::block).isInstanceOf(AdmissionRejectedException.class);
         verify(offloadGateway,never()).invokeRemote(any(),any(),any(),anyInt());verify(offloadGateway,never()).invokePlannedRemote(any(),any(),any(),anyInt());
     }
     @Test

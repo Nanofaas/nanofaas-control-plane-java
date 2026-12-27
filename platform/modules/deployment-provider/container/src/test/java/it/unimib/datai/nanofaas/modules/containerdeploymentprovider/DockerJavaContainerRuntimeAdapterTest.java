@@ -46,8 +46,8 @@ class DockerJavaContainerRuntimeAdapterTest {
         when(client.createContainerCmd("img")).thenReturn(create);
         when(create.exec()).thenThrow(new com.github.dockerjava.api.exception.ConflictException("name occupied"));
         var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer(
-                new ContainerInstanceSpec("foreign-r1", "img", List.of(), Map.of(), null, Map.of())))
+        var foreign = new ContainerInstanceSpec("foreign-r1", "img", List.of(), Map.of(), null, Map.of());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer( foreign))
                 .isInstanceOf(RuntimeException.class);
         verify(client, never()).removeContainerCmd(anyString());
     }

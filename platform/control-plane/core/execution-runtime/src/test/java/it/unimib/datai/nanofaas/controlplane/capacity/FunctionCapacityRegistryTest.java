@@ -99,8 +99,8 @@ class FunctionCapacityRegistryTest {
         var state = registry.register("echo", 2);
         assertThat(registry.runIfIdle(state.generation(), () -> false)).isFalse();
         assertThat(state.canDispatch()).isTrue();
-        assertThatThrownBy(() -> registry.runIfIdle(state.generation(), () -> {
-            throw new IllegalStateException("provider failed");
+        var generation = state.generation();
+        assertThatThrownBy(() -> registry.runIfIdle(generation, () -> { throw new IllegalStateException("provider failed");
         })).isInstanceOf(IllegalStateException.class).hasMessage("provider failed");
         assertThat(state.canDispatch()).isTrue();
         registry.runIfIdle(state.generation(), () -> {

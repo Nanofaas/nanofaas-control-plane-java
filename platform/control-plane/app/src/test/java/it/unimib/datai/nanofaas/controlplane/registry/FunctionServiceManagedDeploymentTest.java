@@ -132,7 +132,8 @@ class FunctionServiceManagedDeploymentTest {
                 "http://external:8080/invoke", null, ExecutionMode.EXTERNAL, "fallback", Map.of()));
         var service = serviceWithProviders(provider);
 
-        assertThatThrownBy(() -> service.register(deploymentSpec("fn", null)))
+        var spec = deploymentSpec("fn", null);
+        assertThatThrownBy(() -> service.register(spec))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DEPLOYMENT");
         assertThat(service.getRegistered("fn")).isEmpty();

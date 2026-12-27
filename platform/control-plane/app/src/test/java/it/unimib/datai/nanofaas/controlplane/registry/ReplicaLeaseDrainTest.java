@@ -76,7 +76,8 @@ class ReplicaLeaseDrainTest {
         try (var f = new Fixture()) {
             var expired = f.expiredLease();
             doThrow(new IllegalStateException("provider unavailable")).doNothing().when(f.provider).setReplicas("f", 0);
-            assertThatThrownBy(() -> f.control.recoverReplicaLease(expired, f.target, Duration.ofSeconds(1)))
+            var second = Duration.ofSeconds(1);
+            assertThatThrownBy(() -> f.control.recoverReplicaLease(expired, f.target, second))
                     .isInstanceOf(IllegalStateException.class).hasMessage("provider unavailable");
             f.capacity.setEffectiveConcurrency("f", 4);
             f.assertDispatchPaused();

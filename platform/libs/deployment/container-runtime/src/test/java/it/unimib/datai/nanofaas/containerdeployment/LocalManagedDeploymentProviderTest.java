@@ -61,7 +61,8 @@ class LocalManagedDeploymentProviderTest {
         var provider = new LocalManagedDeploymentProvider("test-runtime",
                 new LocalDeploymentSettings(Duration.ofSeconds(1), Duration.ofMillis(10)),
                 adapter, mock(EndpointProbe.class), factoryReturning(proxy));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.provision(spec()))
+        var spec = spec();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.provision(spec))
                 .isInstanceOf(IllegalStateException.class);
         verify(adapter, never()).removeContainer(anyString());
     }

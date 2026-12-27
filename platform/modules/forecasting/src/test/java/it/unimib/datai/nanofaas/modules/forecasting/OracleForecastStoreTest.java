@@ -48,9 +48,12 @@ class OracleForecastStoreTest {
     @Test void rejectsEntireInvalidTraceAndNeverLeaksAcrossGenerations() {
         var first = row(1, start, start.plusSeconds(300), 10);
         store.replace(0, trace(1, List.of(first)));
-        assertThatThrownBy(() -> store.replace(1, trace(2, List.of(first, first)))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> store.replace(1, trace(2, List.of(first, row(1, start.plusSeconds(200), start.plusSeconds(400), 20))))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> store.replace(1, trace(2, List.of(row(1, start, start.plusSeconds(300), Double.NaN))))).isInstanceOf(IllegalArgumentException.class);
+        var repeated = trace(2, List.of(first, first));
+        assertThatThrownBy(() -> store.replace(1, repeated)).isInstanceOf(IllegalArgumentException.class);
+        var overlapping = trace(2, List.of(first, row(1, start.plusSeconds(200), start.plusSeconds(400), 20)));
+        assertThatThrownBy(() -> store.replace(1, overlapping)).isInstanceOf(IllegalArgumentException.class);
+        var notANumber = trace(2, List.of(row(1, start, start.plusSeconds(300), Double.NaN)));
+        assertThatThrownBy(() -> store.replace(1, notANumber)).isInstanceOf(IllegalArgumentException.class);
         assertThat(store.revision()).isEqualTo(1);
         assertThat(store.forecast(query(2, start, start.plusSeconds(300))).status()).isEqualTo(ForecastSnapshot.Status.MISSING);
     }

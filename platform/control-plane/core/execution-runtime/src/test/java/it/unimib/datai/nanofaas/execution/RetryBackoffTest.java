@@ -25,11 +25,14 @@ class RetryBackoffTest {
 
     @Test
     void rejectsInvalidDurationsAndAttemptOrdinal() {
-        assertThatThrownBy(() -> new RetryBackoff(Duration.ZERO, Duration.ofSeconds(2), () -> 0))
+        var two = Duration.ofSeconds(2);
+        assertThatThrownBy(() -> new RetryBackoff(Duration.ZERO, two, () -> 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RetryBackoff(Duration.ofNanos(-1), Duration.ofSeconds(2), () -> 0))
+        var negative = Duration.ofNanos(-1);
+        assertThatThrownBy(() -> new RetryBackoff(negative, two, () -> 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RetryBackoff(Duration.ofSeconds(2), Duration.ofSeconds(1), () -> 0))
+        var one = Duration.ofSeconds(1);
+        assertThatThrownBy(() -> new RetryBackoff(two, one, () -> 0))
                 .isInstanceOf(IllegalArgumentException.class);
         RetryBackoff backoff = new RetryBackoff(Duration.ofSeconds(1), Duration.ofSeconds(2), () -> 0);
         assertThatThrownBy(() -> backoff.notBefore(0, NOW, null)).isInstanceOf(IllegalArgumentException.class);

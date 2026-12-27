@@ -11,10 +11,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class PeerEndpointTest {
     @Test
     void rejectsExplicitPortsOutsideTheTcpRange() {
+        var http = URI.create("http://127.0.0.1:99999/invoke");
         assertThrows(IllegalArgumentException.class,
-                () -> new PeerEndpoint("peer", "run", URI.create("http://127.0.0.1:99999/invoke")));
+                () -> new PeerEndpoint("peer", "run", http));
+        var https = URI.create("https://peer:65536/invoke");
         assertThrows(IllegalArgumentException.class,
-                () -> new PeerEndpoint("peer", "run", URI.create("https://peer:65536/invoke")));
+                () -> new PeerEndpoint("peer", "run", https));
     }
 
     @Test

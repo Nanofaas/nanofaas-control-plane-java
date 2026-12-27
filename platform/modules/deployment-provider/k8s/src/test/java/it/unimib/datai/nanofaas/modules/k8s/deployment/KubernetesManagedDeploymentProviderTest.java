@@ -365,7 +365,8 @@ class KubernetesManagedDeploymentProviderTest {
     void aWatcherThatCannotStartLeavesNoResources() {
         var unstartable = providerWhoseWatcherCannotStart();
 
-        assertThatThrownBy(() -> unstartable.provision(spec("echo", 4))).isInstanceOf(KubernetesClientException.class);
+        var spec = spec("echo", 4);
+        assertThatThrownBy(() -> unstartable.provision(spec)).isInstanceOf(KubernetesClientException.class);
 
         assertThat(client.apps().deployments().inNamespace("default").withName("fn-echo").get()).isNull();
         assertThat(client.services().inNamespace("default").withName("fn-echo").get()).isNull();
@@ -378,7 +379,9 @@ class KubernetesManagedDeploymentProviderTest {
                 .withNewSpec().withClusterIP("10.43.0.9").addToSelector("function", "echo").endSpec().build()).create();
         var unstartable = providerWhoseWatcherCannotStart();
 
-        assertThatThrownBy(() -> unstartable.reconcile(spec("echo", 4), 1, objects("default")))
+        var spec = spec("echo", 4);
+        var objects = objects("default");
+        assertThatThrownBy(() -> unstartable.reconcile(spec, 1, objects))
                 .isInstanceOf(KubernetesClientException.class);
 
         assertThat(client.services().inNamespace("default").withName("fn-echo").get().getSpec().getClusterIP())

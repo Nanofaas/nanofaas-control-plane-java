@@ -117,8 +117,10 @@ class OneShotTimingQualificationTest {
     @Test void outOfRangeWindowAndEpochFailExplicitly() {
         var base=OneShotConfigurationTest.config();
         var s=grid(base,Instant.MAX.minusSeconds(100),base.period(),true);
-        assertThatThrownBy(()->OneShotOperations.nextWindow(s,Instant.MAX.minusSeconds(1))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
-        assertThatThrownBy(()->OneShotOperations.nextWindow(s,s.anchor().minusSeconds(20))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
+        var last = Instant.MAX.minusSeconds(1);
+        assertThatThrownBy(() -> OneShotOperations.nextWindow(s,last)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
+        var early = s.anchor().minusSeconds(20);
+        assertThatThrownBy(() -> OneShotOperations.nextWindow(s,early)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
         var tiny=new OneShotSettings(base.schemaVersion(),base.profileId(),base.environmentFingerprint(),base.purpose(),base.allowSynthetic(),base.cloudUri(),base.memoryCapacityMiB(),base.flowQuantum(),Duration.ofNanos(3),Duration.ofNanos(2),true,Instant.MIN,Duration.ofNanos(1),base.maxOperationalFraction(),base.burst(),base.functions(),base.negotiation(),base.maxSolverStates(),base.maxSolverBytes());
         assertThatThrownBy(()->OneShotOperations.nextWindow(tiny,Instant.EPOCH)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
     }
@@ -131,7 +133,8 @@ class OneShotTimingQualificationTest {
             clock.now=Instant.EPOCH.plusSeconds(280); f.operations.tick();
             f.operations.stop(); f.operations.start();
             f.operations.configure(2,grid(s,s.anchor(),s.period(),false));
-            assertThatThrownBy(()->f.operations.configure(3,grid(s,s.anchor().plusSeconds(1),s.period(),false)))
+            var moved = grid(s,s.anchor().plusSeconds(1),s.period(),false);
+            assertThatThrownBy(() -> f.operations.configure(3,moved))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(f.store.snapshot().orElseThrow().revision()).isEqualTo(3);
             assertThat(f.operations.configure(3,s).revision()).isEqualTo(4);
@@ -365,7 +368,8 @@ class OneShotTimingQualificationTest {
             f.sample(19);
             when(f.coordinator.prepare(anyLong(),any(),any())).thenReturn(Mono.just(new EpochOutcome(20,EpochOutcome.Status.DEADLINE,null,10,5,1,"deadline")));
             f.sample(20);
-            assertThatThrownBy(()->f.operations.configure(1,scheduled(f.config,f.config.negotiation(),f.config.maxSolverStates(),f.config.maxSolverBytes(),f.config.preparationBudget()))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("20 complete");
+            var automatic = scheduled(f.config,f.config.negotiation(),f.config.maxSolverStates(),f.config.maxSolverBytes(),f.config.preparationBudget());
+            assertThatThrownBy(() -> f.operations.configure(1,automatic)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("20 complete");
         }
     }
     @Test void solverAndNegotiationPolicyChangesRequireFreshQualification() {
@@ -385,10 +389,11 @@ class OneShotTimingQualificationTest {
         try(var f=new Fixture()) {
             f.qualify();var s=f.config;
             when(f.peers.activeNeighbors()).thenReturn(List.of(new PeerEndpoint("other","new-inc",URI.create("http://other:8080"))));
-            assertThatThrownBy(()->f.operations.configure(1,scheduled(s,s.negotiation(),s.maxSolverStates(),s.maxSolverBytes(),s.preparationBudget()))).isInstanceOf(IllegalArgumentException.class);
+            var automatic = scheduled(s,s.negotiation(),s.maxSolverStates(),s.maxSolverBytes(),s.preparationBudget());
+            assertThatThrownBy(() -> f.operations.configure(1,automatic)).isInstanceOf(IllegalArgumentException.class);
             when(f.peers.activeNeighbors()).thenReturn(List.of());
             when(f.profiles.compatible(any())).thenReturn(new ServiceProfileStore.Stored(2,"changed",null,1));
-            assertThatThrownBy(()->f.operations.configure(1,scheduled(s,s.negotiation(),s.maxSolverStates(),s.maxSolverBytes(),s.preparationBudget()))).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> f.operations.configure(1,automatic)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

@@ -240,7 +240,8 @@ class KubernetesImageValidatorTest {
                 java.time.Duration.ofMillis(10)
         );
 
-        assertThatThrownBy(() -> validator.validate(deploymentSpec("fn", "nanofaas/missing:dev", null)))
+        var spec = deploymentSpec("fn", "nanofaas/missing:dev", null);
+        assertThatThrownBy(() -> validator.validate(spec))
                 .isInstanceOf(ImageValidationException.class)
                 .extracting(ex -> ((ImageValidationException) ex).errorCode())
                 .isEqualTo("IMAGE_NOT_FOUND");
@@ -282,7 +283,9 @@ class KubernetesImageValidatorTest {
                 "pods already exists", 409, null));
         KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas"));
 
-        assertThatThrownBy(() -> validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null)));
+        FunctionSpec spec = deploymentSpec("fn", "ghcr.io/example/fn:v1", null);
+        assertThatThrownBy(() -> validator.validate(spec))
+                .isInstanceOf(io.fabric8.kubernetes.client.KubernetesClientException.class).hasMessageContaining("pods already exists");
 
         verify(mocks.namedPod, never()).delete();
     }

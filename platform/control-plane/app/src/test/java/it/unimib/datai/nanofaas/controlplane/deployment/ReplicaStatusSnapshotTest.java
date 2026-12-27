@@ -238,9 +238,10 @@ class ReplicaStatusSnapshotTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ReplicaRefreshLimits(1, 1, 1, 1, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, Duration.ZERO, Runnable::run, Runnable::run, ReplicaRefreshLimits.DEFAULTS.freshnessDeadline()))
+        var deadline = ReplicaRefreshLimits.DEFAULTS.freshnessDeadline();
+        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, Duration.ZERO, Runnable::run, Runnable::run, deadline))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, negative, Runnable::run, Runnable::run, ReplicaRefreshLimits.DEFAULTS.freshnessDeadline()))
+        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, negative, Runnable::run, Runnable::run, deadline))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

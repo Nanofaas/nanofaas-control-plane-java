@@ -380,10 +380,10 @@ class FunctionServiceTest {
                 null, 4, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
         reset(provider);
         var original = registry.getRegistered("fn");
-        assertThrows(IllegalArgumentException.class, () -> service.update("fn",
-                new FunctionUpdateRequest(null, null, null, null, " ", null)));
-        assertThrows(IllegalArgumentException.class, () -> service.update("fn",
-                new FunctionUpdateRequest(null, null, null, null, null, java.util.Map.of("TIMEOUT_MS", "42"))));
+        var blank = new FunctionUpdateRequest(null, null, null, null, " ", null);
+        assertThrows(IllegalArgumentException.class, () -> service.update("fn", blank));
+        var reserved = new FunctionUpdateRequest(null, null, null, null, null, java.util.Map.of("TIMEOUT_MS", "42"));
+        assertThrows(IllegalArgumentException.class, () -> service.update("fn", reserved));
         assertEquals(original, registry.getRegistered("fn"));
         verify(provider, never()).updateSpec(any());
     }

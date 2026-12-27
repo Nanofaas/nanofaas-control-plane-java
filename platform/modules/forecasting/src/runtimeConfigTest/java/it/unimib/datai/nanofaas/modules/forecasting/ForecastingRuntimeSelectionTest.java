@@ -36,7 +36,8 @@ class ForecastingRuntimeSelectionTest {
             var before=namespace.snapshot();
             assertThat(before.get("available").toString()).doesNotContain("holt_wasm");
             assertThat(namespace.validate(Map.of("provider","holt_wasm"))).isNotEmpty();
-            assertThatThrownBy(()->namespace.prepare(Map.of("provider","holt_wasm"))).isInstanceOf(IllegalArgumentException.class);
+            var wasm = Map.<String, Object>of("provider","holt_wasm");
+            assertThatThrownBy(() -> namespace.prepare(wasm)).isInstanceOf(IllegalArgumentException.class);
             assertThat(namespace.snapshot()).isEqualTo(before);
         });
         enabled.withPropertyValues("nanofaas.forecasting.provider=holt_wasm").run(context -> {

@@ -17,8 +17,9 @@ class ObservationSettingsTest {
         assertThat(settings.memoryCapacityMiB()).isEqualTo(base.memoryCapacityMiB());
         assertThat(settings.negotiation().maxRounds()).isEqualTo(8);
         for (double invalid : new double[]{0, -1, 1.01, Double.NaN, Double.POSITIVE_INFINITY}) {
-            assertThatThrownBy(() -> new EpochSettings(Duration.ofSeconds(60), Duration.ofSeconds(5),
-                    Duration.ofSeconds(5), 8, 4, 64, 16, invalid)).isInstanceOf(IllegalArgumentException.class);
+            var budget = Duration.ofSeconds(60);
+            var timeout = Duration.ofSeconds(5);
+            assertThatThrownBy(() -> new EpochSettings(budget, timeout, timeout, 8, 4, 64, 16, invalid)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

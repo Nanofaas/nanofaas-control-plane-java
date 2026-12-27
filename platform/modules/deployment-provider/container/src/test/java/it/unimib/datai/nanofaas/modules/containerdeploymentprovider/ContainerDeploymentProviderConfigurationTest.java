@@ -184,7 +184,8 @@ class ContainerDeploymentProviderConfigurationTest {
                     new ResourceSpec(null, new ResourceQuantity(BigDecimal.ONE, 0))
             };
             for (var resources : invalid) {
-                assertThatThrownBy(() -> adapter.runContainer(memoryPolicySpec(resources)))
+                var spec = memoryPolicySpec(resources);
+                assertThatThrownBy(() -> adapter.runContainer(spec))
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("memory");
                 verifyNoInteractions(executor, allocator, client);

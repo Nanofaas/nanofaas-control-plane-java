@@ -77,7 +77,8 @@ class DockerStatsTest {
             "not json"})
     void whatDockerDoesNotSayIsAnErrorAndNeverZero(String incomplete) {
         answer = incomplete;
-        assertThatThrownBy(() -> cli("docker").usage("nanofaas-echo-r1"))
+        var docker = cli("docker");
+        assertThatThrownBy(() -> docker.usage("nanofaas-echo-r1"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("nanofaas-echo-r1");
     }
 
@@ -118,14 +119,16 @@ class DockerStatsTest {
     @ValueSource(strings = {"ssh://me@far", "npipe:////./pipe/docker_engine", "", "unix://"})
     void anAddressItCannotReadIsNotSupported(String address) {
         context = address;
-        assertThatThrownBy(() -> cli("docker").usage("x"))
+        var docker = cli("docker");
+        assertThatThrownBy(() -> docker.usage("x"))
                 .isInstanceOf(UnsupportedOperationException.class).hasMessageContaining(address);
     }
 
     @Test
     void aCommandWithoutContextsIsNotSupported() {
         context = null;
-        assertThatThrownBy(() -> cli("podman").usage("x"))
+        var podman = cli("podman");
+        assertThatThrownBy(() -> podman.usage("x"))
                 .isInstanceOf(UnsupportedOperationException.class).hasMessageContaining("podman");
     }
 

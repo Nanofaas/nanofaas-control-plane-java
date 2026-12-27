@@ -15,7 +15,8 @@ class NodeInformationCodecTest {
         assertThat(codec.decode(codec.encode(snapshot(functions)), "a").functions().reasonCode()).isEqualTo("LIMIT_EXCEEDED");
         String json = new String(codec.encode(snapshot(List.of())), StandardCharsets.UTF_8);
         String deep = "{\"future\":" + "[".repeat(18) + "0" + "]".repeat(18) + "," + json.substring(1);
-        assertThatThrownBy(() -> codec.decode(deep.getBytes(StandardCharsets.UTF_8), "a"))
+        var deepBytes = deep.getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> codec.decode(deepBytes, "a"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ResourceInfo(Double.NaN, null, null, null, null, null, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -40,7 +41,8 @@ class NodeInformationCodecTest {
         byte[] bytes = codec.encode(snapshot(List.of()));
         assertThatThrownBy(() -> codec.decode(bytes, "b")).isInstanceOf(IllegalArgumentException.class);
         String json = new String(bytes, StandardCharsets.UTF_8).replace("\"schemaVersion\":1", "\"schemaVersion\":2");
-        assertThatThrownBy(() -> codec.decode(json.getBytes(StandardCharsets.UTF_8), "a")).isInstanceOf(IllegalArgumentException.class);
+        var otherVersion = json.getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> codec.decode(otherVersion, "a")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> codec.decode(new byte[1048577], "a")).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -54,7 +56,8 @@ class NodeInformationCodecTest {
     }
 
     @Test void rejectsMissingStructureAndAcceptsAdditiveFields() {
-        assertThatThrownBy(() -> codec.decode("{}".getBytes(StandardCharsets.UTF_8), "a"))
+        var empty = "{}".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> codec.decode(empty, "a"))
                 .isInstanceOf(IllegalArgumentException.class);
         String json = new String(codec.encode(snapshot(List.of())), StandardCharsets.UTF_8);
         json = "{\"futureField\":true," + json.substring(1);

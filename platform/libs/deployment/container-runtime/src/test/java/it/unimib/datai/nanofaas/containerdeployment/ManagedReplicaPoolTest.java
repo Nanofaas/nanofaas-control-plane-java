@@ -267,7 +267,8 @@ class ManagedReplicaPoolTest {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
             failing.set(true);
-            assertThatThrownBy(() -> pool.updateBackends(List.of("http://a"))).isInstanceOf(IllegalStateException.class);
+            var backends = List.of("http://a");
+            assertThatThrownBy(() -> pool.updateBackends(backends)).isInstanceOf(IllegalStateException.class);
             pool.updateReadyBackends(List.of("http://a"));
             assertThat(pool.acquire("unverified", "1")).isNull();
             failing.set(false); pool.updateBackends(List.of("http://a"));

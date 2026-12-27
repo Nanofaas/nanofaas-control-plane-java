@@ -14,7 +14,7 @@ class ImageInventoryTest {
         assertEquals(List.of("echo:latest"), entry.references());
         assertEquals("sha256:abc", new ImageInventory.Entry(null, List.of(), null, "sha256:abc").imageId());
         assertThrows(IllegalArgumentException.class, () -> new ImageInventory.Entry(null, List.of(), null, null));
-        assertThrows(IllegalArgumentException.class, () -> new ImageInventory("docker", "daemon", Instant.EPOCH,
-                ImageInventory.Status.UNAVAILABLE, "ERROR", List.of(entry)));
+        var entries = List.of(entry);
+        assertThrows(IllegalArgumentException.class, () -> new ImageInventory("docker", "daemon", Instant.EPOCH, ImageInventory.Status.UNAVAILABLE, "ERROR", entries));
     }
 }

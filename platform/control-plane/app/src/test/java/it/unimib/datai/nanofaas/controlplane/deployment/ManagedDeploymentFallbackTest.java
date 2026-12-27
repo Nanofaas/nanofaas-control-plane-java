@@ -51,7 +51,8 @@ class ManagedDeploymentFallbackTest {
                 new DeploymentProperties(null)
         );
 
-        assertThatThrownBy(() -> resolver.resolveAndProvision(spec("fn", "http://external:8080/invoke"), null))
+        var external = spec("fn", "http://external:8080/invoke");
+        assertThatThrownBy(() -> resolver.resolveAndProvision(external, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("No managed deployment provider");
     }

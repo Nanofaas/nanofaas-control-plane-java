@@ -50,7 +50,8 @@ class LogicalAutomaticOperationsTest {
             }
             var automatic=LogicalOperationsTest.logical(f.settings,true);
             f.operations.configure(1,automatic);
-            assertThatThrownBy(()->f.operations.startSession("session",new OneShotOperations.SessionStart(0,Duration.ofSeconds(20))))
+            var start = new OneShotOperations.SessionStart(0,Duration.ofSeconds(20));
+            assertThatThrownBy(() -> f.operations.startSession("session",start))
                     .isInstanceOf(IllegalStateException.class);
             clearInvocations(f.coordinator,f.actuator);
             for(int i=0;i<2;i++) f.client.post().uri("/v1/admin/offload/one-shot/sessions/session/start")

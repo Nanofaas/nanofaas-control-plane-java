@@ -84,13 +84,16 @@ class DefaultPeerTransportTest {
         assertThatThrownBy(() -> previous.onMessage("a:7000", new byte[0]).block()).isInstanceOf(PeerCluster.Dropped.class);
         assertThat(calls.get()).isEqualTo(1);
         session.set(null);
-        assertThatThrownBy(() -> transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1)).block()).isInstanceOf(IllegalStateException.class);
+        var request = transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1));
+        assertThatThrownBy(request::block).isInstanceOf(IllegalStateException.class);
     }
     @Test void oversizedPayloadAndConcurrentRequestsAreBounded() {
         table.upsert("a", "a:7000"); transport.refresh();
-        assertThatThrownBy(() -> transport.request("a", "one-shot", new byte[1048577], Duration.ofSeconds(1)).block()).isInstanceOf(IllegalArgumentException.class);
+        var oversized = transport.request("a", "one-shot", new byte[1048577], Duration.ofSeconds(1));
+        assertThatThrownBy(oversized::block).isInstanceOf(IllegalArgumentException.class);
         transport.subscribe("one-shot", (sender, payload) -> Mono.just(payload));
-        assertThatThrownBy(() -> wire.handlers.get("one-shot").onMessage("a:7000", new byte[1048577]).block()).isInstanceOf(IllegalArgumentException.class);
+        var received = wire.handlers.get("one-shot").onMessage("a:7000", new byte[1048577]);
+        assertThatThrownBy(received::block).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void limitsOutstandingRequestsAndReleasesPermitOnCancellation() {
         PeerMessaging.Wire slowWire = new PeerMessagingTest.SilentWire() {
@@ -101,7 +104,8 @@ class DefaultPeerTransportTest {
         var limited = new DefaultPeerTransport(table, () -> slowSession, null, 1);
         var first = limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(5)).subscribe();
         try {
-            assertThatThrownBy(() -> limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(1)).block())
+            var beyond = limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(1));
+            assertThatThrownBy(beyond::block)
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("limit");
         } finally { first.dispose(); }
         var second = limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(5)).subscribe();
@@ -115,7 +119,8 @@ class DefaultPeerTransportTest {
         transport.stop();
         assertThatThrownBy(() -> handler.onMessage("a:7000", new byte[0]).block()).isInstanceOf(PeerCluster.Dropped.class);
         assertThat(calls.get()).isZero();
-        assertThatThrownBy(() -> transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1)).block()).isInstanceOf(IllegalStateException.class);
+        var request = transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1));
+        assertThatThrownBy(request::block).isInstanceOf(IllegalStateException.class);
     }    @Test void localEndpointUsesCurrentTransportIncarnationAndDisappearsOnStop() {
         assertThat(transport.localEndpoint().orElseThrow().incarnation()).isEqualTo("run1");
         session.set(new DefaultPeerTransport.Session("self","run2",messaging));
@@ -159,7 +164,8 @@ class DefaultPeerTransportTest {
                         DefaultPeerTransport.encodeAnnouncement("edge", own.incarnation(), uri));
                 assertThat(adapter.activeNeighbors()).extracting(e -> e.peerId()).containsExactly("edge");
             } else {
-                assertThatThrownBy(() -> DefaultPeerTransport.encodeAnnouncement("edge", own.incarnation(), uri))
+                var incarnation = own.incarnation();
+                assertThatThrownBy(() -> DefaultPeerTransport.encodeAnnouncement("edge", incarnation, uri))
                         .isInstanceOf(IllegalArgumentException.class);
                 assertThat(new DefaultPeerTransport(peers, () -> own, uri, 4).localEndpoint()).isEmpty();
             }
@@ -167,7 +173,8 @@ class DefaultPeerTransportTest {
     }
 
     @Test void anInvocationUriThatCannotFitAnyAnnouncementIsRejectedAtStartup() {
-        assertThatThrownBy(() -> new DefaultPeerTransport(table, () -> null, URI.create("http://a/" + "a".repeat(4096)), 4))
+        var tooLong = URI.create("http://a/" + "a".repeat(4096));
+        assertThatThrownBy(() -> new DefaultPeerTransport(table, () -> null, tooLong, 4))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

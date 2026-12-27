@@ -255,7 +255,8 @@ class RuntimeConfigServiceTest {
         when(extension.prepare(any())).thenThrow(new IllegalArgumentException("cannot prepare"));
         var service = new RuntimeConfigService(new RuntimeConfigRegistry(List.of(extension)),
                 new SimpleMeterRegistry());
-        assertThatThrownBy(() -> service.update(0, "scheduler", Map.of("strategy", "shared-queue")))
+        var change = Map.<String, Object>of("strategy", "shared-queue");
+        assertThatThrownBy(() -> service.update(0, "scheduler", change))
                 .isInstanceOf(RuntimeConfigApplyException.class);
         assertThat(service.getSnapshot().revision()).isZero();
     }

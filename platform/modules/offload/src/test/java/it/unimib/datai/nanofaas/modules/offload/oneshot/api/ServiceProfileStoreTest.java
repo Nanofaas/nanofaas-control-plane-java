@@ -56,7 +56,9 @@ class ServiceProfileStoreTest {
 
     @Test void mismatchedContentHashCannotInstallAProfile() {
         var store=new ServiceProfileStore();
-        assertThatThrownBy(()->store.replace("p",0,"sha256:"+"a".repeat(64),"{}".getBytes(java.nio.charset.StandardCharsets.UTF_8))).isInstanceOf(IllegalArgumentException.class);
+        var otherHash = "sha256:"+"a".repeat(64);
+        var empty = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> store.replace("p",0,otherHash,empty)).isInstanceOf(IllegalArgumentException.class);
         assertThat(store.get("p")).isEmpty();
     }
 }

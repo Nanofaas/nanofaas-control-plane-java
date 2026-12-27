@@ -518,10 +518,12 @@ class KubernetesResourceManagerTest {
     /** #308: the record from another namespace must not address this namespace's same-named resources. */
     @Test
     void verifyDeploymentObjects_rejectsARecordThisConfigurationDoesNotAddress() {
+        var otherNamespace = objects("other-ns", "fn-echo", "fn-echo");
         assertThrows(IllegalArgumentException.class,
-                () -> resourceManager.verifyDeploymentObjects("echo", objects("other-ns", "fn-echo", "fn-echo")));
+                () -> resourceManager.verifyDeploymentObjects("echo", otherNamespace));
+        var otherDeployment = objects("default", "fn-other", "fn-echo");
         assertThrows(IllegalArgumentException.class,
-                () -> resourceManager.verifyDeploymentObjects("echo", objects("default", "fn-other", "fn-echo")));
+                () -> resourceManager.verifyDeploymentObjects("echo", otherDeployment));
         resourceManager.verifyDeploymentObjects("echo", objects("default", "fn-echo", "fn-echo"));
         // A registration from before deployment objects were recorded has nothing to compare.
         resourceManager.verifyDeploymentObjects("echo", Map.of());

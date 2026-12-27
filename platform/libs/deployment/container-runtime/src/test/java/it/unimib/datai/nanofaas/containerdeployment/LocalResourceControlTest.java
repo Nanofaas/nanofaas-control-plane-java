@@ -128,7 +128,8 @@ class LocalResourceControlTest {
         when(adapter.cpuCeiling()).thenReturn(OptionalInt.of(4));
 
         for (String limit : List.of("0.009", "4.001")) {
-            assertThatThrownBy(() -> provider.validateLimits("echo", new ResourceQuantity(new BigDecimal(limit), 256)))
+            var limits = new ResourceQuantity(new BigDecimal(limit), 256);
+            assertThatThrownBy(() -> provider.validateLimits("echo", limits))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("0.01").hasMessageContaining("4");
         }
         provider.validateLimits("echo", new ResourceQuantity(new BigDecimal("0.01"), 256));
@@ -143,7 +144,8 @@ class LocalResourceControlTest {
     void aLimitBelowAHundredthOfACpuIsInvalidOnEveryRuntime() {
         when(adapter.cpuCeiling()).thenReturn(OptionalInt.empty());
 
-        assertThatThrownBy(() -> provider.validateLimits("echo", new ResourceQuantity(new BigDecimal("0.009"), 256)))
+        var limits = new ResourceQuantity(new BigDecimal("0.009"), 256);
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("0.01");
         provider.validateLimits("echo", new ResourceQuantity(new BigDecimal("0.01"), 256));
     }
@@ -251,7 +253,8 @@ class LocalResourceControlTest {
         provision(1);
         when(adapter.memoryUsageBytes(anyString())).thenThrow(new IllegalStateException("no statistics"));
 
-        assertThatThrownBy(() -> provider.setResources("echo", new ResourceQuantity(TWO, 192)))
+        var limits = new ResourceQuantity(TWO, 192);
+        assertThatThrownBy(() -> provider.setResources("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("no statistics");
 
         verify(adapter, never()).updateResources(anyString(), any());
@@ -331,7 +334,8 @@ class LocalResourceControlTest {
     /** Docker refuses less, so a replica started later would not start. */
     @Test
     void aMemoryLimitBelowSixMebibytesIsInvalid() {
-        assertThatThrownBy(() -> provider.validateLimits("echo", new ResourceQuantity(TWO, 5)))
+        var limits = new ResourceQuantity(TWO, 5);
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("6");
         provider.validateLimits("echo", new ResourceQuantity(TWO, 6));
     }

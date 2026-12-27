@@ -171,9 +171,11 @@ class ModuleBoundaryArchitectureTest {
     @Test
     void rejectsMissingSelectedModulesAndUnknownIds() {
         var subjects = new ClassFileImporter().importClasses(AllowedContractFixture.class);
-        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, Set.of("sync-queue")))
+        var syncQueue = Set.of("sync-queue");
+        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, syncQueue))
                 .isInstanceOf(AssertionError.class).hasMessageContaining("sync-queue");
-        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, Set.of("unknown-module")))
+        var unknown = Set.of("unknown-module");
+        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, unknown))
                 .isInstanceOf(AssertionError.class).hasMessageContaining("unknown-module");
     }
 

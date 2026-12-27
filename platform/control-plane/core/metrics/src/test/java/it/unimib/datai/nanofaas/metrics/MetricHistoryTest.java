@@ -191,7 +191,10 @@ class MetricHistoryTest {
         }
         history.record(T, samples, Map.of());
         history.record(T + 1, Map.of(new Series("late_total", F), new Sample(1, true)), Map.of("f", V1));
-        assertThatThrownBy(() -> history.rows(List.of("late_total"), F, ofMinutes(10), ofSeconds(5)))
+        var names = List.of("late_total");
+        var window = ofMinutes(10);
+        var step = ofSeconds(5);
+        assertThatThrownBy(() -> history.rows(names, F, window, step))
                 .isInstanceOf(NoSuchElementException.class);
 
         // Ten minutes later the first series are gone, and there is room again.
@@ -240,7 +243,10 @@ class MetricHistoryTest {
     void labelsThatNoSeriesHasAreReported() {
         calls(T, 1);
         var labels = Map.of("path", "sync", "function", "g");
-        assertThatThrownBy(() -> history.rows(List.of("calls_total", "depth"), labels, ofMinutes(10), ofSeconds(5)))
+        var names = List.of("calls_total", "depth");
+        var window = ofMinutes(10);
+        var step = ofSeconds(5);
+        assertThatThrownBy(() -> history.rows(names, labels, window, step))
                 .isInstanceOf(NoSuchElementException.class)
                 .hasMessage("No reading of calls_total, depth with labels {function=g, path=sync}");
     }

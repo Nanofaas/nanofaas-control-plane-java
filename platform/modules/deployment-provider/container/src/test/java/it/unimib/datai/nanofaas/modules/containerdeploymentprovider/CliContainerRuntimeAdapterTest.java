@@ -226,7 +226,8 @@ class CliContainerRuntimeAdapterTest {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(125, "container name already in use"));
         var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer(instance(null)))
+        var instance = instance(null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer(instance))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(executor.commands()).noneMatch(command -> command.contains("rm"));
     }

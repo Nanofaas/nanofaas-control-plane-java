@@ -18,7 +18,8 @@ class OneShotApiTest {
         var now=Instant.parse("2026-10-04T10:00:00Z");
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),()->now);
         clock.sample(Duration.ZERO,now.minusSeconds(20));assertThat(clock.healthy()).isFalse();
-        assertThatThrownBy(()->clock.sample(Duration.ZERO,now.minusSeconds(30))).isInstanceOf(IllegalArgumentException.class);
+        var past = now.minusSeconds(30);
+        assertThatThrownBy(() -> clock.sample(Duration.ZERO,past)).isInstanceOf(IllegalArgumentException.class);
         assertThat(clock.healthy()).isFalse();
         var controller=new OneShotController(mock(OneShotOperations.class),new ServiceProfileStore(),new EpochEventStore(2),clock);
         var client=org.springframework.test.web.reactive.server.WebTestClient.bindToController(controller).build();

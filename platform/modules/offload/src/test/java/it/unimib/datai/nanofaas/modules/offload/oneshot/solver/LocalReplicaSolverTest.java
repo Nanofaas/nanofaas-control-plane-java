@@ -37,7 +37,8 @@ class LocalReplicaSolverTest {
         assertThat(units.solverDemandSeconds()).isEqualTo(0.05);
         assertThat(new FlowUnits(0.1).convert(0.3, 0.1, true).units()).isEqualTo(3);
         assertThat(new FlowUnits(0.1).convert(0.31, 0.1, false).residualRate()).isCloseTo(0.01, org.assertj.core.data.Offset.offset(1e-12));
-        assertThatThrownBy(() -> new FlowUnits(0.1).convert(0.31, 0.1, true)).isInstanceOf(IllegalArgumentException.class);
+        var tenths = new FlowUnits(0.1);
+        assertThatThrownBy(() -> tenths.convert(0.31, 0.1, true)).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void forecastRoundsToTheNearestQuantum() {
         var grid = new FlowUnits(0.05);

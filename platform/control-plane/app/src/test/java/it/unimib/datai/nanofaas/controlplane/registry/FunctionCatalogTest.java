@@ -72,7 +72,8 @@ class FunctionCatalogTest {
                   "resources":{"requests":{"cpu":0.05,"memoryMiB":128},
                     "limits":{"cpu":1,"memoryMiB":256},"requestWithinLimit":false}}}]}
                 """);
-        assertThrows(IllegalStateException.class, () -> catalog(path).load());
+        var invalid = catalog(path);
+        assertThrows(IllegalStateException.class, invalid::load);
     }
 
     @Test
@@ -83,7 +84,8 @@ class FunctionCatalogTest {
                   "resources":{"requests":{"cpu":2,"memoryMiB":512},
                     "limits":{"cpu":1,"memoryMiB":256}}}}]}
                 """);
-        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> catalog(path).load());
+        var invalid = catalog(path);
+        IllegalStateException failure = assertThrows(IllegalStateException.class, invalid::load);
         assertEquals("Function catalog contains an invalid function: invalid", failure.getMessage());
     }
 
@@ -94,7 +96,8 @@ class FunctionCatalogTest {
                 {"schemaVersion":1,"functions":[{"spec":{"name":"unknown","image":"example:latest",
                   "resources":{"requests":{"cpu":0.05,"memoryMiB":128},"limit":{}}}}]}
                 """);
-        assertThrows(IllegalStateException.class, () -> catalog(path).load());
+        var invalid = catalog(path);
+        assertThrows(IllegalStateException.class, invalid::load);
     }
 
     @Test

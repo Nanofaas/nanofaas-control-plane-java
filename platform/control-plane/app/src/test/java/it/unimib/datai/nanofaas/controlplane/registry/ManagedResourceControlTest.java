@@ -88,9 +88,10 @@ class ManagedResourceControlTest {
         var generation = capacities.activeGeneration("fn");
         assertThat(coordinator.acquireReplicaLease(generation, "one-shot", Duration.ofMinutes(1))).isPresent();
 
-        assertThatThrownBy(() -> coordinator.setResources(generation, target, limits("2", null)))
+        var limits = limits("2", null);
+        assertThatThrownBy(() -> coordinator.setResources(generation, target, limits))
                 .isInstanceOf(ReplicaOwnershipException.class);
-        assertThatThrownBy(() -> service.setResources("fn", limits("2", null))).isInstanceOf(ReplicaOwnershipException.class);
+        assertThatThrownBy(() -> service.setResources("fn", limits)).isInstanceOf(ReplicaOwnershipException.class);
         assertUntouched();
     }
 
@@ -98,7 +99,8 @@ class ManagedResourceControlTest {
     void aBackendWithoutSupportRefusesBeforeAnythingIsSaved() {
         when(provider.supportsResourceControl()).thenReturn(false);
 
-        assertThatThrownBy(() -> service.setResources("fn", limits("2", null))).isInstanceOf(UnsupportedOperationException.class);
+        var limits = limits("2", null);
+        assertThatThrownBy(() -> service.setResources("fn", limits)).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> service.getResourceStatus("fn")).isInstanceOf(UnsupportedOperationException.class);
         assertUntouched();
     }
