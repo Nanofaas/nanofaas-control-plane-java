@@ -124,8 +124,12 @@ public final class FunctionUsageProducer implements AutoCloseable {
         managed.forEach((name, function) -> {
             Usage usage = usages.get(name);
             Answer answer = answer(usage, deadline);
-            boolean known = update(usage, name, answer == null ? null : answer.usage())
-                    && answer.endedAt() - started <= MetricHistory.LATE.toNanos();
+            boolean known = update(usage, name, answer == null ? null : answer.usage());
+            if (known && answer.endedAt() - started > MetricHistory.LATE.toNanos()) {
+                known = false;
+                log.debug("The CPU and memory of function {} came after {} ms: too late for the history",
+                        LogSanitizer.singleLine(name), (answer.endedAt() - started) / 1_000_000);
+            }
             var resources = function.effectiveSpec().resources();
             ResourceQuantity limits = resources == null ? null : resources.limits();
             usage.cpuLimit = limits == null || limits.cpu() == null ? Double.NaN : limits.cpu().doubleValue();

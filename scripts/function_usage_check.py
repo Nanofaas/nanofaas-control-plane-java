@@ -168,6 +168,8 @@ def main() -> int:
                 wait_until_ready(process, urls[1])
                 try:
                     wrong = check(args, *urls)
+                    if wrong:
+                        print("".join(line for line in log_path.read_text().splitlines(True) if "metrics" in line))
                 finally:
                     request = urllib.request.Request(f"{urls[0]}/v1/functions/{NAME}", method="DELETE")
                     urllib.request.urlopen(request, timeout=30).close()
