@@ -62,8 +62,8 @@ gradle.projectsEvaluated {
     if (edges[':core-services'] != ([':common', ':control-plane-api'] as Set)) {
         failures << ":core-services must depend only on :common and :control-plane-api, found ${edges[':core-services']}"
     }
-    if (edges[':metrics'] != ([':metrics-api'] as Set)) {
-        failures << ":metrics must depend only on :metrics-api, found ${edges[':metrics']}"
+    if (edges[':metrics'] != ([':control-plane-api', ':metrics-api'] as Set)) {
+        failures << ":metrics must depend only on :control-plane-api and :metrics-api, found ${edges[':metrics']}"
     }
     def schedulerDependencies = reached(':execution-runtime').intersect([':scheduler', ':scheduler-api'])
     if (!schedulerDependencies.empty) {

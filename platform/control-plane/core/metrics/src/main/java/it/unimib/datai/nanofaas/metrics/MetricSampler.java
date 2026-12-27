@@ -45,8 +45,9 @@ public final class MetricSampler implements AutoCloseable {
         this.functions = functions;
     }
 
+    @SuppressWarnings("FutureReturnValueIgnored") // Closing stops the timer.
     public void start() {
-        var _ = timer.schedule(this::run, TICK_MILLIS - clock.millis() % TICK_MILLIS, TimeUnit.MILLISECONDS);
+        timer.schedule(this::run, TICK_MILLIS - clock.millis() % TICK_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     private void run() {

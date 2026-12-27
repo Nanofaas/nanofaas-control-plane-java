@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,7 @@ public final class MetricHistory {
     /** One time series, under the name Prometheus is given. An empty label is no label. */
     public record Series(String name, Map<String, String> labels) {
         public Series {
-            labels = withoutEmpty(labels);
+            labels = Map.copyOf(withoutEmpty(labels));
         }
     }
 
@@ -57,7 +58,11 @@ public final class MetricHistory {
      * @param values     one for each name: the increase of a counter, the last reading of any other
      *                   metric, null when unknown
      */
-    public record Row(Instant from, Instant to, Long generation, boolean configurationChanged, List<Double> values) { }
+    public record Row(Instant from, Instant to, Long generation, boolean configurationChanged, List<Double> values) {
+        public Row {
+            values = Collections.unmodifiableList(values);
+        }
+    }
 
     private static final class Readings {
         private final double[] values = new double[SLOTS];
@@ -217,11 +222,11 @@ public final class MetricHistory {
 
     private static Map<String, String> withoutEmpty(Map<String, String> labels) {
         if (!labels.containsValue("")) {
-            return Map.copyOf(labels);
+            return labels;
         }
         var present = new HashMap<>(labels);
         present.values().removeIf(String::isEmpty);
-        return Map.copyOf(present);
+        return present;
     }
 
     private static Instant at(long tick) {
