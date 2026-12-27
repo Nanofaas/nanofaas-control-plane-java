@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.containerdeployment;
 
 import it.unimib.datai.nanofaas.common.model.ResourceSpec;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage;
 
 import java.util.List;
 import java.util.OptionalInt;
@@ -47,6 +48,17 @@ public interface ContainerRuntimeAdapter {
      */
     default long memoryUsageBytes(String containerName) {
         throw new UnsupportedOperationException("This container runtime does not report the memory of a container");
+    }
+
+    /**
+     * What a running container has used so far. Its memory does not count the file cache the kernel
+     * can drop at once, unlike {@link #memoryUsageBytes}, which decides whether a limit is safe.
+     *
+     * @throws UnsupportedOperationException when the runtime can never say
+     * @throws RuntimeException when it does not say now
+     */
+    default ReplicaUsage usage(String containerName) {
+        throw new UnsupportedOperationException("this container runtime does not report the usage of a container");
     }
 
     /**

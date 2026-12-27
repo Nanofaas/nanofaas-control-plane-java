@@ -7,6 +7,7 @@ import com.tngtech.archunit.lang.ArchRule;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 @AnalyzeClasses(packages = "it.unimib.datai.nanofaas.containerdeployment",
@@ -18,6 +19,9 @@ class ArchitectureTest {
                     "org.slf4j..", "tools.jackson..", "it.unimib.datai.nanofaas.common..",
                     "it.unimib.datai.nanofaas.containerdeployment..")
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ResourceStatus.class))
+                    .or(belongToAnyOf(it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsage.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource.class))
+                    .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage.class))
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider.class))
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget.class))
                     .or(equivalentTo(it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution.class))

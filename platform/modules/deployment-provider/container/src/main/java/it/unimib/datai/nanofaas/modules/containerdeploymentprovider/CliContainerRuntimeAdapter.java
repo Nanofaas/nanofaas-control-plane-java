@@ -7,9 +7,16 @@ import it.unimib.datai.nanofaas.containerdeployment.ManagedContainer;
 
 import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.common.model.ResourceSpec;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage;
 
+import com.github.dockerjava.transport.DockerHttpClient;
+import com.github.dockerjava.zerodep.ZerodepDockerHttpClient;
+
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -18,12 +25,15 @@ import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
+final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoCloseable {
 
     private static final Pattern MEMORY_USAGE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*([kKMGT]?i?B)");
 
     private final String runtimeAdapter;
     private final CliCommandExecutor executor;
+    private DockerHttpClient docker;
+    private String dockerAddress;
+    private volatile boolean askAgain = true;
     private final String cpuset;
     private final String bindHost;
 
@@ -182,6 +192,52 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter {
             throw new IllegalStateException("Cannot read the memory of container '" + containerName + "': " + stats.output());
         }
         return bytes;
+    }
+
+    /** {@code docker stats} rounds and has no total of the CPU time: the API of the same Docker does. */
+    @Override
+    public ReplicaUsage usage(String containerName) {
+        DockerHttpClient docker = docker();
+        try {
+            return DockerStats.usage(docker, containerName);
+        } catch (IllegalStateException failure) {
+            askAgain = true;
+            throw failure;
+        }
+    }
+
+    /** The Docker this command acts on, asked again after a failure: its context may have changed. */
+    private synchronized DockerHttpClient docker() {
+        if (askAgain) {
+            ExecutionResult context = executor.run(List.of(
+                    runtimeAdapter, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"));
+            String address = context.output() == null ? "" : context.output().strip().lines()
+                    .reduce("", (_, line) -> line.strip());
+            if (!context.isSuccess() || !address.matches("unix:///.+|tcp://.+")) {
+                throw new UnsupportedOperationException("the usage of containers needs the API of Docker, and '"
+                        + runtimeAdapter + " context inspect' answered: " + context.output());
+            }
+            if (docker == null || !address.equals(dockerAddress)) {
+                close();
+                docker = new ZerodepDockerHttpClient.Builder().dockerHost(URI.create(address))
+                        .connectionTimeout(Duration.ofSeconds(2)).responseTimeout(Duration.ofSeconds(4)).build();
+                dockerAddress = address;
+            }
+            askAgain = false;
+        }
+        return docker;
+    }
+
+    @Override
+    public synchronized void close() {
+        if (docker != null) {
+            try {
+                docker.close();
+            } catch (IOException _) {
+                // Nothing else uses it.
+            }
+            docker = null;
+        }
     }
 
     /** Docker prints 1.5MiB, Podman 1.573MB. */
