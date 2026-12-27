@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.k8s.config;
 
+import io.fabric8.kubernetes.api.model.AuthInfo;
 import io.fabric8.kubernetes.api.model.ExecConfig;
 import io.fabric8.kubernetes.api.model.NamedAuthInfo;
 import io.fabric8.kubernetes.client.Config;
@@ -39,25 +40,26 @@ final class ExecCommandPath {
         var users = KubeConfigUtils.parseConfig(kubeconfig).getUsers();
         ExecConfig exec = users == null ? null : users.stream()
                 .filter(u -> Objects.equals(u.getName(), user)).map(NamedAuthInfo::getUser)
-                .filter(Objects::nonNull).map(auth -> auth.getExec()).filter(Objects::nonNull)
+                .filter(Objects::nonNull).map(AuthInfo::getExec).filter(Objects::nonNull)
                 .findFirst().orElse(null);
         if (exec == null || exec.getCommand() == null) return;
-        File executable = null;
-        if (exec.getCommand().contains(File.separator)) {
-            // As Fabric8 does: a relative path is relative to the kubeconfig that names it.
-            File command = new File(exec.getCommand());
-            executable = command.isAbsolute() ? command : new File(kubeconfig.getAbsoluteFile().getParentFile(), exec.getCommand());
-        } else {
-            for (String dir : path.split(File.pathSeparator)) {
-                File candidate = new File(dir + File.separator + exec.getCommand());
-                if (candidate.isFile() && candidate.canExecute()) {
-                    executable = candidate;
-                    break;
-                }
-            }
-            if (executable == null) return;
+        File executable = executable(exec.getCommand(), kubeconfig, path);
+        if (executable != null) {
+            config.setOauthTokenProvider(new Provider(exec, executable, config.getAutoOAuthToken()));
         }
-        config.setOauthTokenProvider(new Provider(exec, executable, config.getAutoOAuthToken()));
+    }
+
+    private static File executable(String name, File kubeconfig, String path) {
+        if (name.contains(File.separator)) {
+            // As Fabric8 does: a relative path is relative to the kubeconfig that names it.
+            File command = new File(name);
+            return command.isAbsolute() ? command : new File(kubeconfig.getAbsoluteFile().getParentFile(), name);
+        }
+        for (String dir : path.split(File.pathSeparator)) {
+            File candidate = new File(dir + File.separator + name);
+            if (candidate.isFile() && candidate.canExecute()) return candidate;
+        }
+        return null;
     }
 
     private static final class Provider implements io.fabric8.kubernetes.client.OAuthTokenProvider {

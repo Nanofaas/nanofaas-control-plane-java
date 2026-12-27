@@ -37,24 +37,8 @@ public class MetricsController {
     /** Every parameter that is not {@code name}, {@code period} or {@code step} is a label. */
     @GetMapping("/v1/metrics")
     public MetricsResponse metrics(@RequestParam MultiValueMap<String, String> query) {
-        List<String> names = query.getOrDefault("name", List.of());
-        if (names.isEmpty() || names.size() > MAX_NAMES || names.contains(null)) {
-            throw new ServerWebInputException("name must be given from 1 to " + MAX_NAMES + " times");
-        }
-        for (String name : names) {
-            if (!settings.keep().contains(name)) {
-                throw new ServerWebInputException(name + " is not kept: add it to nanofaas.metrics.keep");
-            }
-        }
-        var labels = new HashMap<String, String>();
-        query.forEach((label, values) -> {
-            if (!label.equals("name")) {
-                if (values.size() > 1) {
-                    throw new ServerWebInputException(label + " is given more than once");
-                }
-                labels.put(label, values.getFirst() == null ? "" : values.getFirst());
-            }
-        });
+        List<String> names = names(query);
+        Map<String, String> labels = labels(query);
         Duration period = duration("period", labels.remove("period"), MetricHistory.KEPT);
         Duration step = duration("step", labels.remove("step"), MetricHistory.USAGE_TICK);
         boolean usage = names.stream().anyMatch(FunctionUsageProducer.NAMES::contains);
@@ -67,6 +51,34 @@ public class MetricsController {
             throw new ServerWebInputException("period must be from one step to " + MetricHistory.KEPT.toMinutes() + "m");
         }
         return rows(names, Map.copyOf(labels), period, step);
+    }
+
+    private List<String> names(MultiValueMap<String, String> query) {
+        List<String> names = query.getOrDefault("name", List.of());
+        if (names.isEmpty() || names.size() > MAX_NAMES || names.contains(null)) {
+            throw new ServerWebInputException("name must be given from 1 to " + MAX_NAMES + " times");
+        }
+        for (String name : names) {
+            if (!settings.keep().contains(name)) {
+                throw new ServerWebInputException(name + " is not kept: add it to nanofaas.metrics.keep");
+            }
+        }
+        return names;
+    }
+
+    /** The parameters other than {@code name}, still with the period and the step. */
+    private static Map<String, String> labels(MultiValueMap<String, String> query) {
+        var labels = new HashMap<String, String>();
+        query.forEach((label, values) -> {
+            if (label.equals("name")) {
+                return;
+            }
+            if (values.size() > 1) {
+                throw new ServerWebInputException(label + " is given more than once");
+            }
+            labels.put(label, values.getFirst() == null ? "" : values.getFirst());
+        });
+        return labels;
     }
 
     private MetricsResponse rows(List<String> names, Map<String, String> labels, Duration period, Duration step) {

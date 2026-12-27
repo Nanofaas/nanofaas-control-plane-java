@@ -49,74 +49,91 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
     @Override
     public synchronized ManagedInvocationTarget acquire(String executionId, String attempt) {
         if (closed.get() || inFlight >= maxInFlight) return null;
-        ReplicaLease physical = null;
-        String backend;
-        OrdinarySlot slot = null;
-        if (physicalSlots.get()) {
-            // A timeout is not permission to send the same execution to another physical slot.
-            if (replicaSlots.occupied().stream().anyMatch(lease -> lease.executionId().equals(executionId))) return null;
-            // Read before trying the slots: the release thread frees a slot and only then forgets
-            // the pending release, so read afterwards a release finishing in between looked like
-            // "occupied, nothing pending" and refused a slot that was already free.
-            boolean releasePending = releaseDue();
-            for (int i = 0; i < backends.get().size(); i++) {
-                physical = replicaSlots.tryAcquire(executionId, attempt).orElse(null);
-                if (physical == null || readyBackends.contains(physical.backend()) && !unverifiedBackends.contains(physical.backend())) break;
-                physical.cancelBeforeDispatch(); physical = null;
-            }
-            if (physical == null) {
-                // Wait only for a slot that is about to free: an allocation being resumed, or a
-                // finished invocation whose release proof is on its way. A replica still running
-                // its invocation is a real refusal.
-                boolean allocationResuming = replicaSlots.awaitingAllocation();
-                if (!allocationResuming && !releasePending) return null;
-                var pending = new Reservation(null, null, null);
+        return physicalSlots.get() ? acquirePhysical(executionId, attempt) : acquireOrdinary();
+    }
+
+    // From here to waitForSlot the caller holds the pool monitor.
+
+    private Reservation acquireOrdinary() {
+        var candidates = backends.get();
+        for (int i = 0; i < candidates.size(); i++) {
+            int index = Math.floorMod(cursor + i, candidates.size());
+            String backend = candidates.get(index);
+            var slot = ordinary.get(backend);
+            if (slot != null && readyBackends.contains(backend) && !slot.draining && slot.inFlight < perReplicaConcurrency) {
+                cursor = (index + 1) % candidates.size();
+                slot.inFlight++;
                 inFlight++;
-                waiting.add(pending);
-                boolean releaseWait = !allocationResuming && timeout.compareTo(RELEASE_GRACE) > 0;
-                var admissionTimeout = releaseWait ? RELEASE_GRACE : timeout;
-                pending.waiter = new FutureTask<>(() -> {
-                    try {
-                        var lease = replicaSlots.acquireWhenResumed(executionId, attempt, admissionTimeout).orElseThrow();
-                        synchronized (ManagedReplicaPool.this) {
-                            if (pending.finished || closed.get()) { lease.cancelBeforeDispatch(); return null; }
-                            pending.backend = lease.backend(); pending.physical = lease;
-                            waiting.remove(pending);
-                        }
-                        // Completion can enter the coordinator; never run it while holding the pool lock.
-                        pending.readiness.complete(null);
-                    } catch (TimeoutException noneFreed) {
-                        // A slot expected to free up never did: the same refusal as finding no
-                        // replica at once, not a timeout of the invocation.
-                        pending.readiness.completeExceptionally(releaseWait
-                                ? new RejectedExecutionException("No admissible managed replica", noneFreed)
-                                : noneFreed);
-                    } catch (Exception failure) {
-                        pending.readiness.completeExceptionally(failure);
-                    }
-                    return null;
-                });
-                try { executor.execute(pending.waiter); }
-                catch (RuntimeException failure) { pending.close(); throw failure; }
-                return pending;
+                return new Reservation(backend, slot, null);
             }
-            backend = physical.backend();
-        } else {
-            var candidates = backends.get();
-            backend = null;
-            for (int i = 0; i < candidates.size(); i++) {
-                int index = Math.floorMod(cursor + i, candidates.size());
-                String candidate = candidates.get(index);
-                var current = ordinary.get(candidate);
-                if (current != null && readyBackends.contains(candidate) && !current.draining && current.inFlight < perReplicaConcurrency) {
-                    backend = candidate; slot = current; cursor = (index + 1) % candidates.size(); break;
-                }
-            }
-            if (backend == null) return null;
-            slot.inFlight++;
+        }
+        return null;
+    }
+
+    private Reservation acquirePhysical(String executionId, String attempt) {
+        // A timeout is not permission to send the same execution to another physical slot.
+        if (replicaSlots.occupied().stream().anyMatch(lease -> lease.executionId().equals(executionId))) return null;
+        // Read before trying the slots: the release thread frees a slot and only then forgets
+        // the pending release, so read afterwards a release finishing in between looked like
+        // "occupied, nothing pending" and refused a slot that was already free.
+        boolean releasePending = releaseDue();
+        ReplicaLease lease = admissibleLease(executionId, attempt);
+        if (lease == null) {
+            // Wait only for a slot that is about to free: an allocation being resumed, or a
+            // finished invocation whose release proof is on its way. A replica still running
+            // its invocation is a real refusal.
+            boolean allocationResuming = replicaSlots.awaitingAllocation();
+            return allocationResuming || releasePending ? waitForSlot(executionId, attempt, allocationResuming) : null;
         }
         inFlight++;
-        return new Reservation(backend, slot, physical);
+        return new Reservation(lease.backend(), null, lease);
+    }
+
+    private ReplicaLease admissibleLease(String executionId, String attempt) {
+        for (int i = 0; i < backends.get().size(); i++) {
+            ReplicaLease lease = replicaSlots.tryAcquire(executionId, attempt).orElse(null);
+            if (lease == null || readyBackends.contains(lease.backend()) && !unverifiedBackends.contains(lease.backend())) {
+                return lease;
+            }
+            lease.cancelBeforeDispatch();
+        }
+        return null;
+    }
+
+    private Reservation waitForSlot(String executionId, String attempt, boolean allocationResuming) {
+        var pending = new Reservation(null, null, null);
+        inFlight++;
+        waiting.add(pending);
+        boolean releaseWait = !allocationResuming && timeout.compareTo(RELEASE_GRACE) > 0;
+        var admissionTimeout = releaseWait ? RELEASE_GRACE : timeout;
+        pending.waiter = new FutureTask<>(() -> {
+            try {
+                assign(pending, replicaSlots.acquireWhenResumed(executionId, attempt, admissionTimeout).orElseThrow());
+            } catch (TimeoutException noneFreed) {
+                // A slot expected to free up never did: the same refusal as finding no
+                // replica at once, not a timeout of the invocation.
+                pending.readiness.completeExceptionally(releaseWait
+                        ? new RejectedExecutionException("No admissible managed replica", noneFreed)
+                        : noneFreed);
+            } catch (Exception failure) {
+                pending.readiness.completeExceptionally(failure);
+            }
+            return null;
+        });
+        try { executor.execute(pending.waiter); }
+        catch (RuntimeException failure) { pending.close(); throw failure; }
+        return pending;
+    }
+
+    private void assign(Reservation pending, ReplicaLease lease) {
+        synchronized (this) {
+            if (pending.finished || closed.get()) { lease.cancelBeforeDispatch(); return; }
+            pending.backend = lease.backend();
+            pending.physical = lease;
+            waiting.remove(pending);
+        }
+        // Completion can enter the coordinator; never run it while holding the pool lock.
+        pending.readiness.complete(null);
     }
 
     @Override public synchronized void updateLimits(int maxInFlight, Duration timeout) {
@@ -154,7 +171,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
             if (backend != null) readiness.complete(null);
         }
         @Override public CompletionStage<Void> ready() { return readiness.copy(); }
-    @Override public String endpointUrl() { return backend + "/invoke"; }
+        @Override public String endpointUrl() { return backend + "/invoke"; }
         @Override public String replicaId() { return backend; }
         @Override public boolean markDispatched() {
             synchronized (ManagedReplicaPool.this) {
@@ -208,30 +225,8 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
         var ready = backendBaseUrls == null ? List.<String>of() : List.copyOf(backendBaseUrls);
         synchronized (membershipUpdates) {
             boolean physical = physicalSlots.get();
-            var incarnations = new java.util.LinkedHashMap<String,String>();
             var verified = new HashSet<String>();
-            var quarantined = new HashSet<String>();
-            try {
-                if (physical) for (var backend : ready) {
-                    String incarnation;
-                    try {
-                        incarnation = executionProbe.eligibleIncarnation(URI.create(backend));
-                        verified.add(backend);
-                    } catch (IllegalStateException busyOrUnknown) {
-                        // An occupied lease retains its identity; a failed probe cannot release or replace it.
-                        incarnation = runtimeIncarnations.get(backend);
-                        if (incarnation == null || replicaSlots.occupied().stream().noneMatch(lease -> lease.backend().equals(backend))) {
-                            quarantined.add(backend);
-                            throw busyOrUnknown;
-                        }
-                    }
-                    incarnations.put(backend, incarnation);
-                }
-            } catch (RuntimeException failure) {
-                // A failed update proves nothing: every backend it touched stays out of admission.
-                synchronized (this) { unverifiedBackends.addAll(verified); unverifiedBackends.addAll(quarantined); }
-                throw failure;
-            }
+            Map<String, String> incarnations = physical ? probeIncarnations(ready, verified) : Map.of();
             synchronized (this) {
                 if (physical) {
                     unverifiedBackends.addAll(verified);
@@ -249,6 +244,34 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
                 readyBackends = Set.copyOf(ready);
             }
         }
+    }
+
+    /** The incarnation of every backend. The ones a probe confirmed are added to {@code verified}. */
+    private Map<String, String> probeIncarnations(List<String> ready, Set<String> verified) {
+        var incarnations = new LinkedHashMap<String, String>();
+        var quarantined = new HashSet<String>();
+        try {
+            for (var backend : ready) {
+                String incarnation;
+                try {
+                    incarnation = executionProbe.eligibleIncarnation(URI.create(backend));
+                    verified.add(backend);
+                } catch (IllegalStateException busyOrUnknown) {
+                    // An occupied lease retains its identity; a failed probe cannot release or replace it.
+                    incarnation = runtimeIncarnations.get(backend);
+                    if (incarnation == null || replicaSlots.occupied().stream().noneMatch(lease -> lease.backend().equals(backend))) {
+                        quarantined.add(backend);
+                        throw busyOrUnknown;
+                    }
+                }
+                incarnations.put(backend, incarnation);
+            }
+        } catch (RuntimeException failure) {
+            // A failed update proves nothing: every backend it touched stays out of admission.
+            synchronized (this) { unverifiedBackends.addAll(verified); unverifiedBackends.addAll(quarantined); }
+            throw failure;
+        }
+        return incarnations;
     }
 
     @Override

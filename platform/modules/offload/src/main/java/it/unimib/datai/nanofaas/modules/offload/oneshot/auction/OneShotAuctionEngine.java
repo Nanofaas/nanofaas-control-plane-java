@@ -119,37 +119,25 @@ public final class OneShotAuctionEngine {
             double price = offer.price() + options.epsilon() + gap;
             if (!Double.isFinite(price)) throw new IllegalArgumentException("bid price overflow");
             long quantity = Math.min(offer.quantity(), wanted - assigned);
-            if (options.unitBids()) {
-                if (quantity > MAX_MESSAGES - bids.size())
-                    throw new IllegalArgumentException("bid count limit");
-                for (long unit = 0; unit < quantity; unit++)
-                    bids.add(
-                            new BidProposal(
-                                    offer.sellerId(),
-                                    new AuctionMessage.Bid(
-                                            function, version, generation, 1, price, false)));
-            } else
-                bids.add(
-                        new BidProposal(
-                                offer.sellerId(),
-                                new AuctionMessage.Bid(
-                                        function, version, generation, quantity, price, false)));
+            long count = options.unitBids() ? quantity : 1;
+            if (options.unitBids() && count > MAX_MESSAGES - bids.size())
+                throw new IllegalArgumentException("bid count limit");
+            var bid =
+                    new AuctionMessage.Bid(
+                            function, version, generation, options.unitBids() ? 1 : quantity, price, false);
+            for (long n = 0; n < count; n++) bids.add(new BidProposal(offer.sellerId(), bid));
             assigned += quantity;
         }
         if (assigned < wanted) {
             Set<String> eligibleIds = new HashSet<>();
             eligible.forEach(o -> eligibleIds.add(o.sellerId()));
-            for (var offer :
-                    compatible.stream()
-                            .sorted(Comparator.comparing(AuctionMessage.Offer::sellerId))
-                            .toList())
-                if (offer.residualMemoryMiB() > 0
-                        && (offer.quantity() < 1 || eligibleIds.contains(offer.sellerId())))
-                    bids.add(
-                            new BidProposal(
-                                    offer.sellerId(),
-                                    new AuctionMessage.Bid(
-                                            function, version, generation, 0, 0, true)));
+            var memoryBid = new AuctionMessage.Bid(function, version, generation, 0, 0, true);
+            compatible.stream()
+                    .filter(o ->
+                            o.residualMemoryMiB() > 0
+                                    && (o.quantity() < 1 || eligibleIds.contains(o.sellerId())))
+                    .sorted(Comparator.comparing(AuctionMessage.Offer::sellerId))
+                    .forEach(o -> bids.add(new BidProposal(o.sellerId(), memoryBid)));
         }
         if (bids.size() > MAX_MESSAGES) throw new IllegalArgumentException("bid count limit");
         return List.copyOf(bids);
@@ -176,7 +164,7 @@ public final class OneShotAuctionEngine {
             long capacity =
                     sending
                             ? 0
-                            : (long) Math.min(9007199254740991L, Math.max(0, Math.floor(spare)));
+                            : (long) Math.clamp(Math.floor(spare), 0, 9007199254740991L);
             result.add(
                     new AuctionMessage.Offer(
                             state.nodeId(),
@@ -214,123 +202,130 @@ public final class OneShotAuctionEngine {
         if (state.seen().size() >= MAX_MESSAGES * 4 + 1) return unchanged(state);
         Set<String> seen = new HashSet<>(state.seen());
         seen.add(key);
-        switch (message.kind()) {
-            case OFFER -> {
-                var offer = message.offer();
-                var identity = state.identities().get(offer.function());
-                if (!valid(offer)
-                        || identity == null
-                        || !identity.version().equals(offer.version())
-                        || !offer.sellerId().equals(e.senderId())
-                        || !offer.incarnation().equals(e.incarnation())
-                        || state.roundClosed()) return unchanged(state);
-                var offers = new LinkedHashMap<>(state.offers());
-                offers.put(offer.sellerId() + "/" + offer.function(), offer);
-                return transition(
-                        state,
-                        state.desiredReplicas(),
-                        state.prices(),
-                        offers,
-                        state.pendingBids(),
-                        state.assignments(),
-                        seen,
-                        false,
-                        state.status(),
-                        List.of());
-            }
-            case BID -> {
-                var bid = message.bid();
-                var identity = state.identities().get(bid.function());
-                if (state.roundClosed()
-                        || identity == null
-                        || !identity.version().equals(bid.version())
-                        || bid.buyerGeneration() < 1
-                        || bid.quantity() < 0
-                        || bid.quantity() > 9007199254740991L
-                        || !Double.isFinite(bid.price())
-                        || (!bid.memoryOnly() && bid.quantity() == 0)
-                        || (bid.memoryOnly() && bid.quantity() != 0)
-                        || e.senderId().equals(state.nodeId())
-                        || state.pendingBids().size() >= MAX_MESSAGES
-                        || initialOutbound(state, bid.function()) > 0
-                        || outbound(state, bid.function()) > 0) return unchanged(state);
-                var pending = new ArrayList<>(state.pendingBids());
-                pending.add(message);
-                return transition(
-                        state,
-                        state.desiredReplicas(),
-                        state.prices(),
-                        state.offers(),
-                        pending,
-                        state.assignments(),
-                        seen,
-                        false,
-                        state.status(),
-                        List.of());
-            }
-            case ROUND_CLOSE -> {
-                if (!e.senderId().equals(state.nodeId()) || state.roundClosed())
-                    return unchanged(state);
-                return close(state, seen);
-            }
-            case GRANT, READY_CONFIRM -> {
-                Assignment a = message.assignment();
-                var identity = state.identities().get(a.function());
-                if (identity == null
-                        || !identity.version().equals(a.version())
-                        || a.epoch() != state.epoch()
-                        || !a.sellerId().equals(e.senderId())
-                        || !a.sellerIncarnation().equals(e.incarnation())
-                        || !Objects.equals(
-                                        state.peerIncarnations().get(a.buyerId()),
-                                        a.buyerIncarnation())
-                                && !a.buyerId().equals(state.nodeId())) return unchanged(state);
-                var assignments = new LinkedHashMap<>(state.assignments());
-                Assignment prior = assignments.get(a.id());
-                if (message.kind() == AuctionMessage.Kind.GRANT) {
-                    if (!a.buyerId().equals(state.nodeId())
-                            || !a.buyerIncarnation().equals(state.incarnation())
-                            || a.buyerGeneration() != identity.generation()
-                            || a.readyConfirmed()
-                            || prior != null
-                            || inbound(state, a.function()) > 0
-                            || a.quantity()
-                                    > initialOutbound(state, a.function())
-                                            - outbound(state, a.function()))
-                        return unchanged(state);
-                } else {
-                    if (prior == null
-                            || a.quantity() > prior.quantity()
-                            || !a.equals(prior.confirm(a.quantity()))
-                            || !a.readyConfirmed()) return unchanged(state);
-                }
-                assignments.put(a.id(), a);
-                List<AuctionMessage> emit =
-                        message.kind() == AuctionMessage.Kind.READY_CONFIRM
-                                        && a.sellerId().equals(state.nodeId())
-                                ? List.of(
-                                        new AuctionMessage(
-                                                envelope(state, "ready:" + a.id()),
-                                                AuctionMessage.Kind.READY_CONFIRM,
-                                                a.buyerId(),
-                                                null,
-                                                null,
-                                                a))
-                                : List.of();
-                return transition(
-                        state,
-                        state.desiredReplicas(),
-                        state.prices(),
-                        state.offers(),
-                        state.pendingBids(),
-                        assignments,
-                        seen,
-                        state.roundClosed(),
-                        state.status(),
-                        emit);
-            }
-        }
-        return unchanged(state);
+        return switch (message.kind()) {
+            case OFFER -> receiveOffer(state, message, seen);
+            case BID -> receiveBid(state, message, seen);
+            case ROUND_CLOSE ->
+                    !e.senderId().equals(state.nodeId()) || state.roundClosed()
+                            ? unchanged(state)
+                            : close(state, seen);
+            case GRANT, READY_CONFIRM -> receiveAssignment(state, message, seen);
+        };
+    }
+
+    private static AuctionTransition receiveOffer(
+            AuctionSnapshot state, AuctionMessage message, Set<String> seen) {
+        var e = message.envelope();
+        var offer = message.offer();
+        var identity = state.identities().get(offer.function());
+        if (!valid(offer)
+                || identity == null
+                || !identity.version().equals(offer.version())
+                || !offer.sellerId().equals(e.senderId())
+                || !offer.incarnation().equals(e.incarnation())
+                || state.roundClosed()) return unchanged(state);
+        var offers = new LinkedHashMap<>(state.offers());
+        offers.put(offer.sellerId() + "/" + offer.function(), offer);
+        return transition(
+                state,
+                state.desiredReplicas(),
+                state.prices(),
+                offers,
+                state.pendingBids(),
+                state.assignments(),
+                seen,
+                false,
+                state.status(),
+                List.of());
+    }
+
+    private static AuctionTransition receiveBid(
+            AuctionSnapshot state, AuctionMessage message, Set<String> seen) {
+        var bid = message.bid();
+        var identity = state.identities().get(bid.function());
+        if (state.roundClosed()
+                || identity == null
+                || !identity.version().equals(bid.version())
+                || bid.buyerGeneration() < 1
+                || bid.quantity() < 0
+                || bid.quantity() > 9007199254740991L
+                || !Double.isFinite(bid.price())
+                || bid.memoryOnly() != (bid.quantity() == 0)
+                || message.envelope().senderId().equals(state.nodeId())
+                || state.pendingBids().size() >= MAX_MESSAGES
+                || initialOutbound(state, bid.function()) > 0
+                || outbound(state, bid.function()) > 0) return unchanged(state);
+        var pending = new ArrayList<>(state.pendingBids());
+        pending.add(message);
+        return transition(
+                state,
+                state.desiredReplicas(),
+                state.prices(),
+                state.offers(),
+                pending,
+                state.assignments(),
+                seen,
+                false,
+                state.status(),
+                List.of());
+    }
+
+    private static AuctionTransition receiveAssignment(
+            AuctionSnapshot state, AuctionMessage message, Set<String> seen) {
+        var e = message.envelope();
+        Assignment a = message.assignment();
+        var identity = state.identities().get(a.function());
+        if (identity == null
+                || !identity.version().equals(a.version())
+                || a.epoch() != state.epoch()
+                || !a.sellerId().equals(e.senderId())
+                || !a.sellerIncarnation().equals(e.incarnation())
+                || !Objects.equals(
+                                state.peerIncarnations().get(a.buyerId()), a.buyerIncarnation())
+                        && !a.buyerId().equals(state.nodeId())) return unchanged(state);
+        Assignment prior = state.assignments().get(a.id());
+        boolean granted = message.kind() == AuctionMessage.Kind.GRANT;
+        if (granted
+                ? prior != null || !grantable(state, a, identity.generation())
+                : prior == null
+                        || a.quantity() > prior.quantity()
+                        || !a.equals(prior.confirm(a.quantity()))
+                        || !a.readyConfirmed()) return unchanged(state);
+        var assignments = new LinkedHashMap<>(state.assignments());
+        assignments.put(a.id(), a);
+        List<AuctionMessage> emit =
+                !granted && a.sellerId().equals(state.nodeId())
+                        ? List.of(
+                                new AuctionMessage(
+                                        envelope(state, "ready:" + a.id()),
+                                        AuctionMessage.Kind.READY_CONFIRM,
+                                        a.buyerId(),
+                                        null,
+                                        null,
+                                        a))
+                        : List.of();
+        return transition(
+                state,
+                state.desiredReplicas(),
+                state.prices(),
+                state.offers(),
+                state.pendingBids(),
+                assignments,
+                seen,
+                state.roundClosed(),
+                state.status(),
+                emit);
+    }
+
+    /** Whether this node bought it, and still has that much to send away. */
+    private static boolean grantable(AuctionSnapshot state, Assignment a, long generation) {
+        return a.buyerId().equals(state.nodeId())
+                && a.buyerIncarnation().equals(state.incarnation())
+                && a.buyerGeneration() == generation
+                && !a.readyConfirmed()
+                && inbound(state, a.function()) <= 0
+                && a.quantity()
+                        <= initialOutbound(state, a.function()) - outbound(state, a.function());
     }
 
     private AuctionTransition close(AuctionSnapshot state, Set<String> seen) {
@@ -351,58 +346,104 @@ public final class OneShotAuctionEngine {
                                         .thenComparing(m -> m.envelope().messageId()))
                         .toList();
         if ((long) assignments.size() + bids.size() > MAX_MESSAGES)
-            return transition(
-                    state,
-                    state.desiredReplicas(),
-                    state.prices(),
-                    state.offers(),
-                    state.pendingBids(),
-                    state.assignments(),
-                    seen,
-                    true,
-                    "ASSIGNMENT_LIMIT",
-                    List.of());
+            return closeUnchanged(state, seen, "ASSIGNMENT_LIMIT");
         var minBid = new HashMap<String, Double>();
         for (var m : bids) minBid.merge(m.bid().function(), m.bid().price(), Math::max);
         for (var message : bids) {
             var bid = message.bid();
             long quantity = Math.min(capacity.getOrDefault(bid.function(), 0L), bid.quantity());
             if (quantity == 0) continue;
-            var identity = state.identities().get(bid.function());
-            var e = message.envelope();
-            String id =
-                    stableId(
-                            state.incarnation(),
-                            Long.toString(state.epoch()),
-                            Integer.toString(state.round()),
-                            e.senderId(),
-                            e.messageId());
-            var assignment =
-                    new Assignment(
-                            id,
-                            e.senderId(),
-                            e.incarnation(),
-                            state.nodeId(),
-                            state.incarnation(),
-                            bid.function(),
-                            bid.version(),
-                            identity.generation(),
-                            bid.buyerGeneration(),
-                            state.epoch(),
-                            quantity,
-                            false);
-            assignments.put(id, assignment);
+            var assignment = grant(state, message, quantity);
+            assignments.put(assignment.id(), assignment);
             capacity.put(bid.function(), capacity.get(bid.function()) - quantity);
             minBid.merge(bid.function(), bid.price(), Math::min);
             emits.add(
                     new AuctionMessage(
-                            envelope(state, "grant:" + id),
+                            envelope(state, "grant:" + assignment.id()),
                             AuctionMessage.Kind.GRANT,
-                            e.senderId(),
+                            assignment.buyerId(),
                             null,
                             null,
                             assignment));
         }
+        adjustPrices(state, assignments, minBid, prices);
+        if (!bids.isEmpty()) {
+            var rows = new ArrayList<LocalProblem.Function>();
+            for (var f : state.baseProblem().functions()) {
+                double in = f.inbound();
+                double out = 0;
+                for (var a : assignments.values())
+                    if (a.function().equals(f.id())) {
+                        if (a.sellerId().equals(state.nodeId())) in += a.quantity();
+                        if (a.buyerId().equals(state.nodeId())) out += a.quantity();
+                    }
+                rows.add(withFlows(f, out, in));
+            }
+            var fixed = solveFixed(state, rows);
+            if (fixed.status() != LocalSolution.Status.OPTIMAL) {
+                // A failed recomputation cannot create observable new seller promises.
+                return closeUnchanged(state, seen, "SOLVER_" + fixed.status());
+            }
+            int[] values = fixed.replicas();
+            for (int i = 0; i < rows.size(); i++) replicas.put(rows.get(i).id(), values[i]);
+        } else memoryReplicas(state, replicas);
+        return transition(
+                state,
+                replicas,
+                prices,
+                state.offers(),
+                state.pendingBids(),
+                assignments,
+                seen,
+                true,
+                "ROUND_CLOSED",
+                emits);
+    }
+
+    private static AuctionTransition closeUnchanged(
+            AuctionSnapshot state, Set<String> seen, String status) {
+        return transition(
+                state,
+                state.desiredReplicas(),
+                state.prices(),
+                state.offers(),
+                state.pendingBids(),
+                state.assignments(),
+                seen,
+                true,
+                status,
+                List.of());
+    }
+
+    private static Assignment grant(AuctionSnapshot state, AuctionMessage message, long quantity) {
+        var bid = message.bid();
+        var e = message.envelope();
+        return new Assignment(
+                stableId(
+                        state.incarnation(),
+                        Long.toString(state.epoch()),
+                        Integer.toString(state.round()),
+                        e.senderId(),
+                        e.messageId()),
+                e.senderId(),
+                e.incarnation(),
+                state.nodeId(),
+                state.incarnation(),
+                bid.function(),
+                bid.version(),
+                state.identities().get(bid.function()).generation(),
+                bid.buyerGeneration(),
+                state.epoch(),
+                quantity,
+                false);
+    }
+
+    /** A function somebody bid for follows its load; one that nobody wanted gets cheaper. */
+    private void adjustPrices(
+            AuctionSnapshot state,
+            Map<String, Assignment> assignments,
+            Map<String, Double> minBid,
+            Map<String, Double> prices) {
         for (var offer : localOffers(state)) {
             if (minBid.containsKey(offer.function())) {
                 var f = function(state, offer.function());
@@ -426,106 +467,16 @@ public final class OneShotAuctionEngine {
             } else if (offer.quantity() > 0)
                 prices.put(offer.function(), offer.price() * (1 - options.zeta()));
         }
-        String status = "ROUND_CLOSED";
-        if (!bids.isEmpty()) {
-            var rows = new ArrayList<LocalProblem.Function>();
-            for (var f : state.baseProblem().functions()) {
-                double in = f.inbound();
-                double out = 0;
-                for (var a : assignments.values())
-                    if (a.function().equals(f.id())) {
-                        if (a.sellerId().equals(state.nodeId())) in += a.quantity();
-                        if (a.buyerId().equals(state.nodeId())) out += a.quantity();
-                    }
-                rows.add(
-                        new LocalProblem.Function(
-                                f.id(),
-                                f.load(),
-                                f.demandSeconds(),
-                                f.utilization(),
-                                f.memoryMiB(),
-                                f.alpha(),
-                                f.delta(),
-                                f.gamma(),
-                                0,
-                                f.fixedLocal(),
-                                out,
-                                in));
-            }
-            var fixed =
-                    solve(
-                            new LocalProblem(
-                                    LocalProblem.Model.LSPr_x,
-                                    state.baseProblem().memoryCapacityMiB(),
-                                    rows),
-                            limits.get());
-            if (fixed.status() != LocalSolution.Status.OPTIMAL) {
-                // A failed recomputation cannot create observable new seller promises.
-                return transition(
-                        state,
-                        state.desiredReplicas(),
-                        state.prices(),
-                        state.offers(),
-                        state.pendingBids(),
-                        state.assignments(),
-                        seen,
-                        true,
-                        "SOLVER_" + fixed.status(),
-                        List.of());
-            }
-            int[] values = fixed.replicas();
-            for (int i = 0; i < rows.size(); i++) replicas.put(rows.get(i).id(), values[i]);
-        } else memoryReplicas(state, replicas);
-        return transition(
-                state,
-                replicas,
-                prices,
-                state.offers(),
-                state.pendingBids(),
-                assignments,
-                seen,
-                true,
-                status,
-                emits);
     }
 
     /** Restrict the final replica plan to fixed local and negotiated flows, stripping unused proposals. */
     public AuctionTransition finalizeAuction(AuctionSnapshot state) {
         var rows = new ArrayList<LocalProblem.Function>();
         for (var f : state.baseProblem().functions())
-            rows.add(
-                    new LocalProblem.Function(
-                            f.id(),
-                            f.load(),
-                            f.demandSeconds(),
-                            f.utilization(),
-                            f.memoryMiB(),
-                            f.alpha(),
-                            f.delta(),
-                            f.gamma(),
-                            0,
-                            f.fixedLocal(),
-                            outbound(state, f.id()),
-                            inbound(state, f.id())));
-        var result =
-                solve(
-                        new LocalProblem(
-                                LocalProblem.Model.LSPr_x,
-                                state.baseProblem().memoryCapacityMiB(),
-                                rows),
-                        limits.get());
+            rows.add(withFlows(f, outbound(state, f.id()), inbound(state, f.id())));
+        var result = solveFixed(state, rows);
         if (result.status() != LocalSolution.Status.OPTIMAL)
-            return transition(
-                    state,
-                    state.desiredReplicas(),
-                    state.prices(),
-                    state.offers(),
-                    state.pendingBids(),
-                    state.assignments(),
-                    state.seen(),
-                    true,
-                    "SOLVER_" + result.status(),
-                    List.of());
+            return closeUnchanged(state, state.seen(), "SOLVER_" + result.status());
         var replicas = new LinkedHashMap<String, Integer>();
         int[] values = result.replicas();
         for (int i = 0; i < rows.size(); i++) replicas.put(rows.get(i).id(), values[i]);
@@ -540,6 +491,30 @@ public final class OneShotAuctionEngine {
                 true,
                 "FINALIZED",
                 List.of());
+    }
+
+    private static LocalProblem.Function withFlows(
+            LocalProblem.Function f, double outbound, double inbound) {
+        return new LocalProblem.Function(
+                f.id(),
+                f.load(),
+                f.demandSeconds(),
+                f.utilization(),
+                f.memoryMiB(),
+                f.alpha(),
+                f.delta(),
+                f.gamma(),
+                0,
+                f.fixedLocal(),
+                outbound,
+                inbound);
+    }
+
+    private LocalSolution solveFixed(AuctionSnapshot state, List<LocalProblem.Function> rows) {
+        return solve(
+                new LocalProblem(
+                        LocalProblem.Model.LSPr_x, state.baseProblem().memoryCapacityMiB(), rows),
+                limits.get());
     }
 
     private void memoryReplicas(AuctionSnapshot state, Map<String, Integer> replicas) {

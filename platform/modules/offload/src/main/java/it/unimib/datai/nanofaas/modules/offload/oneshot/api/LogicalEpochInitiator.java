@@ -267,44 +267,48 @@ public final class LogicalEpochInitiator {
     }
 
     private byte[] receive(long token, String sender, byte[] bytes) {
-        Message received;
-        long sessionToken;
         try {
-            if (bytes == null || bytes.length > 8192) return new byte[] {0};
-            received = mapper.readValue(bytes, Message.class);
+            if (bytes == null || bytes.length > 8192) return accepted(false);
+            Message received = mapper.readValue(bytes, Message.class);
+            long sessionToken;
             synchronized (this) {
-                if (subscription == null
-                        || token != subscriptionToken
-                        || settings == null
-                        || !valid(sender, received)) return new byte[] {0};
+                byte[] reply = replyWithoutClaim(token, sender, received);
+                if (reply != null) return reply;
                 sessionToken = lifecycle;
-                if (received.kind().equals("STATUS_REQUEST")) {
-                    if (current == null) return new byte[] {0};
-                    return mapper.writeValueAsBytes(
-                            message("STATUS", current.epoch, settings.leadTime()));
-                }
-                if (!received.kind().equals("PROPOSE")) return new byte[] {0};
-                if (current != null && received.epoch() == current.epoch) return new byte[] {1};
-                long preceding = current == null ? firstEpoch - 1 : current.epoch;
-                if (received.epoch() <= preceding || current != null && current.phase != Phase.DONE)
-                    return new byte[] {0};
-                if (received.epoch() - preceding > 1) {
-                    if (pendingEpoch >= 0)
-                        return new byte[] {(byte) (pendingEpoch == received.epoch() ? 1 : 0)};
-                    pendingEpoch = received.epoch();
-                    requestStatus(sessionToken, sender, received);
-                    return new byte[] {1};
-                }
             }
-            return new byte[] {
-                (byte)
-                        (claim(sessionToken, received.epoch(), received.activationDelay(), false)
-                                ? 1
-                                : 0)
-            };
+            return accepted(
+                    claim(sessionToken, received.epoch(), received.activationDelay(), false));
         } catch (RuntimeException _) {
-            return new byte[] {0};
+            return accepted(false);
         }
+    }
+
+    private static byte[] accepted(boolean yes) {
+        return new byte[] {(byte) (yes ? 1 : 0)};
+    }
+
+    /** Null when the message proposes the next epoch, which the caller then has to claim. */
+    private synchronized byte[] replyWithoutClaim(long token, String sender, Message received) {
+        if (subscription == null
+                || token != subscriptionToken
+                || settings == null
+                || !valid(sender, received)) return accepted(false);
+        if (received.kind().equals("STATUS_REQUEST")) {
+            return current == null
+                    ? accepted(false)
+                    : mapper.writeValueAsBytes(
+                            message("STATUS", current.epoch, settings.leadTime()));
+        }
+        if (!received.kind().equals("PROPOSE")) return accepted(false);
+        if (current != null && received.epoch() == current.epoch) return accepted(true);
+        long preceding = current == null ? firstEpoch - 1 : current.epoch;
+        if (received.epoch() <= preceding || current != null && current.phase != Phase.DONE)
+            return accepted(false);
+        if (received.epoch() - preceding <= 1) return null;
+        if (pendingEpoch >= 0) return accepted(pendingEpoch == received.epoch());
+        pendingEpoch = received.epoch();
+        requestStatus(lifecycle, sender, received);
+        return accepted(true);
     }
 
     private void requestStatus(long token, String sender, Message proposal) {

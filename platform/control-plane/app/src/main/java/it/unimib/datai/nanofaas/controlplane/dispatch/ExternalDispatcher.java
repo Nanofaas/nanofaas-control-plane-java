@@ -127,54 +127,47 @@ public class ExternalDispatcher implements Dispatcher {
             reactorRequest.responseTimeout(Duration.ofMillis(timeoutMs));
         });
 
-        return request.bodyValue(task.request())
-                .exchangeToMono(response -> {
-                    // One adapter for the whole response: asHttpHeaders() was called six
-                    // times over the same headers, on every dispatch.
-                    HttpHeaders responseHeaders = response.headers().asHttpHeaders();
-                    boolean handlerExecuted = false;
-                    boolean isCold = "true".equalsIgnoreCase(responseHeaders.getFirst("X-Cold-Start"));
-                    Long initMs = parseInitDuration(responseHeaders.getFirst("X-Init-Duration-Ms"));
-                    boolean isFunctionDecided = "true".equalsIgnoreCase(
-                            responseHeaders.getFirst("X-NanoFaaS-Function-Status"));
+        return request.bodyValue(task.request()).exchangeToMono(this::toDispatchResult);
+    }
 
-                    if (isFunctionDecided) {
-                        int statusCode = response.statusCode().value();
-                        if (ResponseHeaderPolicy.isStatusCodeValid(statusCode)) {
-                            Map<String, String> headers = extractAllowedHeaders(responseHeaders);
-                            String encoding = responseHeaders.getFirst("X-NanoFaaS-Encoding");
-                            return decodeEnvelopeBody(response)
-                                    .map(body -> new DispatchResult(
-                                            InvocationResult.successWithEnvelope(body, statusCode, headers, encoding),
-                                            isCold, initMs))
-                                    .defaultIfEmpty(new DispatchResult(
-                                            InvocationResult.successWithEnvelope(null, statusCode, headers, encoding),
-                                            isCold, initMs));
-                        }
-                        // An out-of-range status on a marker-bearing response is not spec-legal
-                        // ([200,599] only). Fall through to the platform-error path rather than
-                        // trusting it: EXTERNAL/DEPLOYMENT endpoints are arbitrary unauthenticated
-                        // URLs, and HTTP's status-line grammar is 3DIGIT, so a misbehaving upstream
-                        // can emit one. Covered by
-                        // dispatch_functionStatusMarkerWithOutOfRangeStatus_isPlatformErrorNotPassthrough.
-                    }
+    private Mono<DispatchResult> toDispatchResult(ClientResponse response) {
+        // One adapter for the whole response: asHttpHeaders() was called six
+        // times over the same headers, on every dispatch.
+        HttpHeaders responseHeaders = response.headers().asHttpHeaders();
+        boolean isCold = "true".equalsIgnoreCase(responseHeaders.getFirst("X-Cold-Start"));
+        Long initMs = parseInitDuration(responseHeaders.getFirst("X-Init-Duration-Ms"));
+        int status = response.statusCode().value();
 
-                    if (response.statusCode().is2xxSuccessful()) {
-                        return decodeAnswer(response)
-                                .map(result -> new DispatchResult(result, isCold, initMs))
-                                .defaultIfEmpty(new DispatchResult(InvocationResult.success(null), isCold, initMs));
-                    }
-                    int status = response.statusCode().value();
-                    Instant retryAt = status == 429 || status == 503
-                            ? parseRetryAfter(responseHeaders.get("Retry-After"), clock.instant()) : null;
-                    return response.bodyToMono(String.class)
-                            .defaultIfEmpty(response.statusCode().toString())
-                            .map(msg -> new DispatchResult(externalFailure(status, msg, responseHeaders, retryAt),
-                                    isCold, initMs, retryAt, handlerExecuted))
-                            .onErrorResume(ex -> isTimeout(ex) ? Mono.error(ex) : Mono.just(new DispatchResult(
-                                    externalFailure(status, ex.getMessage(), responseHeaders, retryAt),
-                                    isCold, initMs, retryAt, handlerExecuted)));
-                });
+        // An out-of-range status on a marker-bearing response is not spec-legal
+        // ([200,599] only). It takes the platform-error path below rather than being
+        // trusted: EXTERNAL/DEPLOYMENT endpoints are arbitrary unauthenticated
+        // URLs, and HTTP's status-line grammar is 3DIGIT, so a misbehaving upstream
+        // can emit one. Covered by
+        // dispatch_functionStatusMarkerWithOutOfRangeStatus_isPlatformErrorNotPassthrough.
+        if ("true".equalsIgnoreCase(responseHeaders.getFirst("X-NanoFaaS-Function-Status"))
+                && ResponseHeaderPolicy.isStatusCodeValid(status)) {
+            Map<String, String> headers = extractAllowedHeaders(responseHeaders);
+            String encoding = responseHeaders.getFirst("X-NanoFaaS-Encoding");
+            return decodeEnvelopeBody(response)
+                    .map(body -> new DispatchResult(
+                            InvocationResult.successWithEnvelope(body, status, headers, encoding), isCold, initMs))
+                    .defaultIfEmpty(new DispatchResult(
+                            InvocationResult.successWithEnvelope(null, status, headers, encoding), isCold, initMs));
+        }
+        if (response.statusCode().is2xxSuccessful()) {
+            return decodeAnswer(response)
+                    .map(result -> new DispatchResult(result, isCold, initMs))
+                    .defaultIfEmpty(new DispatchResult(InvocationResult.success(null), isCold, initMs));
+        }
+        Instant retryAt = status == 429 || status == 503
+                ? parseRetryAfter(responseHeaders.get(HttpHeaders.RETRY_AFTER), clock.instant()) : null;
+        return response.bodyToMono(String.class)
+                .defaultIfEmpty(response.statusCode().toString())
+                .map(msg -> new DispatchResult(externalFailure(status, msg, responseHeaders, retryAt),
+                        isCold, initMs, retryAt, false))
+                .onErrorResume(ex -> isTimeout(ex) ? Mono.error(ex) : Mono.just(new DispatchResult(
+                        externalFailure(status, ex.getMessage(), responseHeaders, retryAt),
+                        isCold, initMs, retryAt, false)));
     }
 
     private static InvocationResult platformFailure(int status, String code, String message, Map<String, String> headers) {

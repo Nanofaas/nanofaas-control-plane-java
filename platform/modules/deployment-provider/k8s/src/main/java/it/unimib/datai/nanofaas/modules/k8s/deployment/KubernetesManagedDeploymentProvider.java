@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.modules.k8s.deployment;
 
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodStatus;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -171,14 +173,19 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
             if (pod.getMetadata().getDeletionTimestamp() != null) continue;
             var status = pod.getStatus();
             if (status == null) return false;
-            boolean found = addresses.remove(status.getPodIP());
-            if (status.getPodIPs() != null) {
-                for (var ip : status.getPodIPs()) found |= addresses.remove(ip.getIp());
-            }
-            if (!found) return false;
+            if (!removeAddresses(status, addresses)) return false;
             active++;
         }
         return active == desired && addresses.isEmpty();
+    }
+
+    /** Whether the pod had at least one. */
+    private static boolean removeAddresses(PodStatus status, Set<String> addresses) {
+        boolean found = addresses.remove(status.getPodIP());
+        if (status.getPodIPs() != null) {
+            for (var ip : status.getPodIPs()) found |= addresses.remove(ip.getIp());
+        }
+        return found;
     }
 
     @Override

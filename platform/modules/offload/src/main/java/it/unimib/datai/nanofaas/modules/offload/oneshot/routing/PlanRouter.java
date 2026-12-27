@@ -135,31 +135,9 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
             Optional<ActiveRoutingPlan> active,
             OneShotSettings settings) {
         var configured = settings.functions().get(task.functionName());
-        if (!ServiceProfileStore.imageMatches(
-                task.functionSpec().image(), configured.imageDigest()))
-            return PlannedInvocationRoute.reject("workload image differs from calibration");
-        // The calibration hash is of the canonical form (keys sorted), so a payload kept as JSON
-        // text is read into a tree here - the one place the control plane looks inside it.
-        Object input = task.request().input();
-        if (input instanceof it.unimib.datai.nanofaas.common.model.RawJson raw)
-            input = mapper.readValue(raw.json(), Object.class);
-        // An overflowed number reads as an infinity, which the writer emits as the string
-        // "Infinity".
-        if (!finite(input))
-            return PlannedInvocationRoute.reject(
-                    "workload input has a number outside the finite range");
-        if (!ServiceProfileStore.hash(mapper.writeValueAsBytes(input))
-                .equals(configured.inputHash()))
-            return PlannedInvocationRoute.reject("workload input differs from calibration");
+        String refusal = refusal(task, context, configured);
+        if (refusal != null) return PlannedInvocationRoute.reject(refusal);
         var metadata = context.metadata();
-        if (context.offloadedHop()
-                && (metadata == null
-                        || peers.activeNeighbors().stream()
-                                .noneMatch(p ->
-                                        p.peerId().equals(metadata.origin())
-                                                && p.incarnation()
-                                                        .equals(metadata.originIncarnation()))))
-            return PlannedInvocationRoute.reject("native ready assignment required");
         var transition = transitionQueueNode.apply(task.functionName());
         if (transition.isPresent()) {
             var local = transition.get();
@@ -176,25 +154,62 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
         var f = plan.functions().get(task.functionName());
         if (f == null || f.generation() != configured.generation())
             return PlannedInvocationRoute.reject("function generation differs from plan");
+        return context.offloadedHop()
+                ? routeNeighborWork(metadata, plan, f)
+                : routeOwnWork(task.functionName(), settings, plan, f);
+    }
+
+    /** Why the invocation is not the calibrated one, or its sender not a neighbor; null when neither. */
+    private String refusal(
+            InvocationTask task, OffloadContext context, OneShotSettings.Function configured) {
+        if (!ServiceProfileStore.imageMatches(
+                task.functionSpec().image(), configured.imageDigest()))
+            return "workload image differs from calibration";
+        // The calibration hash is of the canonical form (keys sorted), so a payload kept as JSON
+        // text is read into a tree here - the one place the control plane looks inside it.
+        Object input = task.request().input();
+        if (input instanceof it.unimib.datai.nanofaas.common.model.RawJson raw)
+            input = mapper.readValue(raw.json(), Object.class);
+        // An overflowed number reads as an infinity, which the writer emits as the string
+        // "Infinity".
+        if (!finite(input)) return "workload input has a number outside the finite range";
+        if (!ServiceProfileStore.hash(mapper.writeValueAsBytes(input))
+                .equals(configured.inputHash())) return "workload input differs from calibration";
+        var metadata = context.metadata();
+        if (context.offloadedHop()
+                && (metadata == null
+                        || peers.activeNeighbors().stream()
+                                .noneMatch(p ->
+                                        p.peerId().equals(metadata.origin())
+                                                && p.incarnation()
+                                                        .equals(metadata.originIncarnation()))))
+            return "native ready assignment required";
+        return null;
+    }
+
+    private static PlannedInvocationRoute routeNeighborWork(
+            OffloadContext.Metadata metadata,
+            ActiveRoutingPlan plan,
+            ActiveRoutingPlan.FunctionPlan f) {
         // Delayed neighbor work uses current local admission, not an expired assignment quota.
-        if (context.offloadedHop() && metadata.epoch() < plan.epoch())
-            return PlannedInvocationRoute.local(plan.nodeId());
-        if (context.offloadedHop()) {
-            if (metadata.epoch() != plan.epoch())
-                return PlannedInvocationRoute.reject("native ready assignment required");
-            var inbound =
-                    f.inbound().stream()
-                            .filter(a ->
-                                    a.id().equals(metadata.assignment())
-                                            && a.buyerId().equals(metadata.origin())
-                                            && a.buyerIncarnation()
-                                                    .equals(metadata.originIncarnation())
-                                            && a.readyConfirmed())
-                            .findFirst();
-            if (inbound.isEmpty())
-                return PlannedInvocationRoute.reject("inbound assignment absent");
-            return PlannedInvocationRoute.local(plan.nodeId());
-        }
+        if (metadata.epoch() < plan.epoch()) return PlannedInvocationRoute.local(plan.nodeId());
+        if (metadata.epoch() != plan.epoch())
+            return PlannedInvocationRoute.reject("native ready assignment required");
+        return f.inbound().stream()
+                        .anyMatch(a ->
+                                a.id().equals(metadata.assignment())
+                                        && a.buyerId().equals(metadata.origin())
+                                        && a.buyerIncarnation().equals(metadata.originIncarnation())
+                                        && a.readyConfirmed())
+                ? PlannedInvocationRoute.local(plan.nodeId())
+                : PlannedInvocationRoute.reject("inbound assignment absent");
+    }
+
+    private PlannedInvocationRoute routeOwnWork(
+            String function,
+            OneShotSettings settings,
+            ActiveRoutingPlan plan,
+            ActiveRoutingPlan.FunctionPlan f) {
         if (plan.localFallback()) {
             var overflow = cloud(settings, plan.epoch());
             return f.readyReplicas() > 0 && overflow.kind() == PlannedInvocationRoute.Kind.REMOTE
@@ -202,7 +217,7 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
                     : overflow;
         }
         if (state == null || !state.plan.equals(plan)) state = new State(plan);
-        var picker = state.picks.get(task.functionName());
+        var picker = state.picks.get(function);
         if (picker == null) return cloud(settings, plan.epoch());
         var selected = picker.next(random.getAsDouble());
         if (selected.equals("local")) return PlannedInvocationRoute.local(plan.nodeId());
@@ -259,7 +274,7 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
             String incarnation) {
         return new PlannedInvocationRoute(
                 PlannedInvocationRoute.Kind.REMOTE,
-                target.replaceAll("/+$", ""),
+                target.replaceAll("(?<!/)/+$", ""),
                 node,
                 epoch,
                 assignment,

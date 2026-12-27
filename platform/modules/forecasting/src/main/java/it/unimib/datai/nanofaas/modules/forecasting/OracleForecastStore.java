@@ -43,9 +43,7 @@ public final class OracleForecastStore implements ForecastSource {
                 || trace.entries().size() > MAX_ENTRIES) throw new IllegalArgumentException("invalid trace metadata or size");
         Map<Key, List<Entry>> grouped = new HashMap<>();
         for (Entry row : trace.entries()) {
-            if (row == null || !text(row.function()) || row.generation() < 1 || row.start() == null || row.end() == null
-                    || !row.start().isBefore(row.end()) || !Double.isFinite(row.rate()) || row.rate() < 0 || !"requests/s".equals(row.unit()))
-                throw new IllegalArgumentException("invalid forecast row");
+            if (!valid(row)) throw new IllegalArgumentException("invalid forecast row");
             grouped.computeIfAbsent(new Key(row.function(), row.generation()), ignored -> new ArrayList<>()).add(row);
         }
         grouped.replaceAll((key, rows) -> {
@@ -57,6 +55,10 @@ public final class OracleForecastStore implements ForecastSource {
         Stored replacement = new Stored(trace, Map.copyOf(grouped));
         if (!current.compareAndSet(before, replacement)) throw new RevisionConflict();
         return summary(trace);
+    }
+    private static boolean valid(Entry row) {
+        return row != null && text(row.function()) && row.generation() >= 1 && row.start() != null && row.end() != null
+                && row.start().isBefore(row.end()) && Double.isFinite(row.rate()) && row.rate() >= 0 && "requests/s".equals(row.unit());
     }
     private static boolean text(String s) { return s != null && !s.isBlank() && s.length() <= 256; }
     @Override public ForecastSnapshot forecast(ForecastQuery query) {

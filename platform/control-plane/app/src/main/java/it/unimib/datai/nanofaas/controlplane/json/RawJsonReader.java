@@ -67,19 +67,25 @@ public final class RawJsonReader {
             return RawJson.of(source, (int) start, (int) end + 1, shape[0], shape[1], shape[2]);
         }
         if (token == JsonToken.VALUE_STRING && at(source, start, '"')) {
-            // The parser has not read the string yet (it will, and reject a malformed one, when
-            // it moves on); find where it closes. Every escape is a backslash plus one byte
-            // that cannot itself close the string.
-            int end = (int) start + 1;
-            while (end < source.length && source[end] != '"') {
-                end += source[end] == '\\' ? 2 : 1;
-            }
-            if (end >= source.length) {
-                throw new IllegalArgumentException("unterminated JSON string");
-            }
-            return RawJson.of(source, (int) start, end + 1, 1, 0, 0);
+            return RawJson.of(source, (int) start, closingQuote(source, (int) start) + 1, 1, 0, 0);
         }
         return null;
+    }
+
+    /**
+     * Where the string that opens at {@code start} closes. The parser has not read it yet (it will,
+     * and reject a malformed one, when it moves on). Every escape is a backslash plus one byte that
+     * cannot itself close the string.
+     */
+    private static int closingQuote(byte[] source, int start) {
+        int end = start + 1;
+        while (end < source.length && source[end] != '"') {
+            end += source[end] == '\\' ? 2 : 1;
+        }
+        if (end >= source.length) {
+            throw new IllegalArgumentException("unterminated JSON string");
+        }
+        return end;
     }
 
     private static boolean at(byte[] source, long offset, char expected) {
@@ -92,7 +98,7 @@ public final class RawJsonReader {
      * @return nodes, depth and width, in that order
      */
     static int[] shape(JsonParser parser, JsonGenerator copyTo) {
-        int[] members = new int[16];
+        int[] members = new int[16]; // The first counts the value itself, and nobody reads it.
         boolean[] object = new boolean[16];
         int level = 0;
         int depth = 0;
@@ -109,7 +115,7 @@ public final class RawJsonReader {
                     // One deeper than the container itself even when it is empty: the tree
                     // path keeps a marker inside every container, at its members' depth.
                     depth = Math.max(depth, level + 1);
-                    if (level > 0) members[level]++;
+                    members[level]++;
                     if (++level == members.length) {
                         members = Arrays.copyOf(members, level * 2);
                         object = Arrays.copyOf(object, level * 2);
@@ -125,7 +131,7 @@ public final class RawJsonReader {
                 default -> {
                     nodes++;
                     depth = Math.max(depth, level);
-                    if (level > 0) members[level]++;
+                    members[level]++;
                 }
             }
         } while (level > 0 && (token = parser.nextToken()) != null);

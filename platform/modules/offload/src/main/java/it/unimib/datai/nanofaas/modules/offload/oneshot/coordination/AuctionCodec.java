@@ -73,17 +73,22 @@ public final class AuctionCodec {
                     || messages.size() > 1000) throw new IllegalArgumentException("invalid batch");
             messages = List.copyOf(messages);
             for (var message : messages) {
-                if ((phase == Phase.OFFERS && message.kind() != AuctionMessage.Kind.OFFER)
-                        || (phase == Phase.BIDS && message.kind() != AuctionMessage.Kind.BID)
-                        || (phase == Phase.GRANTS && message.kind() != AuctionMessage.Kind.GRANT)
-                        || ((phase == Phase.READY || phase == Phase.READY_ACK)
-                                && message.kind() != AuctionMessage.Kind.READY_CONFIRM)
-                        || phase == Phase.HELLO
-                        || phase == Phase.CHECK)
+                if (message.kind() != carriedIn(phase))
                     throw new IllegalArgumentException("message does not match phase");
                 validate(message, senderId, incarnation, epoch, round, startsAt, endsAt);
             }
         }
+    }
+
+    /** The only kind of message a phase carries, or null when it carries none. */
+    private static AuctionMessage.Kind carriedIn(Phase phase) {
+        return switch (phase) {
+            case OFFERS -> AuctionMessage.Kind.OFFER;
+            case BIDS -> AuctionMessage.Kind.BID;
+            case GRANTS -> AuctionMessage.Kind.GRANT;
+            case READY, READY_ACK -> AuctionMessage.Kind.READY_CONFIRM;
+            case HELLO, CHECK -> null;
+        };
     }
 
     /** Strict v2 envelope; domain auction mathematics retains the v1 record representation. */

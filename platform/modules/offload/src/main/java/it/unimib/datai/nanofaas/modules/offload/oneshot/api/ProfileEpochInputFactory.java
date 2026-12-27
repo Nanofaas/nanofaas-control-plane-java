@@ -85,6 +85,67 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
         return freeze(frozen.settings(), frozen.revision(), from, until, true);
     }
 
+    private static boolean fromOracle(ForecastSnapshot forecast) {
+        return "oracle".equals(forecast.provider());
+    }
+
+    private ForecastSnapshot forecast(ForecastQuery query) {
+        var forecast = forecasts.forecast(query);
+        if (forecast == null
+                || !query.equals(forecast.query())
+                || (fromOracle(forecast)
+                        && forecast.status() != ForecastSnapshot.Status.AVAILABLE))
+            throw new IllegalArgumentException(
+                    "forecast missing/stale or incompatible: " + query.function());
+        return forecast;
+    }
+
+    /** Whether the function runs as its profile was measured, on any number of replicas that fits. */
+    private boolean asMeasured(
+            OneShotSettings settings,
+            ServiceProfileStore.Function measured,
+            RegisteredFunction function) {
+        var configured = settings.functions().get(measured.function());
+        var spec = function.spec();
+        var target =
+                function.managedDeploymentTarget()
+                        .orElseThrow(
+                                () -> new IllegalArgumentException("managed backend required"));
+        // The CPU the replicas run with, which may no longer be the declared one.
+        var resources = function.effectiveSpec().resources();
+        var limits = resources == null ? null : resources.limits();
+        var cc = spec.scalingConfig() == null ? null : spec.scalingConfig().concurrencyControl();
+        long max = settings.memoryCapacityMiB() / measured.memoryMiB();
+        var colocated = new HashSet<>(settings.functions().keySet());
+        colocated.remove(measured.function());
+        return measured.imageDigest().equals(configured.imageDigest())
+                && ServiceProfileStore.imageMatches(spec.image(), configured.imageDigest())
+                && measured.inputHash().equals(configured.inputHash())
+                && measured.backend().equals(target.backendId())
+                && spec.runtimeMode() != null
+                && measured.runtime().equalsIgnoreCase(spec.runtimeMode().name())
+                && limits != null
+                && limits.memoryMiB() != null
+                && limits.memoryMiB().longValue() == measured.memoryMiB()
+                && limits.cpu() != null
+                && Double.compare(limits.cpu().doubleValue(), measured.cpuQuota()) == 0
+                && new HashSet<>(measured.coLocation()).equals(colocated)
+                && measured.validity().minReplicas() <= 1
+                && measured.validity().maxReplicas() >= max
+                && max >= 1
+                && spec.concurrency() != null
+                && spec.concurrency() >= max
+                && cc != null
+                && cc.mode()
+                        == it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode
+                                .STATIC_PER_POD
+                && Integer.valueOf(1).equals(cc.targetInFlightPerPod())
+                && spec.env() != null
+                && "1".equals(spec.env().get("NANOFAAS_MAX_CONCURRENT_HANDLERS"))
+                && "true".equals(spec.env().get("NANOFAAS_ONE_SHOT_PROFILE"))
+                && control.supportsPhysicalReplicaControl(target);
+    }
+
     private EpochInput freeze(
             OneShotSettings settings,
             long revision,
@@ -105,7 +166,7 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
                                         new IllegalStateException("local P2P endpoint missing"))
                                 .peerId()
                         : "validation";
-        Long oracleRevision = null;
+        var oracleRevisions = new HashSet<Long>();
         var units = new FlowUnits(settings.flowQuantum());
         for (var measured :
                 profile.functions().stream()
@@ -115,74 +176,28 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
             var configured = settings.functions().get(name);
             var f = registered.get(name);
             if (f == null) throw new IllegalArgumentException("function missing: " + name);
-            var spec = f.spec();
             var generation = control.generationOf(f);
-            var target =
-                    f.managedDeploymentTarget()
-                            .orElseThrow(
-                                    () -> new IllegalArgumentException("managed backend required"));
-            // The CPU the replicas run with, which may no longer be the declared one.
-            var resources = f.effectiveSpec().resources();
-            var limits = resources == null ? null : resources.limits();
-            var cc =
-                    spec.scalingConfig() == null ? null : spec.scalingConfig().concurrencyControl();
-            long max = settings.memoryCapacityMiB() / measured.memoryMiB();
-            var colocated = new HashSet<>(settings.functions().keySet());
-            colocated.remove(name);
-            if (generation == null
-                    || generation.id() != configured.generation()
-                    || !measured.imageDigest().equals(configured.imageDigest())
-                    || !ServiceProfileStore.imageMatches(spec.image(), configured.imageDigest())
-                    || !measured.inputHash().equals(configured.inputHash())
-                    || !measured.backend().equals(target.backendId())
-                    || spec.runtimeMode() == null
-                    || !measured.runtime().equalsIgnoreCase(spec.runtimeMode().name())
-                    || limits == null
-                    || limits.memoryMiB() == null
-                    || limits.memoryMiB().longValue() != measured.memoryMiB()
-                    || limits.cpu() == null
-                    || Double.compare(limits.cpu().doubleValue(), measured.cpuQuota()) != 0
-                    || !new HashSet<>(measured.coLocation()).equals(colocated)
-                    || measured.validity().minReplicas() > 1
-                    || measured.validity().maxReplicas() < max
-                    || max < 1
-                    || spec.concurrency() == null
-                    || spec.concurrency() < max
-                    || cc == null
-                    || cc.mode()
-                            != it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode
-                                    .STATIC_PER_POD
-                    || !Integer.valueOf(1).equals(cc.targetInFlightPerPod())
-                    || spec.env() == null
-                    || !"1".equals(spec.env().get("NANOFAAS_MAX_CONCURRENT_HANDLERS"))
-                    || !"true".equals(spec.env().get("NANOFAAS_ONE_SHOT_PROFILE"))
-                    || !control.supportsPhysicalReplicaControl(target))
+            if (!asMeasured(settings, measured, f)
+                    || generation == null
+                    || generation.id() != configured.generation())
                 throw new IllegalArgumentException(
                         "calibration, resources or replica range incompatible: " + name);
             ForecastSnapshot forecast = null;
             double rate = 0;
             if (getForecasts) {
-                var query = new ForecastQuery(node, name, generation.id(), from, until);
-                forecast = forecasts.forecast(query);
-                if (forecast == null
-                        || !query.equals(forecast.query())
-                        || ("oracle".equals(forecast.provider())
-                                && forecast.status() != ForecastSnapshot.Status.AVAILABLE))
-                    throw new IllegalArgumentException(
-                            "forecast missing/stale or incompatible: " + name);
+                forecast = forecast(new ForecastQuery(node, name, generation.id(), from, until));
                 if (forecast.status() == ForecastSnapshot.Status.AVAILABLE) rate = forecast.rate();
-                if ("oracle".equals(forecast.provider())) {
-                    if (oracleRevision != null && oracleRevision != forecast.revision())
-                        throw new IllegalArgumentException("oracle revision changed during freeze");
-                    oracleRevision = forecast.revision();
-                }
+                if (fromOracle(forecast)
+                        && oracleRevisions.add(forecast.revision())
+                        && oracleRevisions.size() > 1)
+                    throw new IllegalArgumentException("oracle revision changed during freeze");
                 snapshots.put(name, forecast);
             }
             var quantity =
                     units.convert(
                             rate,
                             measured.serviceSeconds(),
-                            forecast != null && "oracle".equals(forecast.provider()));
+                            forecast != null && fromOracle(forecast));
             functions.add(
                     new LocalProblem.Function(
                             name,

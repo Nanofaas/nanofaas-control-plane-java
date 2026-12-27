@@ -83,7 +83,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         long window = Math.multiplyExact(windowSeconds(), 1_000_000_000L);
         long origin = Math.multiplyExact(next, window);
         long from = nanos(query.start()) - origin, until = nanos(query.end()) - origin;
-        int steps = (int) Math.min(MAX_STEPS, Math.max(1, Math.ceilDiv(until, window)));
+        int steps = Math.clamp(Math.ceilDiv(until, window), 1, MAX_STEPS);
         double[] path = switch (selected) {
             case Holt holt -> algorithm == null ? holt(holt, rates, steps)
                     : algorithm.forecast(rates, steps, holt.level(), holt.trend(), holt.damping());
@@ -135,7 +135,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
             double change = coef[0];
             for (int j = 0; j < p; j++) change += coef[j + 1] * lags[j];
             // A fitted autoregression can be explosive; the cap keeps it within the recent range.
-            double nextLevel = Math.min(cap, Math.max(0, level + change));
+            double nextLevel = Math.clamp(level + change, 0, cap);
             System.arraycopy(lags, 0, lags, 1, p - 1);
             lags[0] = nextLevel - level;
             level = nextLevel;
@@ -162,9 +162,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         for (int r = 0; r < k; r++) largest = Math.max(largest, system[r][r]);
         for (int r = 0; r < k; r++) system[r][r] += 1e-9 * (1 + largest);
         double[] coef = solve(system);
-        if (coef == null) return null;
-        for (double value : coef) if (!Double.isFinite(value)) return null;
-        return coef;
+        return coef != null && Arrays.stream(coef).allMatch(Double::isFinite) ? coef : null;
     }
     /** Gaussian elimination with partial pivoting on an augmented k x (k+1) system. */
     private static double[] solve(double[][] system) {

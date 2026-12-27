@@ -50,66 +50,7 @@ public final class LocalReplicaSolver {
             if (nf > limits.maxBytes() / 64) return failure(SIZE_LIMIT, started, work);
             if (problem.model() == LocalProblem.Model.LSPr_x)
                 return fixed(problem, limits, started, work);
-            long gcd = 0;
-            for (var f : problem.functions()) gcd = gcd(gcd, f.memoryMiB());
-            long budget = problem.memoryCapacityMiB() / gcd;
-            if (budget >= Integer.MAX_VALUE) return failure(SIZE_LIMIT, started, work);
-            int[] levels = new int[nf];
-            long sumLevels = 0;
-            for (int i = 0; i < nf; i++) {
-                work.checkDeadline();
-                var f = problem.functions().get(i);
-                double hi =
-                        Math.min(
-                                problem.memoryCapacityMiB() / f.memoryMiB(),
-                                Math.ceil(f.load() / capacity(f)) + 1);
-                if (hi >= Integer.MAX_VALUE) return failure(SIZE_LIMIT, started, work);
-                levels[i] = (int) hi + 1;
-                sumLevels = Math.addExact(sumLevels, levels[i]);
-            }
-            long product = Math.multiplyExact(budget + 1, sumLevels);
-            long bytes =
-                    Math.addExact(
-                            Math.multiplyExact(
-                                    budget + 1, Math.addExact(16, Math.multiplyExact(4L, nf))),
-                            Math.addExact(
-                                    Math.multiplyExact(48, sumLevels),
-                                    Math.addExact(512, Math.multiplyExact(320L, nf))));
-            if (product > limits.maxStateLevelProduct() || bytes > limits.maxBytes())
-                return failure(SIZE_LIMIT, started, work);
-            Curve[] curves = new Curve[nf];
-            double[][] costs = new double[nf][];
-            long[] memory = new long[nf];
-            for (int i = 0; i < nf; i++) {
-                curves[i] = curve(problem.functions().get(i), levels[i], work);
-                costs[i] = curves[i].cost();
-                memory[i] = problem.functions().get(i).memoryMiB();
-            }
-            var optimum =
-                    ReplicaCostDp.minimize(costs, memory, problem.memoryCapacityMiB(), gcd, work);
-            if (optimum == null) return failure(INFEASIBLE, started, work);
-            double[] x = new double[nf];
-            double[] omega = new double[nf];
-            double[] z = new double[nf];
-            for (int i = 0; i < nf; i++) {
-                int r = optimum.choices()[i];
-                x[i] = curves[i].local()[r];
-                omega[i] = curves[i].outbound()[r];
-                z[i] = curves[i].rejected()[r];
-            }
-            work.checkDeadline();
-            var result =
-                    new LocalSolution(
-                            OPTIMAL,
-                            x,
-                            omega,
-                            z,
-                            optimum.choices(),
-                            optimum.objective(),
-                            nanos.getAsLong() - started,
-                            work.visited);
-            work.checkDeadline();
-            return result;
+            return optimum(problem, limits, started, work);
         } catch (Deadline _) {
             return failure(DEADLINE, started, work);
         } catch (ArithmeticException _) {
@@ -117,6 +58,71 @@ public final class LocalReplicaSolver {
         } catch (IllegalArgumentException _) {
             return failure(UNSUPPORTED, started, work);
         }
+    }
+
+    private LocalSolution optimum(
+            LocalProblem problem, SolveLimits limits, long started, Work work) {
+        long gcd = 0;
+        for (var f : problem.functions()) gcd = gcd(gcd, f.memoryMiB());
+        long budget = problem.memoryCapacityMiB() / gcd;
+        if (budget >= Integer.MAX_VALUE) return failure(SIZE_LIMIT, started, work);
+        int nf = problem.functions().size();
+        int[] levels = new int[nf];
+        long sumLevels = 0;
+        for (int i = 0; i < nf; i++) {
+            work.checkDeadline();
+            var f = problem.functions().get(i);
+            double hi =
+                    Math.min(
+                            problem.memoryCapacityMiB() / f.memoryMiB(),
+                            Math.ceil(f.load() / capacity(f)) + 1);
+            if (hi >= Integer.MAX_VALUE) return failure(SIZE_LIMIT, started, work);
+            levels[i] = (int) hi + 1;
+            sumLevels = Math.addExact(sumLevels, levels[i]);
+        }
+        long product = Math.multiplyExact(budget + 1, sumLevels);
+        long bytes =
+                Math.addExact(
+                        Math.multiplyExact(
+                                budget + 1, Math.addExact(16, Math.multiplyExact(4L, nf))),
+                        Math.addExact(
+                                Math.multiplyExact(48, sumLevels),
+                                Math.addExact(512, Math.multiplyExact(320L, nf))));
+        if (product > limits.maxStateLevelProduct() || bytes > limits.maxBytes())
+            return failure(SIZE_LIMIT, started, work);
+        Curve[] curves = new Curve[nf];
+        double[][] costs = new double[nf][];
+        long[] memory = new long[nf];
+        for (int i = 0; i < nf; i++) {
+            curves[i] = curve(problem.functions().get(i), levels[i], work);
+            costs[i] = curves[i].cost();
+            memory[i] = problem.functions().get(i).memoryMiB();
+        }
+        var optimum =
+                ReplicaCostDp.minimize(costs, memory, problem.memoryCapacityMiB(), gcd, work);
+        if (optimum == null) return failure(INFEASIBLE, started, work);
+        double[] x = new double[nf];
+        double[] omega = new double[nf];
+        double[] z = new double[nf];
+        for (int i = 0; i < nf; i++) {
+            int r = optimum.choices()[i];
+            x[i] = curves[i].local()[r];
+            omega[i] = curves[i].outbound()[r];
+            z[i] = curves[i].rejected()[r];
+        }
+        work.checkDeadline();
+        var result =
+                new LocalSolution(
+                        OPTIMAL,
+                        x,
+                        omega,
+                        z,
+                        optimum.choices(),
+                        optimum.objective(),
+                        nanos.getAsLong() - started,
+                        work.visited);
+        work.checkDeadline();
+        return result;
     }
 
     private Curve curve(LocalProblem.Function f, int count, Work work) {

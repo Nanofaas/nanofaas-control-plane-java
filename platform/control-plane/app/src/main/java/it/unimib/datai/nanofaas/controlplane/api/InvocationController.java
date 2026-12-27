@@ -256,8 +256,8 @@ public class InvocationController {
             log.warn("Execution {} returned out-of-range status code {} (expected [200,599]); "
                     + "falling back to 200", response.executionId(), statusCode);
         }
-        int status = invocation.waiterTimedOut() ? 408 : validStatus ? statusCode : 200;
-        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
+        int answered = validStatus ? statusCode : 200;
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(invocation.waiterTimedOut() ? 408 : answered)
                 .header("X-Execution-Id", response.executionId());
         if (functionDecided) {
             builder.header("X-NanoFaaS-Function-Status", "true");
@@ -265,21 +265,28 @@ public class InvocationController {
                 builder.header("X-NanoFaaS-Encoding", response.encoding());
             }
         }
-        if (response.headers() != null) {
-            response.headers().forEach((headerName, headerValue) -> {
-                // Content-Type would describe the handler's raw body, but the body
-                // here is still the InvocationResponse envelope. Readable in the
-                // payload's headers field, not applied to this hop.
-                if (!"content-type".equalsIgnoreCase(headerName)) {
-                    builder.header(headerName, headerValue);
-                }
-            });
-        }
+        copyFunctionHeaders(response, builder);
         if (invocation.offloadedTarget() != null) {
             builder.header("X-NanoFaaS-Offloaded", invocation.offloadedTarget());
         }
-        if(invocation.executionNode()!=null) builder.header(it.unimib.datai.nanofaas.common.runtime.ResponseHeaderPolicy.EXECUTION_NODE_HEADER,invocation.executionNode());
+        if (invocation.executionNode() != null) {
+            builder.header(ResponseHeaderPolicy.EXECUTION_NODE_HEADER, invocation.executionNode());
+        }
         return builder.body(response);
+    }
+
+    private static void copyFunctionHeaders(InvocationResponse response, ResponseEntity.BodyBuilder builder) {
+        if (response.headers() == null) {
+            return;
+        }
+        response.headers().forEach((headerName, headerValue) -> {
+            // Content-Type would describe the handler's raw body, but the body
+            // here is still the InvocationResponse envelope. Readable in the
+            // payload's headers field, not applied to this hop.
+            if (!"content-type".equalsIgnoreCase(headerName)) {
+                builder.header(headerName, headerValue);
+            }
+        });
     }
 
     // The body is read by hand and RawJson travels inside Object-typed fields: AOT sees neither.

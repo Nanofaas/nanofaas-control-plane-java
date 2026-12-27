@@ -211,25 +211,31 @@ public final class DefaultOffloadGateway implements OffloadGateway {
         return response.bodyToMono(String.class)
                 .defaultIfEmpty("")
                 .flatMap(body -> {
-                    if (!body.isBlank()) {
-                        try {
-                            InvocationResponse envelope = ERROR_MAPPER.readValue(body, InvocationResponse.class);
-                            if ("error".equals(envelope.status()) && envelope.error() != null
-                                    && envelope.error().code() != null && !envelope.error().code().isBlank()) {
-                                var result = toResult(envelope);
-                                int publicStatus = status == 429 || status == 503 || status == 504 ? status : 502;
-                                return Mono.just(new InvocationResult(false, null, result.error(),
-                                        publicStatus, result.headers(), null));
-                            }
-                        } catch (tools.jackson.core.JacksonException | IllegalArgumentException _) {
-                            // Admission responses without an execution envelope remain gateway failures.
-                        }
-                    }
+                    InvocationResult executionError = executionError(body, status);
+                    if (executionError != null) return Mono.just(executionError);
                     String retryAfter = response.headers().asHttpHeaders().getFirst("Retry-After");
                     return Mono.error(new OffloadFailedException(target, status, retryAfter,
                             REMOTE_PREFIX + target + " returned " + status
                                     + (body.isBlank() ? "" : ": " + body)));
                 });
+    }
+
+    /**
+     * The error of an execution that ran on the remote, or null: an admission response without an
+     * execution envelope remains a gateway failure.
+     */
+    private InvocationResult executionError(String body, int status) {
+        if (body.isBlank()) return null;
+        try {
+            InvocationResponse envelope = ERROR_MAPPER.readValue(body, InvocationResponse.class);
+            if (!"error".equals(envelope.status()) || envelope.error() == null
+                    || envelope.error().code() == null || envelope.error().code().isBlank()) return null;
+            var result = toResult(envelope);
+            int publicStatus = status == 429 || status == 503 || status == 504 ? status : 502;
+            return new InvocationResult(false, null, result.error(), publicStatus, result.headers(), null);
+        } catch (tools.jackson.core.JacksonException | IllegalArgumentException _) {
+            return null;
+        }
     }
 
     /**

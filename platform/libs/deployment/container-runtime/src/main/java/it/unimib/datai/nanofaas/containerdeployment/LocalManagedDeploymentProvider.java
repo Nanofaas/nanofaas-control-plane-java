@@ -165,15 +165,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                     .sorted(Comparator.comparingInt(ManagedContainer::replicaIndex))
                     .toList();
             validateReplicaIndexes(spec.name(), prefix, discovered);
-            if(isOneShot(spec)) {
-                try(var client=java.net.http.HttpClient.newHttpClient()) {
-                    var physicalProbe=new HttpRuntimeExecutionProbe(client,Duration.ofSeconds(2));
-                    for(var container:discovered) {
-                        if(!adoptable(container)) throw new IllegalStateException("Cannot prove recovered one-shot replica is idle");
-                        physicalProbe.eligibleIncarnation(java.net.URI.create(container.baseUrl()));
-                    }
-                }
-            }
+            if (isOneShot(spec)) requireIdle(discovered);
 
             ManagedReplicaSet proxy = proxyFactory.create(spec.name());
             FunctionState state = new FunctionState(spec, proxy, prefix);
@@ -182,8 +174,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
                 for (ManagedContainer container : discovered) {
                     if (container.replicaIndex() > desiredReplicas) {
                         adapter.removeContainer(container.name());
-                    } else if (adoptable(container) && (template(spec).equals(container.template())
-                            || (container.template() == null && !deploymentObjects.containsKey(DEPLOYMENT_INSTANCE)))) {
+                    } else if (adoptable(container) && ofTemplate(container, template(spec), deploymentObjects)) {
                         String url = container.baseUrl();
                         endpointProbe.awaitReady(url, settings.readinessTimeout(), settings.readinessPollInterval());
                         state.replicas.put(container.replicaIndex(),
@@ -214,6 +205,23 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         } finally {
             lock.unlock();
         }
+    }
+
+    /** Asks every recovered one-shot replica, which must not have an invocation of its own left. */
+    private void requireIdle(List<ManagedContainer> discovered) {
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            var physicalProbe = new HttpRuntimeExecutionProbe(client, Duration.ofSeconds(2));
+            for (var container : discovered) {
+                if (!adoptable(container)) throw new IllegalStateException("Cannot prove recovered one-shot replica is idle");
+                physicalProbe.eligibleIncarnation(java.net.URI.create(container.baseUrl()));
+            }
+        }
+    }
+
+    /** A container without a template is accepted only when the deployment has no instance id either. */
+    private static boolean ofTemplate(ManagedContainer container, String template, Map<String, String> deploymentObjects) {
+        return template.equals(container.template())
+                || (container.template() == null && !deploymentObjects.containsKey(DEPLOYMENT_INSTANCE));
     }
 
     @Override
@@ -342,13 +350,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         if (state != null) {
             // Marked before anything is touched: from here the state exists only to be cleaned up.
             state.pendingRemoval = true;
-            if(isOneShot(state.spec)) {
-                state.replicas.values().forEach(replica -> state.proxy.beginDrain(replica.baseUrl()));
-                for(var replica:state.replicas.values()) {
-                    if(!state.proxy.awaitDrained(replica.baseUrl(),settings.readinessTimeout()))
-                        throw new PartialDeprovisionException(functionName,backendId(),List.of(replica.containerName()),
-                            List.of(new IllegalStateException("Physical drain not proven")));
-                }
+            if (isOneShot(state.spec)) {
+                provePhysicalDrain(functionName, state);
             } else {
                 drainBeforeRemoval(state);
             }
@@ -377,6 +380,16 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         log.error("Partial deprovision of function '{}': {} resource(s) still owned by backend '{}': {}",
                 functionName, remaining.size(), backendId(), remaining);
         throw new PartialDeprovisionException(functionName, backendId(), remaining, failures);
+    }
+
+    private void provePhysicalDrain(String functionName, FunctionState state) {
+        state.replicas.values().forEach(replica -> state.proxy.beginDrain(replica.baseUrl()));
+        for (var replica : state.replicas.values()) {
+            if (!state.proxy.awaitDrained(replica.baseUrl(), settings.readinessTimeout())) {
+                throw new PartialDeprovisionException(functionName, backendId(), List.of(replica.containerName()),
+                        List.of(new IllegalStateException("Physical drain not proven")));
+            }
+        }
     }
 
     /**
@@ -680,13 +693,16 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             state.proxy.enablePhysicalSlots();
         }
         state.proxy.updateBackends(state.replicas.values().stream().map(ReplicaState::baseUrl).toList());
-        int perReplicaConcurrency = isOneShot(state.spec) ? 1 : state.spec.concurrency() == null
-                ? DEFAULT_CONCURRENCY
-                : Math.max(1, state.spec.concurrency());
+        int perReplicaConcurrency = perReplicaConcurrency(state.spec);
         // In long: two replicas at 2^30 each wrapped to a negative int and a global limit of one (#314).
         int maxInFlight = Math.clamp((long) state.replicas.size() * perReplicaConcurrency, 1, Integer.MAX_VALUE);
         long timeoutMs = state.spec.timeoutMs() == null ? DEFAULT_TIMEOUT_MS : state.spec.timeoutMs();
         state.proxy.updateLimits(maxInFlight, perReplicaConcurrency, Duration.ofMillis(timeoutMs));
+    }
+
+    private static int perReplicaConcurrency(FunctionSpec spec) {
+        if (isOneShot(spec)) return 1;
+        return spec.concurrency() == null ? DEFAULT_CONCURRENCY : Math.max(1, spec.concurrency());
     }
 
     /**
