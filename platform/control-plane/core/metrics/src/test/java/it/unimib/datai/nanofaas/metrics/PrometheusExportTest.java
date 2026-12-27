@@ -11,6 +11,8 @@ import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
 import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import it.unimib.datai.nanofaas.metricsapi.MetricLevel;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
@@ -34,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(OutputCaptureExtension.class)
 class PrometheusExportTest {
+    private static final Map<String, String> ECHO = Map.of("function", "echo");
     private static final MetricProducer DECLARED = () -> List.of(
             MetricDeclaration.of("calls_total", BASIC),
             MetricDeclaration.of("target", ADVANCED),
@@ -163,9 +167,81 @@ class PrometheusExportTest {
         assertThat(output.getOut().split("stranger", -1)).as("one line for each registry").hasSize(3);
     }
 
+    @Test
+    void keptMetricsAreReadUnderTheNamesPrometheusGets() {
+        var export = export(ADVANCED, Map.of(), Set.of());
+        var registry = registry(export);
+        Counter.builder("calls_total").tag("path", "sync").register(registry).increment(3);
+        Gauge.builder("depth", () -> 7).tag("function", "").register(registry);
+        Timer latency = Timer.builder("latency_ms").tag("function", "echo").register(registry);
+        latency.record(Duration.ofMillis(500));
+        latency.record(Duration.ofMillis(1500));
+
+        assertThat(export.read(Set.of("calls_total", "depth", "latency_ms_seconds_count", "latency_ms_seconds_sum",
+                "latency_ms_seconds_max"))).isEqualTo(Map.of(
+                new Series("calls_total", Map.of("path", "sync")), new Sample(3, true),
+                new Series("depth", Map.of()), new Sample(7, false),
+                new Series("latency_ms_seconds_count", ECHO), new Sample(2, true),
+                new Series("latency_ms_seconds_sum", ECHO), new Sample(2, true),
+                new Series("latency_ms_seconds_max", ECHO), new Sample(1.5, false)));
+        assertThat(export.read(Set.of("latency_ms_seconds_sum")).keySet())
+                .containsExactly(new Series("latency_ms_seconds_sum", ECHO));
+    }
+
+    @Test
+    void aTimerIsReadTheSameWayWithoutItsHistogram() {
+        var export = export(BASIC, Map.of(), Set.of());
+        Timer.builder("latency_ms").tag("function", "echo").register(registry(export)).record(Duration.ofSeconds(2));
+
+        assertThat(export.read(Set.of("latency_ms_seconds_count", "latency_ms_seconds_sum"))).isEqualTo(Map.of(
+                new Series("latency_ms_seconds_count", ECHO), new Sample(1, true),
+                new Series("latency_ms_seconds_sum", ECHO), new Sample(2, true)));
+    }
+
+    @Test
+    void aHiddenMetricIsKeptAndStaysHidden() {
+        var kept = Set.of("latency_ms_seconds_sum", "calls_total", "target", "uptime_seconds");
+        var export = export(BASIC, Map.of("all", false), kept);
+        var registry = registry(export);
+        Timer.builder("latency_ms").tag("function", "echo").register(registry).record(Duration.ofSeconds(2));
+        Counter.builder("calls_total").register(registry).increment();
+        Gauge.builder("target", () -> 4).register(registry);
+        TimeGauge.builder("uptime", () -> 5, TimeUnit.SECONDS).register(registry);
+        Gauge.builder("depth", () -> 1).register(registry);
+
+        assertThat(export.read(kept)).isEqualTo(Map.of(
+                new Series("latency_ms_seconds_sum", ECHO), new Sample(2, true),
+                new Series("calls_total", Map.of()), new Sample(1, true),
+                new Series("target", Map.of()), new Sample(4, false),
+                new Series("uptime_seconds", Map.of()), new Sample(5, false)));
+        assertThat(registry.find("depth").gauge()).as("nobody asked for it").isNull();
+        assertThat(registry.scrape()).isBlank();
+    }
+
+    @Test
+    void gaugesNobodyKeepsAreNotEvaluated() {
+        var export = export(BASIC, Map.of(), Set.of());
+        var registry = registry(export);
+        var evaluations = new AtomicInteger();
+        Gauge.builder("depth", evaluations::incrementAndGet).register(registry);
+        Counter.builder("calls_total").register(registry).increment();
+        evaluations.set(0);
+
+        assertThat(export.read(Set.of("calls_total"))).hasSize(1);
+        assertThat(evaluations).hasValue(0);
+    }
+
     private static PrometheusMeterRegistry registry(MetricLevel profile, Map<String, Boolean> enable, String... asked) {
         MetricReader reader = () -> Set.of(asked);
-        var export = new PrometheusExport(new MetricSelection(profile, enable, List.of(DECLARED), List.of(reader)));
+        return registry(new PrometheusExport(
+                new MetricSelection(profile, enable, List.of(DECLARED), List.of(reader)), Set.of()));
+    }
+
+    private static PrometheusExport export(MetricLevel profile, Map<String, Boolean> enable, Set<String> kept) {
+        return new PrometheusExport(new MetricSelection(profile, enable, List.of(DECLARED), List.of()), kept);
+    }
+
+    private static PrometheusMeterRegistry registry(PrometheusExport export) {
         var registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT, export, Clock.SYSTEM);
         registry.config().meterFilter(export);
         return registry;

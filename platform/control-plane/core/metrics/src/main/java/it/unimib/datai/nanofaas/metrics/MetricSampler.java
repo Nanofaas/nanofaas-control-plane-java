@@ -1,0 +1,64 @@
+package it.unimib.datai.nanofaas.metrics;
+
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Configuration;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.InstantSource;
+import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+/** Reads the metrics to keep at every tick of the clock, one reading at a time. */
+public final class MetricSampler implements AutoCloseable {
+    private static final Logger log = LoggerFactory.getLogger(MetricSampler.class);
+    private static final long TICK_MILLIS = MetricHistory.TICK.toMillis();
+
+    private final InstantSource clock;
+    private final ScheduledExecutorService timer;
+    private final MetricHistory history;
+    private final Supplier<Map<Series, Sample>> readings;
+    private final Supplier<Map<String, Configuration>> functions;
+    private long last = -1;
+
+    /**
+     * Owns {@code timer} and stops it with {@link #close}.
+     *
+     * @param functions the registered functions, with what makes their readings comparable
+     */
+    public MetricSampler(InstantSource clock, ScheduledExecutorService timer, MetricHistory history,
+                         Supplier<Map<Series, Sample>> readings, Supplier<Map<String, Configuration>> functions) {
+        this.clock = clock;
+        this.timer = timer;
+        this.history = history;
+        this.readings = readings;
+        this.functions = functions;
+    }
+
+    public void start() {
+        var _ = timer.schedule(this::run, TICK_MILLIS - clock.millis() % TICK_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    private void run() {
+        long tick = clock.millis() / TICK_MILLIS;
+        try {
+            // A timer may fire just before its tick: the previous one has its reading already.
+            if (tick != last) {
+                last = tick;
+                history.record(tick, readings.get(), functions.get());
+            }
+        } catch (RuntimeException e) {
+            log.warn("The metrics history missed a reading: {}", e.toString());
+        } finally {
+            start();
+        }
+    }
+
+    @Override
+    public void close() {
+        timer.shutdownNow();
+    }
+}

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
@@ -222,7 +223,7 @@ class MetricsProfileConfigurationTest {
     }
 
     private static PrometheusExport export(MetricLevel profile) {
-        return new PrometheusExport(new MetricSelection(profile, Map.of(), List.of(DECLARED), List.of()));
+        return new PrometheusExport(new MetricSelection(profile, Map.of(), List.of(DECLARED), List.of()), Set.of());
     }
 
     private static SimpleMeterRegistry registryFor(MetricLevel profile) {

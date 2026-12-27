@@ -8,16 +8,24 @@ import io.micrometer.prometheusmetrics.PrometheusNamingConvention;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import io.prometheus.metrics.model.registry.PrometheusScrapeRequest;
 import io.prometheus.metrics.model.snapshots.CounterSnapshot;
+import io.prometheus.metrics.model.snapshots.CounterSnapshot.CounterDataPointSnapshot;
 import io.prometheus.metrics.model.snapshots.DataPointSnapshot;
+import io.prometheus.metrics.model.snapshots.DistributionDataPointSnapshot;
 import io.prometheus.metrics.model.snapshots.GaugeSnapshot;
+import io.prometheus.metrics.model.snapshots.GaugeSnapshot.GaugeDataPointSnapshot;
 import io.prometheus.metrics.model.snapshots.HistogramSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshots;
 import io.prometheus.metrics.model.snapshots.SummarySnapshot;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,15 +38,25 @@ import java.util.function.Predicate;
 public final class PrometheusExport extends PrometheusRegistry implements MeterFilter {
     private static final Logger log = LoggerFactory.getLogger(PrometheusExport.class);
 
-    private record Series(String family, boolean perFunction) { }
+    /** What a name Prometheus gets may add to the family it belongs to. */
+    private static final Set<String> READ_SUFFIXES = Set.of("", "_total", "_count", "_sum", "_max", "_seconds");
+
+    private record Hidden(String family, boolean perFunction) { }
 
     private final MetricSelection selection;
+    private final Set<String> kept;
     private final PrometheusNamingConvention naming = new PrometheusNamingConvention();
-    private final Set<Series> hidden = ConcurrentHashMap.newKeySet();
+    private final Set<Hidden> hidden = ConcurrentHashMap.newKeySet();
     private final Set<String> undeclared = ConcurrentHashMap.newKeySet();
 
-    public PrometheusExport(MetricSelection selection) {
+    /**
+     * Records what the profile shows, what the modules read and what the history keeps.
+     *
+     * @param kept the metrics of the history, under the names Prometheus gets
+     */
+    public PrometheusExport(MetricSelection selection, Set<String> kept) {
         this.selection = selection;
+        this.kept = Set.copyOf(kept);
     }
 
     /** Neutral leaves a recorded metric to the other filters, such as the limit on HTTP tags. */
@@ -52,13 +70,13 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
         if (selection.shown(name, perFunction)) {
             return MeterFilterReply.NEUTRAL;
         }
-        if (!selection.asked(name)) {
+        String family = naming.name(name, id.getType(), id.getBaseUnit());
+        if (!selection.asked(name) && !kept(family)) {
             return MeterFilterReply.DENY;
         }
-        String family = naming.name(name, id.getType(), id.getBaseUnit());
-        hidden.add(new Series(family, perFunction));
+        hidden.add(new Hidden(family, perFunction));
         for (String suffix : alsoWrittenAs(id.getType())) {
-            hidden.add(new Series(family + suffix, perFunction));
+            hidden.add(new Hidden(family + suffix, perFunction));
         }
         return MeterFilterReply.NEUTRAL;
     }
@@ -71,6 +89,11 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
             case TIMER, LONG_TASK_TIMER, DISTRIBUTION_SUMMARY -> List.of("_max");
             case OTHER -> List.of("_sum", "_max", "_value", "_active_count", "_duration_sum");
         };
+    }
+
+    private boolean kept(String family) {
+        return kept.stream().anyMatch(name -> name.startsWith(family)
+                && READ_SUFFIXES.contains(name.substring(family.length())));
     }
 
     @Override
@@ -90,6 +113,45 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
     @Override
     public MetricSnapshots scrape(Predicate<String> names, PrometheusScrapeRequest request) {
         return visible(super.scrape(names, request));
+    }
+
+    /**
+     * The current value of these metrics, shown or not. The others are not even evaluated.
+     *
+     * @param names as Prometheus gets them, so {@code _count}, {@code _sum} and {@code _max} for a timer
+     */
+    public Map<Series, Sample> read(Set<String> names) {
+        var families = new HashSet<String>();
+        for (String name : names) {
+            READ_SUFFIXES.stream().filter(name::endsWith)
+                    .forEach(suffix -> families.add(name.substring(0, name.length() - suffix.length())));
+        }
+        var found = new HashMap<Series, Sample>();
+        for (MetricSnapshot family : super.scrape(families::contains, null)) {
+            String name = family.getMetadata().getPrometheusName();
+            for (DataPointSnapshot point : family.getDataPoints()) {
+                switch (point) {
+                    case GaugeDataPointSnapshot gauge -> add(found, names, name, point, gauge.getValue(), false);
+                    case CounterDataPointSnapshot counter ->
+                            add(found, names, name + "_total", point, counter.getValue(), true);
+                    case DistributionDataPointSnapshot times -> {
+                        add(found, names, name + "_count", point, (double) times.getCount(), true);
+                        add(found, names, name + "_sum", point, times.getSum(), true);
+                    }
+                    default -> { }
+                }
+            }
+        }
+        return found;
+    }
+
+    private static void add(Map<Series, Sample> found, Set<String> names, String name, DataPointSnapshot point,
+                            double value, boolean counter) {
+        if (names.contains(name)) {
+            var labels = new HashMap<String, String>();
+            point.getLabels().forEach(label -> labels.put(label.getName(), label.getValue()));
+            found.put(new Series(name, labels), new Sample(value, counter));
+        }
     }
 
     private MetricSnapshots visible(MetricSnapshots all) {
@@ -119,7 +181,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
     }
 
     private boolean hidden(String family, DataPointSnapshot point) {
-        return hidden.contains(new Series(family, perFunction(point.getLabels().get("function"))));
+        return hidden.contains(new Hidden(family, perFunction(point.getLabels().get("function"))));
     }
 
     private static boolean perFunction(String function) {

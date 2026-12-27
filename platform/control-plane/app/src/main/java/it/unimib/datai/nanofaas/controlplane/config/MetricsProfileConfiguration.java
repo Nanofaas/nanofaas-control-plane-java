@@ -10,6 +10,7 @@ import it.unimib.datai.nanofaas.metricsapi.MetricReader;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -20,6 +21,7 @@ import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 /** Each metric declares its level next to the code that records it; the profile picks the levels. */
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(MetricHistoryProperties.class)
 class MetricsProfileConfiguration {
 
     @Bean
@@ -45,8 +47,8 @@ class MetricsProfileConfiguration {
     /** Takes the place of Spring's registry, and answers before Spring's own filters, which are at 0. */
     @Bean
     @Order(-1)
-    PrometheusExport prometheusExport(MetricSelection selection) {
-        return new PrometheusExport(selection);
+    PrometheusExport prometheusExport(MetricSelection selection, MetricHistoryProperties history) {
+        return new PrometheusExport(selection, history.keep());
     }
 
     /** Names and groups the libraries publish on their own. */
