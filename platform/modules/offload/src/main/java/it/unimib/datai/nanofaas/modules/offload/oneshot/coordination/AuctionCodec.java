@@ -184,53 +184,56 @@ public final class AuctionCodec {
                 || !e.validFrom().equals(from)
                 || !e.validUntil().equals(until))
             throw new IllegalArgumentException("batch identity mismatch");
-        if (m.offer() != null) {
-            var o = m.offer();
-            bounded(o.sellerId());
-            bounded(o.incarnation());
-            bounded(o.function());
-            bounded(o.version());
-            if (!sender.equals(o.sellerId())
-                    || !incarnation.equals(o.incarnation())
-                    || o.generation() < 1
-                    || o.quantity() < 0
-                    || o.quantity() > 9007199254740991L
-                    || o.residualMemoryMiB() < 0
-                    || o.memoryMiB() < 1) throw new IllegalArgumentException("invalid offer");
-            for (double number :
-                    new double[] {
-                        o.demandSeconds(),
-                        o.utilization(),
-                        o.price(),
-                        o.beta(),
-                        o.latencySeconds(),
-                        o.fairness()
-                    }) finite(number);
-            if (o.demandSeconds() == 0 || o.utilization() == 0 || o.utilization() > 1)
-                throw new IllegalArgumentException("invalid service capacity");
-        }
-        if (m.bid() != null) {
-            var b = m.bid();
-            bounded(b.function());
-            bounded(b.version());
-            finite(b.price());
-            if (b.buyerGeneration() < 1
-                    || b.quantity() < 0
-                    || b.quantity() > 9007199254740991L
-                    || b.memoryOnly() != (b.quantity() == 0))
-                throw new IllegalArgumentException("invalid bid");
-        }
-        if (m.assignment() != null) {
-            var a = m.assignment();
-            bounded(a.id());
-            bounded(a.buyerId());
-            bounded(a.buyerIncarnation());
-            bounded(a.sellerId());
-            bounded(a.sellerIncarnation());
-            bounded(a.function());
-            bounded(a.version());
-            if (a.quantity() > 9007199254740991L || a.epoch() != epoch)
-                throw new IllegalArgumentException("invalid assignment");
-        }
+        if (m.offer() != null) validate(m.offer(), sender, incarnation);
+        if (m.bid() != null) validate(m.bid());
+        if (m.assignment() != null) validate(m.assignment(), epoch);
+    }
+
+    private static void validate(AuctionMessage.Offer o, String sender, String incarnation) {
+        bounded(o.sellerId());
+        bounded(o.incarnation());
+        bounded(o.function());
+        bounded(o.version());
+        if (!sender.equals(o.sellerId())
+                || !incarnation.equals(o.incarnation())
+                || o.generation() < 1
+                || o.quantity() < 0
+                || o.quantity() > 9007199254740991L
+                || o.residualMemoryMiB() < 0
+                || o.memoryMiB() < 1) throw new IllegalArgumentException("invalid offer");
+        for (double number :
+                new double[] {
+                    o.demandSeconds(),
+                    o.utilization(),
+                    o.price(),
+                    o.beta(),
+                    o.latencySeconds(),
+                    o.fairness()
+                }) finite(number);
+        if (o.demandSeconds() == 0 || o.utilization() == 0 || o.utilization() > 1)
+            throw new IllegalArgumentException("invalid service capacity");
+    }
+
+    private static void validate(AuctionMessage.Bid b) {
+        bounded(b.function());
+        bounded(b.version());
+        finite(b.price());
+        if (b.buyerGeneration() < 1
+                || b.quantity() < 0
+                || b.quantity() > 9007199254740991L
+                || b.memoryOnly() != (b.quantity() == 0))
+            throw new IllegalArgumentException("invalid bid");
+    }
+
+    private static void validate(Assignment a, long epoch) {
+        bounded(a.id());
+        bounded(a.buyerId());
+        bounded(a.buyerIncarnation());
+        bounded(a.sellerId());
+        bounded(a.sellerIncarnation());
+        bounded(a.function());
+        bounded(a.version());
+        if (a.quantity() > 9007199254740991L || a.epoch() != epoch)
+            throw new IllegalArgumentException("invalid assignment");
     }
 }
