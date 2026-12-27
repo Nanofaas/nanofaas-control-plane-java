@@ -44,7 +44,7 @@ final class OffloadContextHeaders {
             if (split < 1 || split == origin.length() - 1 || origin.length() > 513)
                 throw new IllegalArgumentException();
             var epoch = single(nativeHeaders, "epoch");
-            if (!epoch.matches("[0-9]{1,19}")) throw new IllegalArgumentException();
+            if (!epoch.matches("\\d{1,19}")) throw new IllegalArgumentException();
             long id = Long.parseLong(epoch);
             var assignment = single(nativeHeaders, "assignment");
             if (assignment.isBlank() || assignment.length() > 256)

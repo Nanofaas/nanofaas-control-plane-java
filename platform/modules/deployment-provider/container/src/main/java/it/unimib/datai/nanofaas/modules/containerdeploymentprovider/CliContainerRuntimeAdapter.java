@@ -114,8 +114,11 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         command.add(spec.containerName());
         command.add("-p");
         String address = publishAddress(bindHost);
-        String host = address == null ? "" : (address.contains(":") ? "[" + address + "]" : address) + ":";
-        command.add(host + hostPort + ":8080");
+        if (address == null) {
+            command.add(hostPort + ":8080");
+        } else {
+            command.add((address.contains(":") ? "[" + address + "]" : address) + ":" + hostPort + ":8080");
+        }
         addResourceFlags(command, spec.resources());
         if (cpuset != null) {
             // Every function on the same cores, so the platform's capacity is something they
@@ -201,9 +204,9 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
     /** {@code docker stats} rounds and has no total of the CPU time: the API of the same Docker does. */
     @Override
     public ReplicaUsage usage(String containerName) {
-        DockerHttpClient docker = docker();
+        DockerHttpClient client = docker();
         try {
-            return DockerStats.usage(docker, containerName);
+            return DockerStats.usage(client, containerName);
         } catch (IllegalStateException failure) {
             askAgain = true;
             throw failure;

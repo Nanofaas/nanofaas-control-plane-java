@@ -108,7 +108,7 @@ class LogicalEpochInitiatorTest {
 
     @Test void proposalTraversesALineWithoutAnIndependentTickAtTheLastNode() throws Exception {
         Map<String,Node> network=new ConcurrentHashMap<>();
-        try(var a=new Node("a",network,List.of("b"),0);var b=new Node("b",network,List.of("a","c"),-100);var c=new Node("c",network,List.of("b"),100)) {
+        try(var a=new Node("a",network,List.of("b"),0);var _=new Node("b",network,List.of("a","c"),-100);var c=new Node("c",network,List.of("b"),100)) {
             network.values().forEach(n->n.arm(0));a.initiator.tick();
             await(()->network.values().stream().allMatch(n->n.started.size()==1));
             assertThat(c.started).containsExactly(new Started(0,false));

@@ -16,6 +16,6 @@ final class InvocationLogs {
         if (task.functionName() != null) context.put("functionName", task.functionName());
         if (task.attempt() > 0) context.put("attempt", Integer.toString(task.attempt()));
         context.put("event", event);
-        try (var ignored = LoggingContext.open(context)) { logger.debug(event); }
+        try (var _ = LoggingContext.open(context)) { logger.debug(event); }
     }
 }

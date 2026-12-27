@@ -43,7 +43,7 @@ public record FunctionUpdateRequest(
             var reserved = java.util.Set.of("FUNCTION_NAME", "WARM", "TIMEOUT_MS",
                     "EXECUTION_MODE", "WATCHDOG_CMD", "CALLBACK_URL");
             env.forEach((key, value) -> {
-                if (!key.matches("[A-Za-z_][A-Za-z0-9_]*") || reserved.contains(key)
+                if (!key.matches("[A-Za-z_]\\w*") || reserved.contains(key)
                         || value == null || value.indexOf(0) >= 0) {
                     throw new IllegalArgumentException("Invalid or reserved function environment entry");
                 }

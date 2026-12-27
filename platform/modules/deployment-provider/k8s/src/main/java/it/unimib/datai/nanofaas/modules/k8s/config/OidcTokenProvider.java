@@ -7,6 +7,7 @@ import io.fabric8.kubernetes.client.utils.OpenIDConnectionUtils;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.util.StringUtils;
 
 import javax.net.ssl.SSLContext;
 import java.net.URI;
@@ -96,7 +97,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         // With no authority anywhere, the client's default trust applies, as for any HTTPS request.
         try (HttpClient http = builder.build()) {
             String issuer = auth.get("idp-issuer-url");
-            String discovery = get(http, URI.create(issuer.replaceAll("/+$", "") + "/.well-known/openid-configuration"));
+            String discovery = get(http, URI.create(StringUtils.trimTrailingCharacter(issuer, '/') + "/.well-known/openid-configuration"));
             String endpoint = (String) Serialization.unmarshal(discovery, Map.class).get("token_endpoint");
             String clientId = auth.get("client-id");
             String secret = auth.getOrDefault("client-secret", "");

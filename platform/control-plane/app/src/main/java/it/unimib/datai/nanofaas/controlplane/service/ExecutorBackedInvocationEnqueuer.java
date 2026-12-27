@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 /** Bounded retry ownership for the direct profile. Waiting jobs hold no dispatch capacity. */
 final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, FunctionRegistrationListener {
     private static final Logger log = LoggerFactory.getLogger(ExecutorBackedInvocationEnqueuer.class);
+    private static final Duration LONGEST_TIMER = Duration.ofDays(1);
     private final InvocationDispatch dispatch;
     private final FunctionCapacityRegistry capacity;
     private final ExecutorService executor;
@@ -85,11 +86,12 @@ final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, Function
             version = ++job.timerVersion;
         }
         Duration remaining = Duration.between(clock.instant(), job.due);
-        long delay = remaining.isNegative() ? 0 : remaining.compareTo(Duration.ofDays(1)) > 0
-                ? TimeUnit.DAYS.toNanos(1) : remaining.toNanos();
+        // Bounded before the conversion, which overflows on a due time that is far away.
+        if (remaining.isNegative()) remaining = Duration.ZERO;
+        if (remaining.compareTo(LONGEST_TIMER) > 0) remaining = LONGEST_TIMER;
         ScheduledFuture<?> future;
         try {
-            future = timer.schedule(() -> timerFired(job, version), delay, TimeUnit.NANOSECONDS);
+            future = timer.schedule(() -> timerFired(job, version), remaining.toNanos(), TimeUnit.NANOSECONDS);
         } catch (RuntimeException | Error _) { // Resource cleanup also applies to executor Errors.
             boolean owned = retire(job, !initial);
             return !owned;

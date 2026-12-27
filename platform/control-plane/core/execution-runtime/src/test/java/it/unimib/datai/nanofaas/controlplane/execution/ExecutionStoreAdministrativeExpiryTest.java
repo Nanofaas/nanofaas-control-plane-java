@@ -37,8 +37,7 @@ class ExecutionStoreAdministrativeExpiryTest {
 
     private ExecutionStore store() {
         ExecutionStoreProperties props = ExecutionFixtures.properties(TTL, MAX_LIFETIME, SYNC_TTL);
-        ExecutionStore store = ExecutionFixtures.store(props, ticker);
-        return store;
+        return ExecutionFixtures.store(props, ticker);
     }
 
     private void advance(Duration duration) {

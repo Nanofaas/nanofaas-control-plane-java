@@ -238,7 +238,7 @@ class OneShotLocalClusterE2eTest {
             assertThat(get(cloud,"/v1/admin/forecasting/trace").statusCode()).isEqualTo(404);
             register(cloud,true);for(var n:edges) {register(n,false);configure(n,cloud);}
             await(20,()->{for(var n:edges) {var peers=json(get(n,"/v1/admin/p2p/peers"),200);long active=java.util.stream.StreamSupport.stream(peers.spliterator(),false).filter(p->p.path("active").asBoolean()).count();if(active<2 || json(get(n,"/v1/admin/offload/one-shot/status"),200).path("peerEndpoints").size()!=2) return false;}return true;});
-            var from=Instant.now().plusSeconds(15);var first=prepare(edges,1,from,new double[]{6,0,0},1);assertThat(first).allSatisfy(p->assertThat(p.path("status").asString()).as(p.toPrettyString()).isEqualTo("PREPARED"));
+            var from=Instant.now().plusSeconds(15);var first=prepare(edges,1,from,new double[]{6,0,0},1);assertThat(first).hasSize(3).allSatisfy(p->assertThat(p.path("status").asString()).as(p.toPrettyString()).isEqualTo("PREPARED"));
             await(20,()->!Instant.now().isBefore(from));var counts=traffic(a,18,"first-",Set.of("a","b","c","cloud"));
             var secondFrom=from.plus(PERIOD);String paused=container(c);
             command(List.of("docker","pause",paused));List<JsonNode> second;

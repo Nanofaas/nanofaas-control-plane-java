@@ -64,7 +64,6 @@ class ContainerdDeploymentProviderTest {
     void aRecordFromAnotherNamespaceIsRefused() {
         ContainerdDeploymentProvider original = inNamespace("original");
         ContainerdDeploymentProvider other = inNamespace("other");
-        ManagedReplicaSet proxy = mock(ManagedReplicaSet.class);
         FunctionSpec echo = new FunctionSpec("echo", "echo:1", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null,
                 new ScalingConfig(null, 0, 0, null));

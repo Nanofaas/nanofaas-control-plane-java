@@ -10,6 +10,7 @@ import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.p2papi.PeerTransport;
 import java.util.*;
 import java.util.function.*;
+import org.springframework.util.StringUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.MapperFeature;
@@ -274,7 +275,7 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
             String incarnation) {
         return new PlannedInvocationRoute(
                 PlannedInvocationRoute.Kind.REMOTE,
-                target.replaceAll("(?<!/)/+$", ""),
+                StringUtils.trimTrailingCharacter(target, '/'),
                 node,
                 epoch,
                 assignment,

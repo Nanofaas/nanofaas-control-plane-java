@@ -155,7 +155,10 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
         for (var pending : List.copyOf(waiting)) pending.close();
     }
 
-    private static final class OrdinarySlot { int inFlight; boolean draining; }
+    private static final class OrdinarySlot {
+        int inFlight;
+        boolean draining;
+    }
 
     private final class Reservation implements ManagedInvocationTarget {
         private String backend;

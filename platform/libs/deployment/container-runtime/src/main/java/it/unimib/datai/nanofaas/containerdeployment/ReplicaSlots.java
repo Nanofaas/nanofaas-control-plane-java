@@ -154,7 +154,7 @@ public final class ReplicaSlots {
         return resume(token, epoch, true);
     }
 
-    private boolean resume(QuiesceToken token, String epoch, boolean retainOccupied) {
+    private synchronized boolean resume(QuiesceToken token, String epoch, boolean retainOccupied) {
         if (epoch == null || epoch.isBlank() || epoch.length() > 256) {
             throw new IllegalArgumentException("bounded admission epoch required");
         }

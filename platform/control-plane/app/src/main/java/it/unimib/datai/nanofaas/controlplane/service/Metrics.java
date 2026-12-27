@@ -88,10 +88,13 @@ public class Metrics implements InvocationObservations, OffloadMeters {
                            it.unimib.datai.nanofaas.common.model.InvocationResult result, long nanos) {
         FunctionMeters current = metersOrNull(function);
         if (current == null) return;
-        String code = result.error() == null ? null : result.error().code();
-        String outcome = result.success() ? "success"
-                : code != null && (code.equals("TIMEOUT") || code.endsWith("_TIMEOUT")) ? "timeout" : "error";
-        current.byPath().get(kind).completion().get(outcome).record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+        current.byPath().get(kind).completion().get(outcome(result)).record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+
+    private static String outcome(it.unimib.datai.nanofaas.common.model.InvocationResult result) {
+        if (result.success()) return "success";
+        String code = result.error() == null ? "" : result.error().code();
+        return code != null && (code.equals("TIMEOUT") || code.endsWith("_TIMEOUT")) ? "timeout" : "error";
     }
 
     public void enqueue(String function) {

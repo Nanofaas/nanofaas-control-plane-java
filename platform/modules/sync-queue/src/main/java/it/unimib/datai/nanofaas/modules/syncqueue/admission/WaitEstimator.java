@@ -229,9 +229,14 @@ public final class WaitEstimator {
     /** Time never goes backwards: an older reading counts as the latest one seen. */
     private long advance(Instant candidate) {
         long seconds = candidate.getEpochSecond();
-        long nanos = seconds >= MAX_NANOS / 1_000_000_000L ? MAX_NANOS
-                : seconds <= -MAX_NANOS / 1_000_000_000L ? -MAX_NANOS
-                : seconds * 1_000_000_000L + candidate.getNano();
+        long nanos;
+        if (seconds >= MAX_NANOS / 1_000_000_000L) {
+            nanos = MAX_NANOS;
+        } else if (seconds <= -MAX_NANOS / 1_000_000_000L) {
+            nanos = -MAX_NANOS;
+        } else {
+            nanos = seconds * 1_000_000_000L + candidate.getNano();
+        }
         long current = latestNanos.get();
         while (nanos > current) {
             if (latestNanos.compareAndSet(current, nanos)) {
@@ -265,11 +270,6 @@ public final class WaitEstimator {
     }
 
     /**
-     * {@value #SLOTS} slots cover the {@value #BUCKETS} + 1 buckets a window can overlap
-     * ({@code bucketNanos * BUCKETS >= window}). A slot packs the low 32 bits of its bucket
-     * number with that bucket's count.
-     */
-    /**
      * One bucket's dispatch count. An increment racing the slot's replacement lands on the
      * replaced bucket, which is at least {@value #SLOTS} buckets old and out of every window.
      */
@@ -283,6 +283,10 @@ public final class WaitEstimator {
         }
     }
 
+    /**
+     * {@value #SLOTS} slots cover the {@value #BUCKETS} + 1 buckets a window can overlap
+     * ({@code bucketNanos * BUCKETS >= window}).
+     */
     private static final class Ring {
         private final AtomicReferenceArray<Slot> slots = new AtomicReferenceArray<>(SLOTS);
         private final AtomicInteger phase = new AtomicInteger(LIVE);

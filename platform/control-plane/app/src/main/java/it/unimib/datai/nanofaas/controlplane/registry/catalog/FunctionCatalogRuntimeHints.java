@@ -24,7 +24,7 @@ public class FunctionCatalogRuntimeHints implements RuntimeHintsRegistrar {
                 .registerReflectionHints(hints.reflection(), FunctionCatalogSnapshot.class);
         // Without it the native image finds no annotations on the mixin and writes the null fields.
         for (Method method : FunctionCatalogCodec.OptionalLimits.class.getDeclaredMethods()) {
-            hints.reflection().registerMethod(method, ExecutableMode.INTROSPECT);
+            hints.reflection().registerMethod(method, ExecutableMode.INVOKE);
         }
     }
 }

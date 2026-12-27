@@ -29,7 +29,8 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
     }
     static final class History {
         final double[] rates;
-        int size, head;
+        int size;
+        int head;
         History(int capacity) { rates = new double[capacity]; }
         void add(double rate) { rates[head] = rate; head = (head + 1) % rates.length; size = Math.min(size + 1, rates.length); }
         double[] chronological() {
@@ -82,7 +83,8 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         if (rates.length == 0) return null;
         long window = Math.multiplyExact(windowSeconds(), 1_000_000_000L);
         long origin = Math.multiplyExact(next, window);
-        long from = nanos(query.start()) - origin, until = nanos(query.end()) - origin;
+        long from = nanos(query.start()) - origin;
+        long until = nanos(query.end()) - origin;
         int steps = Math.clamp(Math.ceilDiv(until, window), 1, MAX_STEPS);
         double[] path = switch (selected) {
             case Holt holt -> algorithm == null ? holt(holt, rates, steps)
@@ -110,9 +112,11 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         var weights = new HoltUpdate.Weights(model.level(), model.trend(), model.damping());
         var state = new HoltUpdate.State(rates[0], 0);
         for (int i = 1; i < rates.length; i++) state = HOLT.update(weights, state, rates[i]);
-        double level = state.level(), slope = state.trend();
+        double level = state.level();
+        double slope = state.trend();
         double[] path = new double[steps];
-        double damped = 0, factor = 1;
+        double damped = 0;
+        double factor = 1;
         for (int s = 0; s < steps; s++) {
             factor *= model.damping(); damped += factor;
             path[s] = Math.max(0, level + damped * slope);
@@ -120,7 +124,8 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         return path;
     }
     static double[] ari(Ari model, double[] rates, int steps) {
-        int p = model.order(), n = rates.length;
+        int p = model.order();
+        int n = rates.length;
         double[] path = new double[steps];
         double level = rates[n - 1];
         double[] coef = n < 2 * p + 2 ? null : fit(rates, p);
