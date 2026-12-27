@@ -251,9 +251,9 @@ Empty means that nobody knows, and is not zero: it is so for the first reading,
 for another version of the function, for a counter that went down and for a metric
 that is missing. The mean is empty also when nothing ended in between, while the
 rate is then zero. A module that cannot decide without the value leaves things as
-they are: the autoscaler removes no replica, `concurrency-control` keeps the
-limit, `p2p-discovery` leaves the field out. Queue depth and requests in flight
-are not read this way, see [Workload metrics](#workload-metrics).
+they are: the autoscaler removes no replica for a minute, `concurrency-control`
+keeps the limit, `p2p-discovery` leaves the field out. Queue depth and requests
+in flight are not read this way, see [Workload metrics](#workload-metrics).
 
 A deployment provider that can measure its replicas implements
 `FunctionUsageSource` of `:deployment-provider-api` next to

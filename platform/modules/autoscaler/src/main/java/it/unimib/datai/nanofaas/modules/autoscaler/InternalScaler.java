@@ -175,6 +175,12 @@ public class InternalScaler implements SmartLifecycle {
                                   FunctionSpec spec,
                                   ScalingDecisionMetrics.Registration registration) {
         String functionName = spec.name();
+        Instant now = instantSource.instant();
+        if (metricsReader.isUnknown(spec)) {
+            // After a restart the next cycle knows the rate, but the callers may still be coming back. This
+            // comes before the replicas are looked at, because the first cycle cannot see them yet.
+            cooldownTracker.recordScaleDown(functionName, now);
+        }
         // Desired and ready are read from the SAME snapshot so a decision can never be
         // based on a target that has already moved on (or a ready count from another pass).
         // The observation is non-blocking: a slow provider costs this function its cycle, never
@@ -196,7 +202,6 @@ public class InternalScaler implements SmartLifecycle {
         // *serving* (ready) replicas — the formula's semantics are preserved; only the
         // comparison against the already-requested target changes.
         ScalingDecision decision = decisionCalculator.calculate(spec, readyReplicas);
-        Instant now = instantSource.instant();
         int recommended = decision.desiredReplicas();
         if (decision.incomplete()) {
             // The metrics that are known may ask for more replicas. That fewer are enough takes them all:

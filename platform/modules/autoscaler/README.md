@@ -49,7 +49,11 @@ a frozen observation for a stuck rollout.
 The request rate is not known in the first poll after a restart, nor in the
 first one of a function registered again: there is nothing to compare the counter
 with. Not known is not zero. Such a poll removes no replica, publishes no
-`function_scaling_*` value, and restarts the window below.
+`function_scaling_*` value, and restarts the window below. It also starts the
+60-second scale-down cooldown, because after a restart the callers may come back
+later than the second poll. Queue depth and requests in flight are always known,
+so a function that scales only on them can still lose replicas in the first polls
+after a restart.
 
 ### Scale-to-zero stabilization
 

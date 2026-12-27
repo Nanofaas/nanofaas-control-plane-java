@@ -34,7 +34,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** After a restart the first cycle does not know the request rate: a busy function must keep its replicas. */
+/** After a restart nobody knows the request rate yet: a busy function must keep its replicas. */
 class InternalScalerUnknownMetricTest {
     private static final ScalingMetric RPS = new ScalingMetric("rps", "10", null);
     private static final ScalingMetric QUEUE = new ScalingMetric("queue_depth", "5", null);
@@ -68,10 +68,41 @@ class InternalScalerUnknownMetricTest {
         verify(deployments, never()).setReplicas(any(FunctionGeneration.class), any(), anyInt());
         assertThat(registry.find("function_scaling_desired_replicas").gauge()).as("nothing was decided").isNull();
 
-        // 4 a second over 5 replicas at 10 each: from here on it decides as ever.
+        // 4 a second over 5 replicas at 10 each: known, but the callers may still be coming back.
+        for (int seconds = 5; seconds < 60; seconds += 5) {
+            cycle(scaler, 20);
+        }
+        verify(deployments, never()).setReplicas(any(FunctionGeneration.class), any(), anyInt());
+        assertThat(registry.get("function_scaling_desired_replicas").gauge().value()).isEqualTo(2);
+
         cycle(scaler, 20);
         verify(deployments).setReplicas(any(FunctionGeneration.class), any(), eq(2));
-        assertThat(registry.get("function_scaling_desired_replicas").gauge().value()).isEqualTo(2);
+    }
+
+    @Test
+    void callersThatComeBackLaterFindTheReplicas() {
+        InternalScaler scaler = scaler(RPS);
+
+        for (int requests : new int[] {0, 0, 0, 50, 50}) {
+            cycle(scaler, requests);
+        }
+
+        verify(deployments, never()).setReplicas(any(FunctionGeneration.class), any(), anyInt());
+    }
+
+    /** What a restart looks like: the first observation of the replicas is not back yet. */
+    @Test
+    void soItIsWhenTheFirstCycleCannotSeeTheReplicas() {
+        when(deployments.observeReplicaStatus(any()))
+                .thenReturn(ReplicaObservation.unavailable(Instant.EPOCH, "not read yet"))
+                .thenReturn(ReplicaObservation.fresh(new ReplicaStatus(5, 5), Instant.EPOCH));
+        InternalScaler scaler = scaler(RPS);
+
+        for (int requests : new int[] {0, 0, 0, 50, 50}) {
+            cycle(scaler, requests);
+        }
+
+        verify(deployments, never()).setReplicas(any(FunctionGeneration.class), any(), anyInt());
     }
 
     @Test
@@ -93,8 +124,9 @@ class InternalScalerUnknownMetricTest {
     @Test
     void noRequestAtAllIsKnown() {
         InternalScaler scaler = scaler(RPS);
-        cycle(scaler, 0);
-        cycle(scaler, 0);
+        for (int seconds = 0; seconds <= 60; seconds += 5) {
+            cycle(scaler, 0);
+        }
 
         verify(deployments).setReplicas(any(FunctionGeneration.class), any(), eq(1));
     }
