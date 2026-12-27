@@ -446,7 +446,7 @@ class FunctionServiceConcurrencyTest {
                 null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         FunctionRegistrationListener listener = new FunctionRegistrationListener() {
             @Override
-            public void onRegister(FunctionSpec spec) { }
+            public void onRegister(FunctionSpec spec) { /* not part of this test */ }
 
             @Override
             public void onRemove(String name) {

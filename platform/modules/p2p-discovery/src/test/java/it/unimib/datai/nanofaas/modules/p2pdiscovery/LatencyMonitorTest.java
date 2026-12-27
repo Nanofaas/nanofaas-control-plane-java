@@ -24,15 +24,13 @@ class LatencyMonitorTest {
 
     /** A wire whose request() advances the fake clock by the configured RTT. */
     private PeerMessaging.Wire wire(long rttNanos, boolean fail) {
-        return new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        return new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 return Mono.defer(() -> {
                     clock.addAndGet(rttNanos);
                     return fail ? Mono.error(new RuntimeException("timeout")) : Mono.just(pong());
                 });
             }
-            public void handle(String t, PeerCluster.Handler h) { /* the responder is not exercised here */ }
         };
     }
 
@@ -40,28 +38,26 @@ class LatencyMonitorTest {
     @Test
     void aLatePingResultDoesNotMeasureAReplacementPeer() {
         for (boolean fail : new boolean[]{false, true}) {
-            var table = new PeerTable(() -> new Settings(null, 25.0));
-            var vivaldi = new Vivaldi(1);
+            var peers = new PeerTable(() -> new Settings(null, 25.0));
+            var position = new Vivaldi(1);
             var pending = reactor.core.publisher.Sinks.<byte[]>one();
-            var wire = new PeerMessaging.Wire() {
-                public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-                public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return pending.asMono(); }
-                public void handle(String t, PeerCluster.Handler h) { }
+            var wire = new PeerMessagingTest.SilentWire() {
+                @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return pending.asMono(); }
             };
-            table.upsert("node", "old:7946");
-            var round = new LatencyMonitor(wire, table, vivaldi, Duration.ofMillis(100), () -> 5_000_000L * clock.incrementAndGet())
+            peers.upsert("node", "old:7946");
+            var round = new LatencyMonitor(wire, peers, position, Duration.ofMillis(100), () -> 5_000_000L * clock.incrementAndGet())
                     .pingAll().toFuture();
-            table.remove("node");
-            table.upsert("node", "new:7946");
-            var coord = vivaldi.coord();
+            peers.remove("node");
+            peers.upsert("node", "new:7946");
+            var coord = position.coord();
             if (fail) pending.tryEmitError(new RuntimeException("timeout")); else pending.tryEmitValue(pong());
             round.join();
 
-            var peer = table.snapshot().getFirst();
+            var peer = peers.snapshot().getFirst();
             assertThat(peer.address()).isEqualTo("new:7946");
             assertThat(peer.rttMs()).as("failed=%s", fail).isNull();
             assertThat(peer.active()).isFalse();
-            assertThat(vivaldi.coord()).isEqualTo(coord);
+            assertThat(position.coord()).isEqualTo(coord);
         }
     }
 
@@ -90,10 +86,8 @@ class LatencyMonitorTest {
     @Test
     void pingHandlerRepliesWithLocalCoordinateAndError() {
         var captured = new PeerCluster.Handler[1];
-        PeerMessaging.Wire w = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.empty(); }
-            public void handle(String t, PeerCluster.Handler h) { assertThat(t).isEqualTo(LatencyMonitor.TOPIC); captured[0] = h; }
+        PeerMessaging.Wire w = new PeerMessagingTest.SilentWire() {
+            @Override public void handle(String t, PeerCluster.Handler h) { assertThat(t).isEqualTo(LatencyMonitor.TOPIC); captured[0] = h; }
         };
         new LatencyMonitor(w, table, vivaldi, Duration.ofSeconds(1), clock::get).register();
         ByteBuffer reply = ByteBuffer.wrap(captured[0].onMessage("x:1", pong()).block());
@@ -105,10 +99,8 @@ class LatencyMonitorTest {
     @Test
     void malformedPongIsIgnored() {
         table.upsert("a", "a:1");
-        PeerMessaging.Wire w = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.just(new byte[3]); }
-            public void handle(String t, PeerCluster.Handler h) { /* the responder is not exercised here */ }
+        PeerMessaging.Wire w = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.just(new byte[3]); }
         };
         new LatencyMonitor(w, table, vivaldi, Duration.ofSeconds(1), clock::get).pingAll().block();
         assertThat(table.snapshot().getFirst().rttMs()).isNull();
@@ -119,10 +111,8 @@ class LatencyMonitorTest {
         table.upsert("a", "a:1");
         byte[] poisoned = ByteBuffer.allocate(32).putDouble(Double.NaN).putDouble(0).putDouble(0)
                 .putDouble(Double.POSITIVE_INFINITY).array();
-        PeerMessaging.Wire w = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.just(poisoned); }
-            public void handle(String t, PeerCluster.Handler h) { /* the responder is not exercised here */ }
+        PeerMessaging.Wire w = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.just(poisoned); }
         };
         new LatencyMonitor(w, table, vivaldi, Duration.ofSeconds(1), clock::get).pingAll().block();
         assertThat(table.snapshot().getFirst().rttMs()).isNull();
@@ -136,16 +126,14 @@ class LatencyMonitorTest {
         table.upsert("fast", "f:1");
         AtomicInteger fastPings = new AtomicInteger();
         Duration timeout = Duration.ofMillis(300);
-        PeerMessaging.Wire w = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        PeerMessaging.Wire w = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 if (a.equals("f:1")) {
                     fastPings.incrementAndGet();
                     return Mono.just(pong());
                 }
                 return Mono.<byte[]>never().timeout(d);   // a peer that never answers: every round lasts a full timeout
             }
-            public void handle(String t, PeerCluster.Handler h) { /* the responder is not exercised here */ }
         };
         Disposable loop = new LatencyMonitor(w, table, vivaldi, timeout, System::nanoTime).schedule(Duration.ofMillis(50));
         try {
@@ -172,10 +160,8 @@ class LatencyMonitorTest {
     void hugeFiniteCoordinatesDoNotTurnOurOwnIntoNaN() {
         table.upsert("a", "a:1");
         byte[] huge = ByteBuffer.allocate(32).putDouble(1e300).putDouble(1e300).putDouble(1e300).putDouble(0.5).array();
-        PeerMessaging.Wire w = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.just(huge); }
-            public void handle(String t, PeerCluster.Handler h) { /* the responder is not exercised here */ }
+        PeerMessaging.Wire w = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.just(huge); }
         };
         new LatencyMonitor(w, table, vivaldi, Duration.ofSeconds(1), clock::get).pingAll().block();
         assertThat(Double.isFinite(vivaldi.coord().x())).isTrue();

@@ -64,7 +64,7 @@ class ModuleBoundaryArchitectureTest {
         String selection = System.getProperty("nanofaas.selectedControlPlaneModules");
         Set<String> selected = selection == null
                 ? production.stream().map(ModuleBoundaryArchitectureTest::moduleOf)
-                        .filter(id -> id != null).collect(Collectors.toSet())
+                        .filter(java.util.Objects::nonNull).collect(Collectors.toSet())
                 : Arrays.stream(selection.split(",")).filter(id -> !id.isBlank()).collect(Collectors.toSet());
         assertSelectedModulesPresent(production, selected);
         assertThat(production.contain(ROOT + "controlplane.service.EngineSyncQueueGateway"))

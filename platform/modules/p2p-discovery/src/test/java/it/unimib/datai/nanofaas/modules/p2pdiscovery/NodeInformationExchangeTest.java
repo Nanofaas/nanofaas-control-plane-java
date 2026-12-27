@@ -26,11 +26,7 @@ class NodeInformationExchangeTest {
         when(collector.collectResources()).thenReturn(NodeInformation.Category.unavailable("TEST"));
         when(collector.collectImages(any()))
                 .thenReturn(NodeInformation.Category.unavailable("NO_PROVIDER"));
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.empty(); }
-            public void handle(String t, PeerCluster.Handler h) {}
-        };
+        var wire = new PeerMessagingTest.SilentWire();
         try (var exchange = new NodeInformationExchange("local", settings, table, collector, System::nanoTime)) {
             exchange.activate(new PeerMessaging(wire, table), false);
             exchange.collect();
@@ -53,11 +49,7 @@ class NodeInformationExchangeTest {
                 .mapToObj(i -> new NodeInformation.FunctionInfo("fn" + i, "EXTERNAL", "x".repeat(4000), null)).toList();
         when(collector.collectFunctions()).thenReturn(new NodeInformation.Category<>(
                 NodeInformation.Status.AVAILABLE, Instant.now(), "catalog", "node", null, functions, 0));
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.empty(); }
-            public void handle(String t, PeerCluster.Handler h) {}
-        };
+        var wire = new PeerMessagingTest.SilentWire();
         var table = new PeerTable(settings::effective);
         try (var exchange = new NodeInformationExchange("local", settings, table, collector, System::nanoTime)) {
             exchange.activate(new PeerMessaging(wire, table), false);
@@ -76,19 +68,15 @@ class NodeInformationExchangeTest {
         var originalRequests = new java.util.concurrent.atomic.AtomicInteger();
         var replacementRequests = new java.util.concurrent.atomic.AtomicInteger();
         var pending = Sinks.<byte[]>one();
-        var original = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        var original = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 originalRequests.incrementAndGet(); return pending.asMono();
             }
-            public void handle(String t, PeerCluster.Handler h) {}
         };
-        var replacement = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        var replacement = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 replacementRequests.incrementAndGet(); return Mono.empty();
             }
-            public void handle(String t, PeerCluster.Handler h) {}
         };
         try (var exchange = new NodeInformationExchange("local", settings, table, collector(), System::nanoTime)) {
             exchange.activate(new PeerMessaging(original, table), false);
@@ -107,13 +95,11 @@ class NodeInformationExchangeTest {
         for (int i = 0; i < 10; i++) table.upsert("peer-" + i, "address-" + i);
         var requests = new java.util.concurrent.atomic.AtomicInteger();
         var pending = Sinks.many().multicast().<byte[]>onBackpressureBuffer();
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        var wire = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 requests.incrementAndGet();
                 return pending.asFlux().next();
             }
-            public void handle(String t, PeerCluster.Handler h) {}
         };
         try (var exchange = new NodeInformationExchange("local", settings, table, collector(), System::nanoTime)) {
             exchange.activate(new PeerMessaging(wire, table), false);
@@ -132,12 +118,10 @@ class NodeInformationExchangeTest {
         var base = snapshot("remote");
         var info = new NodeInformation(1, "remote", base.sampledAt(), base.functions().aged(14_000),
                 base.images(), base.resources());
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        var wire = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 return Mono.just(new NodeInformationCodec().encode(info));
             }
-            public void handle(String t, PeerCluster.Handler h) {}
         };
         try (var exchange = new NodeInformationExchange("local", settings, table, collector(), clock::get)) {
             exchange.activate(new PeerMessaging(wire, table), false);
@@ -165,11 +149,7 @@ class NodeInformationExchangeTest {
                     null, java.util.List.of());
         }, new SimpleMeterRegistry(), Clock.systemUTC(),
                 () -> new NodeInformationCollector.EnvironmentMemory(-1, -1));
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.empty(); }
-            public void handle(String t, PeerCluster.Handler h) {}
-        };
+        var wire = new PeerMessagingTest.SilentWire();
         try (var exchange = new NodeInformationExchange("local", settings, table, collector, System::nanoTime)) {
             exchange.activate(new PeerMessaging(wire, table), false);
             exchange.collect();
@@ -194,10 +174,8 @@ class NodeInformationExchangeTest {
         table.upsert("remote", "127.0.0.1:1234");
         table.setApiMode("remote", PeerMode.FORCE_ACTIVE);
         var pending = Sinks.<byte[]>one();
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return pending.asMono(); }
-            public void handle(String topic, PeerCluster.Handler handler) {}
+        var wire = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return pending.asMono(); }
         };
         var clock = new AtomicLong(100);
         try (var exchange = new NodeInformationExchange("local", settings, table, collector(), clock::get)) {
@@ -218,12 +196,10 @@ class NodeInformationExchangeTest {
         table.setApiMode("remote", PeerMode.FORCE_ACTIVE);
         var nanos = new AtomicLong(0);
         var remote = snapshot("remote");
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
+        var wire = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) {
                 return Mono.just(new NodeInformationCodec().encode(remote));
             }
-            public void handle(String t, PeerCluster.Handler h) {}
         };
         try (var exchange = new NodeInformationExchange("local", settings, table, collector(), nanos::get)) {
             exchange.activate(new PeerMessaging(wire, table), false);
@@ -240,11 +216,7 @@ class NodeInformationExchangeTest {
     @Test void everySharingCombinationMasksImmediately() {
         var settings = new P2pSettings(4, 1000.0);
         var table = new PeerTable(settings::effective);
-        var wire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.empty(); }
-            public void handle(String t, PeerCluster.Handler h) {}
-        };
+        var wire = new PeerMessagingTest.SilentWire();
         try (var exchange = new NodeInformationExchange("local", settings, table, collector(), System::nanoTime)) {
             exchange.activate(new PeerMessaging(wire, table), false);
             for (int mask = 0; mask < 8; mask++) {

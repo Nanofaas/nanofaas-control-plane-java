@@ -4,7 +4,7 @@ import java.net.http.HttpHeaders;
 import java.util.Optional;
 
 public class ControlPlaneHttpException extends RuntimeException {
-    private final HttpHeaders headers;
+    private final transient HttpHeaders headers;
     private final int status;
     private final String body;
 

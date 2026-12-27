@@ -32,6 +32,8 @@ public record ContainerdProperties(
         Path registryHostsDirectory,
         String unrecordedCatalogNamespace
 ) {
+    private static final String DEFAULT_NAME = "nanofaas";
+
     @ConstructorBinding
     public ContainerdProperties {
         Map<String, String> env = System.getenv();
@@ -44,11 +46,11 @@ public record ContainerdProperties(
         if (cniCacheDirectory == null) cniCacheDirectory = Path.of(home, ".local/share/nanofaas/cni");
         if (stateDirectory == null) stateDirectory = Path.of(home, ".local/share/nanofaas/containerd");
         if (cniPluginDirectory == null) cniPluginDirectory = Path.of("/opt/cni/bin");
-        namespace = defaultString(namespace, "nanofaas");
+        namespace = defaultString(namespace, DEFAULT_NAME);
         // Catalog records from before the namespace was recorded are attributed to this one.
-        unrecordedCatalogNamespace = defaultString(unrecordedCatalogNamespace, "nanofaas");
+        unrecordedCatalogNamespace = defaultString(unrecordedCatalogNamespace, DEFAULT_NAME);
         runtimeBinary = defaultString(runtimeBinary, "crun");
-        networkName = defaultString(networkName, "nanofaas");
+        networkName = defaultString(networkName, DEFAULT_NAME);
         cgroupsPath = defaultString(cgroupsPath, "user.slice");
         cniPluginTimeout = positive(cniPluginTimeout, Duration.ofSeconds(30), "nanofaas.containerd.cni-plugin-timeout");
         stopTimeout = positive(stopTimeout, Duration.ofSeconds(10), "nanofaas.containerd.stop-timeout");

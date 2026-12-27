@@ -38,6 +38,8 @@ import java.util.function.Predicate;
 public final class PrometheusExport extends PrometheusRegistry implements MeterFilter {
     private static final Logger log = LoggerFactory.getLogger(PrometheusExport.class);
 
+    private static final String FUNCTION = "function";
+
     /** What a name Prometheus gets may add to the family it belongs to. */
     private static final Set<String> READ_SUFFIXES = Set.of("", "_total", "_count", "_sum", "_max", "_seconds");
 
@@ -65,7 +67,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
     @Override
     public MeterFilterReply accept(Meter.Id id) {
         String name = id.getName();
-        boolean perFunction = perFunction(id.getTag("function"));
+        boolean perFunction = perFunction(id.getTag(FUNCTION));
         if (!selection.declared(name, perFunction) && undeclared.add(name)) {
             log.warn("Metric {} declares no level: it is shown from the advanced profile", name);
         }
@@ -104,7 +106,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
     @Override
     public DistributionStatisticConfig configure(Meter.Id id, DistributionStatisticConfig config) {
         String name = id.getName();
-        if (!selection.histogram(name) || !selection.shown(name, perFunction(id.getTag("function")))) {
+        if (!selection.histogram(name) || !selection.shown(name, perFunction(id.getTag(FUNCTION)))) {
             return config;
         }
         return DistributionStatisticConfig.builder().percentilesHistogram(true).build().merge(config);
@@ -189,7 +191,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
     }
 
     private boolean hidden(String family, DataPointSnapshot point) {
-        return hidden.contains(new Hidden(family, perFunction(point.getLabels().get("function"))));
+        return hidden.contains(new Hidden(family, perFunction(point.getLabels().get(FUNCTION))));
     }
 
     private static boolean perFunction(String function) {

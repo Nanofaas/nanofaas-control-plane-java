@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 @Command(name = "test", mixinStandardHelpOptions = true,
         description = "Run JSON contract payloads against a function.")
 public class FnTestCommand implements Callable<Integer> {
+    private static final String FAILED = "\u274c %s - %s%n";
 
     @ParentCommand
     FnCommand parent;
@@ -62,7 +63,7 @@ public class FnTestCommand implements Callable<Integer> {
                 JsonNode actual = json.valueToTree(response.output());
                 if (callResult.httpStatus() != payload.expectedStatusCode()) {
                     failed++;
-                    System.out.printf("\u274c %s - %s%n", file.getFileName(), payload.description());
+                    System.out.printf(FAILED, file.getFileName(), payload.description());
                     System.out.printf("  expected http status: %d%n", payload.expectedStatusCode());
                     System.out.printf("  actual http status:   %d%n", callResult.httpStatus());
                     System.out.printf("  output: %s%n", compact(actual));
@@ -71,13 +72,13 @@ public class FnTestCommand implements Callable<Integer> {
                     System.out.printf("\u2705 %s - %s%n", file.getFileName(), payload.description());
                 } else {
                     failed++;
-                    System.out.printf("\u274c %s - %s%n", file.getFileName(), payload.description());
+                    System.out.printf(FAILED, file.getFileName(), payload.description());
                     System.out.printf("  expected: %s%n", compact(payload.expected()));
                     System.out.printf("  actual:   %s%n", compact(actual));
                 }
             } else {
                 failed++;
-                System.out.printf("\u274c %s - %s%n", file.getFileName(), payload.description());
+                System.out.printf(FAILED, file.getFileName(), payload.description());
                 System.out.printf("  http status: %d%n", callResult.httpStatus());
                 System.out.printf("  status: %s%n", response.status());
                 if (response.error() != null) {

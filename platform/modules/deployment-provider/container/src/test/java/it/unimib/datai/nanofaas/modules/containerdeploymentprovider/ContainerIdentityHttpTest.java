@@ -28,7 +28,7 @@ class ContainerIdentityHttpTest {
              var provider = new ContainerLocalDeploymentProvider(adapter,
                      new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(1), Duration.ofMillis(10)),
                      new EndpointProbe() {
-                         public void awaitReady(String url, Duration timeout, Duration interval) { }
+                         public void awaitReady(String url, Duration timeout, Duration interval) { /* a replica is ready at once */ }
                          public boolean isReady(String url) { return true; }
                      }, new ManagedReplicaPoolFactory());
              var client = HttpClient.newHttpClient()) {
@@ -62,7 +62,7 @@ class ContainerIdentityHttpTest {
     private static final class LoopbackAdapter implements ContainerRuntimeAdapter, AutoCloseable {
         private final Map<String, HttpServer> servers = new LinkedHashMap<>();
         public boolean isAvailable() { return true; }
-        public void pullImage(String image) { }
+        public void pullImage(String image) { /* there is no image to pull */ }
         public synchronized ManagedContainer runContainer(ContainerInstanceSpec spec) {
             try {
                 // Model Docker's old replacement behavior so a naming collision kills the first endpoint.

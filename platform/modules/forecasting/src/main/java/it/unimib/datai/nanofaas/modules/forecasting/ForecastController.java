@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.forecasting;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.io.buffer.DataBuffers;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -37,7 +38,7 @@ public final class ForecastController {
         return DataBufferUtils.join(body, MAX_BYTES).map(buffer -> {
             byte[] bytes = new byte[buffer.readableByteCount()];
             try { buffer.read(bytes); }
-            finally { DataBufferUtils.release(buffer); }
+            finally { DataBuffers.release(buffer); }
             return ResponseEntity.ok(store.replace(expected, mapper.readValue(bytes, OracleForecastStore.Trace.class)));
         }).switchIfEmpty(Mono.just(ResponseEntity.badRequest().build()))
                 .onErrorResume(OracleForecastStore.RevisionConflict.class, e -> Mono.just(ResponseEntity.status(409).build()))

@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class HttpRuntimeExecutionProbe implements RuntimeExecutionProbe {
     private final HttpClient client;
     private final Duration timeout;
+    private static final String INCARNATION = "incarnation";
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     public HttpRuntimeExecutionProbe(HttpClient client, Duration timeout) {
@@ -25,15 +26,16 @@ public final class HttpRuntimeExecutionProbe implements RuntimeExecutionProbe {
                                 "/runtime/executions/"
                                         + URLEncoder.encode(id, StandardCharsets.UTF_8)
                                                 .replace("+", "%20")));
-        if (json == null
-                || ("RELEASED".equals(json.path("state").asText())
-                        && (!json.path("occupancySeconds").isNumber()
-                                || !Double.isFinite(json.path("occupancySeconds").asDouble())
-                                || json.path("occupancySeconds").asDouble() < 0)))
+        if (json == null) return ExecutionObservation.unknown();
+        var occupancy = json.path("occupancySeconds");
+        if ("RELEASED".equals(json.path("state").asText())
+                && (!occupancy.isNumber()
+                        || !Double.isFinite(occupancy.asDouble())
+                        || occupancy.asDouble() < 0))
             return ExecutionObservation.unknown();
         return new ExecutionObservation(
                 json.path("state").asText(),
-                json.path("incarnation").asText(),
+                json.path(INCARNATION).asText(),
                 json.path("executionId").asText(),
                 json.path("dispatchAttempt").isNull()
                         ? null
@@ -49,12 +51,12 @@ public final class HttpRuntimeExecutionProbe implements RuntimeExecutionProbe {
                 || !integral(json, "activeHandlers", 0)
                 || !json.path("physicalReleaseProof").isBoolean()
                 || !json.path("physicalReleaseProof").asBoolean()
-                || !json.path("incarnation").isTextual()
-                || json.path("incarnation").asText().isBlank()
-                || json.path("incarnation").asText().length() > 256)
+                || !json.path(INCARNATION).isTextual()
+                || json.path(INCARNATION).asText().isBlank()
+                || json.path(INCARNATION).asText().length() > 256)
             throw new IllegalStateException(
                     "Runtime lacks idle physical-release capability: " + backend);
-        return json.path("incarnation").asText();
+        return json.path(INCARNATION).asText();
     }
 
     private static boolean integral(JsonNode json, String field, int expected) {

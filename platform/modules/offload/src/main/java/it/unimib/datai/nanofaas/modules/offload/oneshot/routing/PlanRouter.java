@@ -17,6 +17,8 @@ import tools.jackson.databind.MapperFeature;
 
 /** One immutable plan; original requests draw a destination, neighbors use local admission. */
 public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offload.PlannedRouting {
+    private static final String CLOUD = "cloud";
+
     public static final class WeightedPicker {
         private final LinkedHashMap<String, Double> weights = new LinkedHashMap<>();
 
@@ -65,7 +67,7 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
                                         .toList()) {
                             weights.put(a.id(), a.quantity() * plan.flowQuantum());
                         }
-                        weights.put("cloud", f.cloudRate());
+                        weights.put(CLOUD, f.cloudRate());
                         if (f.forecastRate() > 0) picks.put(name, new WeightedPicker(weights));
                     });
         }
@@ -222,7 +224,7 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
         if (picker == null) return cloud(settings, plan.epoch());
         var selected = picker.next(random.getAsDouble());
         if (selected.equals("local")) return PlannedInvocationRoute.local(plan.nodeId());
-        if (selected.equals("cloud")) return cloud(settings, plan.epoch());
+        if (selected.equals(CLOUD)) return cloud(settings, plan.epoch());
         var assignment =
                 f.outbound().stream()
                         .filter(a -> a.id().equals(selected))
@@ -259,9 +261,9 @@ public final class PlanRouter implements it.unimib.datai.nanofaas.modules.offloa
         if (local == null) return PlannedInvocationRoute.reject("origin endpoint unavailable");
         return remote(
                 settings.cloudUri().toString(),
-                "cloud",
+                CLOUD,
                 epoch,
-                "cloud",
+                CLOUD,
                 local.peerId(),
                 local.incarnation());
     }

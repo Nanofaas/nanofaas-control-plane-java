@@ -45,7 +45,7 @@ class ContainerLocalDeploymentProviderTest {
     void rejectsUnhashedPrefixWithoutTouchingContainers() {
         var adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(new ManagedContainer("nanofaas-echo-r1", 1, "http://127.0.0.1:19001", true)));
-        var proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        var proxy = new RecordingProxy();
         var provider = provider(adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(), new FixedPortAllocator(19002), name -> proxy);
@@ -63,7 +63,7 @@ class ContainerLocalDeploymentProviderTest {
         var provider = provider(adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(), new FixedPortAllocator(19001, 19002, 19003, 19004, 19005, 19006),
-                name -> new RecordingProxy("http://127.0.0.1:19090/invoke"));
+                name -> new RecordingProxy());
         for (String name : List.of("Echo", "echo", "foo_bar", "foo-bar", "Écho", "écho")) {
             provider.provision(spec(name, 1));
         }
@@ -74,7 +74,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_startsMinReplicasAndReturnsStableProxyEndpoint() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -98,7 +98,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_pushesFunctionTimeoutAndAdmissionBoundToProxy() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -118,7 +118,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void updateSpec_pushesTheNewTimeoutAndConcurrencyToTheProxy() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -142,7 +142,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void updateSpec_ofAnUnknownFunctionIsIgnored() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -161,7 +161,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void updateSpec_restartsTheReplicasOneByOneWithTheNewTimeout() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -191,7 +191,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void updateSpec_keepsTheReplicasWhenTheirEnvironmentIsUnchanged() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -216,7 +216,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(),
                 new FixedPortAllocator(19001),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
 
         provider.provision(spec("echo", 1));
@@ -232,7 +232,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(),
                 new FixedPortAllocator(19001),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
         FunctionSpec base = spec("echo", 1);
         Map<String, String> env = new LinkedHashMap<>(base.env());
@@ -248,7 +248,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void setReplicas_refreshesAdmissionBoundAndKeepsFunctionTimeout() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -270,7 +270,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_onDockerNetworkUsesContainerDnsWithoutAllocatingHostPorts() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties(
@@ -299,7 +299,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_reportsThePrefixTheReplicaContainersAreActuallyNamedWith() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -322,7 +322,7 @@ class ContainerLocalDeploymentProviderTest {
     void setReplicas_scalesUpAndDownAndTracksReadyReplicas() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         MutableEndpointProbe probe = new MutableEndpointProbe();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -370,7 +370,7 @@ class ContainerLocalDeploymentProviderTest {
                         Duration.ofMillis(10)),
                 probe,
                 new FixedPortAllocator(19001, 19002),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
         provider.provision(spec("echo", 2));
         probe.markNotReady("http://127.0.0.1:19002");
@@ -383,7 +383,7 @@ class ContainerLocalDeploymentProviderTest {
     void provisionWithZeroMinReplicas_scalesToOneAndReportsReadyStatus() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         MutableEndpointProbe probe = new MutableEndpointProbe();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -415,7 +415,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(),
                 new FixedPortAllocator(19001, 19002),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
         ResourceSpec resources = new ResourceSpec(
                 new ResourceQuantity(new BigDecimal("0.25"), 256),
@@ -435,7 +435,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(),
                 new FixedPortAllocator(19001),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
 
         FunctionSpec spec = new FunctionSpec(
@@ -462,8 +462,8 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_startFailure_closesFailedProxyAndAllowsRetry() {
         FailOnceContainerRuntimeAdapter adapter = new FailOnceContainerRuntimeAdapter();
-        RecordingProxy firstProxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
-        RecordingProxy secondProxy = new RecordingProxy("http://127.0.0.1:19091/invoke");
+        RecordingProxy firstProxy = new RecordingProxy();
+        RecordingProxy secondProxy = new RecordingProxy();
         AtomicInteger proxyCreations = new AtomicInteger();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -486,7 +486,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_startFailureAfterCreation_removesContainer() {
         FailAfterStartContainerRuntimeAdapter adapter = new FailAfterStartContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -507,7 +507,7 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_readinessFailure_removesContainerAndClosesProxy() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -528,8 +528,8 @@ class ContainerLocalDeploymentProviderTest {
     @Test
     void provision_secondReplicaFailure_removesAllStartedContainersAndAllowsRetry() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
-        RecordingProxy firstProxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
-        RecordingProxy secondProxy = new RecordingProxy("http://127.0.0.1:19091/invoke");
+        RecordingProxy firstProxy = new RecordingProxy();
+        RecordingProxy secondProxy = new RecordingProxy();
         AtomicInteger proxyCreations = new AtomicInteger();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -560,7 +560,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new FailSecondOnceEndpointProbe(),
                 new FixedPortAllocator(19001, 19002),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
 
         Throwable failure = catchThrowable(() -> provider.provision(spec("echo", 2)));
@@ -585,7 +585,7 @@ class ContainerLocalDeploymentProviderTest {
                         Duration.ofMillis(10)),
                 new ReadyEndpointProbe(),
                 new FixedPortAllocator(19001),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
 
         provider.provision(spec("echo", 1));
@@ -603,7 +603,7 @@ class ContainerLocalDeploymentProviderTest {
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, "http://127.0.0.1:31002", true)));
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -631,7 +631,7 @@ class ContainerLocalDeploymentProviderTest {
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, null, false)));
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -661,7 +661,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r2", 2, "http://127.0.0.1:31002", true),
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r3", 3, "http://127.0.0.1:31003", true)));
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -690,7 +690,7 @@ class ContainerLocalDeploymentProviderTest {
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
                 new ReadyEndpointProbe(),
                 new FixedPortAllocator(19001),
-                functionName -> new RecordingProxy("http://127.0.0.1:19090/invoke")
+                functionName -> new RecordingProxy()
         );
 
         provider.deprovision("echo");
@@ -703,7 +703,7 @@ class ContainerLocalDeploymentProviderTest {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true)));
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -727,7 +727,7 @@ class ContainerLocalDeploymentProviderTest {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true)));
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -752,7 +752,7 @@ class ContainerLocalDeploymentProviderTest {
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31002", true)));
-        RecordingProxy proxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -814,7 +814,7 @@ class ContainerLocalDeploymentProviderTest {
         CountDownLatch provisionBlocker = new CountDownLatch(1);
         CountDownLatch provisionStarted = new CountDownLatch(1);
         BlockingEndpointProbe probe = new BlockingEndpointProbe(provisionStarted, provisionBlocker);
-        RecordingProxy slowProxy = new RecordingProxy("http://127.0.0.1:19090/invoke");
+        RecordingProxy slowProxy = new RecordingProxy();
 
         ContainerLocalDeploymentProvider provider = provider(
                 new RecordingContainerRuntimeAdapter(),
@@ -1087,15 +1087,10 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     private static final class RecordingProxy implements ManagedReplicaSet {
-        private final String endpointUrl;
         private List<String> backends = List.of();
         private boolean closed;
         private int maxInFlight = -1;
         private Duration singleHopTimeout;
-
-        private RecordingProxy(String endpointUrl) {
-            this.endpointUrl = endpointUrl;
-        }
 
         @Override
         public void updateBackends(List<String> backendBaseUrls) {

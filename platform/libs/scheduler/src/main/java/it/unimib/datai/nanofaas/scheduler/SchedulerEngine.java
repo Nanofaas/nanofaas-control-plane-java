@@ -61,6 +61,7 @@ import java.util.function.Predicate;
 public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
 
     private static final Logger log = LoggerFactory.getLogger(SchedulerEngine.class);
+    private static final String REMOVED = "REMOVED";
     private static final String FUNCTION_NAME_REQUIRED = "functionName must not be null";
 
     /** Safety bound for a park with nothing pending; work, capacity and removals wake earlier. */
@@ -178,16 +179,16 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
         Instant now = clock.instant();
         synchronized (gate) {
             List<PendingEntry> pendingEntries = store.snapshotPending();
-            int delayed = 0;
+            int notYetDue = 0;
             Map<FunctionGeneration, Integer> perGeneration = new HashMap<>();
             for (PendingEntry entry : pendingEntries) {
                 if (entry.ticket().notBefore().isAfter(now)) {
-                    delayed++;
+                    notYetDue++;
                 }
                 perGeneration.merge(entry.ticket().generation(), 1, Integer::sum);
             }
             return new EngineQueueSnapshot(pendingEntries.size(), store.claimedCount(),
-                    store.submittingCount(), delayed, perGeneration);
+                    store.submittingCount(), notYetDue, perGeneration);
         }
     }
 
@@ -454,7 +455,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             }
         }
         if (removed != null) {
-            QueueObservation.record("REMOVED", removed.task(), System.nanoTime());
+            QueueObservation.record(REMOVED, removed.task(), System.nanoTime());
             dispatch.removed(removed.task());
         }
     }
@@ -481,7 +482,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             queueCaps.remove(functionName);
             removed = removeMatching(entry -> entry.ticket().generation().functionName().equals(functionName));
         }
-        notifyRetired(removed, "REMOVED", dispatch::removed);
+        notifyRetired(removed, REMOVED, dispatch::removed);
     }
 
     /**
@@ -560,7 +561,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
             removed = removeMatching(entry -> true);
         }
         close();
-        notifyRetired(removed, "REMOVED", dispatch::removed);
+        notifyRetired(removed, REMOVED, dispatch::removed);
     }
 
     /** Terminal execution cleanup, including a removal racing a committed submit. */
@@ -581,7 +582,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
                 }
             }
         }
-        notifyRetired(removed, "REMOVED", dispatch::removed);
+        notifyRetired(removed, REMOVED, dispatch::removed);
     }
 
     /** Outside the gate. Retired entries cannot be rediscovered by a later pass. */

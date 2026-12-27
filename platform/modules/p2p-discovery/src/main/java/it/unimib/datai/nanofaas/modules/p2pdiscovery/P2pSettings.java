@@ -17,6 +17,10 @@ public final class P2pSettings {
 
     private Integer baseMaxNeighbors;
     private Double baseMaxLatencyMs;
+    private static final String SHARE_FUNCTIONS = "shareFunctions";
+    private static final String SHARE_IMAGES = "shareImages";
+    private static final String SHARE_RESOURCES = "shareResources";
+
     public record Sharing(boolean functions, boolean images, boolean resources) {}
     private Sharing baseSharing = new Sharing(false, false, false);
     private final Map<String, Object> overrides = new HashMap<>();
@@ -36,9 +40,9 @@ public final class P2pSettings {
     }
 
     public synchronized Sharing sharing() {
-        return new Sharing((Boolean) overrides.getOrDefault("shareFunctions", baseSharing.functions()),
-                (Boolean) overrides.getOrDefault("shareImages", baseSharing.images()),
-                (Boolean) overrides.getOrDefault("shareResources", baseSharing.resources()));
+        return new Sharing((Boolean) overrides.getOrDefault(SHARE_FUNCTIONS, baseSharing.functions()),
+                (Boolean) overrides.getOrDefault(SHARE_IMAGES, baseSharing.images()),
+                (Boolean) overrides.getOrDefault(SHARE_RESOURCES, baseSharing.resources()));
     }
 
     /** Same checks as the constructor; on rejection the previous base stays in place. */
@@ -91,14 +95,14 @@ public final class P2pSettings {
 
     private static void validate(String key, Object v) {
         boolean valid = switch (key) {
-            case "shareFunctions", "shareImages", "shareResources" -> v instanceof Boolean;
+            case SHARE_FUNCTIONS, SHARE_IMAGES, SHARE_RESOURCES -> v instanceof Boolean;
             case MAX_NEIGHBORS -> v == null || isNonNegativeInt(v);
             case MAX_LATENCY_MS -> v == null || isPositive(v);
             default -> false;
         };
         if (!valid) {
             throw new IllegalArgumentException(switch (key) {
-                case "shareFunctions", "shareImages", "shareResources" -> key + " must be a boolean";
+                case SHARE_FUNCTIONS, SHARE_IMAGES, SHARE_RESOURCES -> key + " must be a boolean";
                 case MAX_NEIGHBORS -> "maxNeighbors must be an integer >= 0 or null";
                 case MAX_LATENCY_MS -> "maxLatencyMs must be a finite number > 0 or null";
                 default -> "unknown setting: " + key;

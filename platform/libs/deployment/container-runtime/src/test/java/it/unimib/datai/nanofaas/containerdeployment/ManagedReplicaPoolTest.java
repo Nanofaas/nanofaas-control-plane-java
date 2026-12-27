@@ -13,8 +13,8 @@ class ManagedReplicaPoolTest {
     /** A runtime that keeps answering ACTIVE for an execution until told its handler was released. */
     private static final class LaggingRelease implements RuntimeExecutionProbe {
         final java.util.concurrent.atomic.AtomicInteger activeAnswersLeft = new java.util.concurrent.atomic.AtomicInteger(Integer.MAX_VALUE);
-        public String eligibleIncarnation(URI backend) { return "inc"; }
-        public ExecutionObservation observe(URI backend, String id) {
+        @Override public String eligibleIncarnation(URI backend) { return "inc"; }
+        @Override public ExecutionObservation observe(URI backend, String id) {
             return new ExecutionObservation(activeAnswersLeft.getAndDecrement() > 0 ? "ACTIVE" : "RELEASED", "inc", id, "1", true);
         }
     }
@@ -177,14 +177,14 @@ class ManagedReplicaPoolTest {
         var slowProbe = new CountDownLatch(1);
         var probing = new CountDownLatch(1);
         var probe = new RuntimeExecutionProbe() {
-            public String eligibleIncarnation(URI backend) {
+            @Override public String eligibleIncarnation(URI backend) {
                 if (backend.getHost().equals("b")) {
                     probing.countDown();
                     try { slowProbe.await(); } catch (InterruptedException e) { throw new IllegalStateException(e); }
                 }
                 return "inc-" + backend.getHost();
             }
-            public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
+            @Override public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
         };
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
@@ -213,11 +213,11 @@ class ManagedReplicaPoolTest {
     @Test void busyReplicaDuringMembershipUpdateReturnsAfterCorrelatedRelease() throws Exception {
         var busy = new java.util.concurrent.atomic.AtomicBoolean();
         var probe = new RuntimeExecutionProbe() {
-            public String eligibleIncarnation(URI backend) {
+            @Override public String eligibleIncarnation(URI backend) {
                 if (busy.get() && backend.getHost().equals("a")) throw new IllegalStateException("active");
                 return "inc";
             }
-            public ExecutionObservation observe(URI backend, String id) {
+            @Override public ExecutionObservation observe(URI backend, String id) {
                 return new ExecutionObservation("RELEASED", "inc", id, "1", true);
             }
         };
@@ -236,13 +236,13 @@ class ManagedReplicaPoolTest {
     @Test void failedMultiReplicaProbeCannotClearReplacementQuarantine() {
         var stage = new java.util.concurrent.atomic.AtomicInteger();
         var probe = new RuntimeExecutionProbe() {
-            public String eligibleIncarnation(URI backend) {
+            @Override public String eligibleIncarnation(URI backend) {
                 if (stage.get() == 1 || stage.get() == 2 && backend.getHost().equals("b")) {
                     throw new IllegalStateException("probe unavailable");
                 }
                 return stage.get() == 2 ? "replacement" : "original";
             }
-            public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
+            @Override public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
         };
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
             var backends = List.of("http://a", "http://b");
@@ -258,11 +258,11 @@ class ManagedReplicaPoolTest {
     @Test void transientIdleProbeFailureRecoversOnlyAfterFreshIncarnationProof() {
         var failing = new java.util.concurrent.atomic.AtomicBoolean();
         var probe = new RuntimeExecutionProbe() {
-            public String eligibleIncarnation(URI backend) {
+            @Override public String eligibleIncarnation(URI backend) {
                 if (failing.get()) throw new IllegalStateException("probe unavailable");
                 return "same-incarnation";
             }
-            public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
+            @Override public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
         };
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
@@ -420,8 +420,8 @@ class ManagedReplicaPoolTest {
     @Test void replacedIncarnationIsFencedAndLateOldProofCannotReopenIt() {
         var incarnation = new AtomicReference<>("old");
         var probe = new RuntimeExecutionProbe() {
-            public String eligibleIncarnation(URI backend) { return incarnation.get(); }
-            public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
+            @Override public String eligibleIncarnation(URI backend) { return incarnation.get(); }
+            @Override public ExecutionObservation observe(URI backend, String id) { return ExecutionObservation.unknown(); }
         };
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, probe)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
@@ -495,7 +495,7 @@ class ManagedReplicaPoolTest {
     }
     private static class Probe implements RuntimeExecutionProbe {
         final AtomicReference<ExecutionObservation> observation = new AtomicReference<>(ExecutionObservation.unknown());
-        public String eligibleIncarnation(URI backend) { return "run"; }
-        public ExecutionObservation observe(URI backend, String id) { return observation.get(); }
+        @Override public String eligibleIncarnation(URI backend) { return "run"; }
+        @Override public ExecutionObservation observe(URI backend, String id) { return observation.get(); }
     }
 }

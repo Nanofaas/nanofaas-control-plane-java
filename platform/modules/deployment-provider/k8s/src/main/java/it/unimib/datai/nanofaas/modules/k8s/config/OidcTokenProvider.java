@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.util.StringUtils;
 
 import javax.net.ssl.SSLContext;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -126,7 +127,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         }
     }
 
-    private String certificateAuthority(Map<String, String> auth) throws Exception {
+    private String certificateAuthority(Map<String, String> auth) throws IOException {
         String own = auth.get("idp-certificate-authority-data");
         if (own != null) return own;
         if (config.getCaCertData() != null && !config.getCaCertData().isEmpty()) return config.getCaCertData();
@@ -136,7 +137,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         return null;
     }
 
-    private static String get(HttpClient http, URI uri) throws Exception {
+    private static String get(HttpClient http, URI uri) throws IOException, InterruptedException {
         var response = http.send(HttpRequest.newBuilder(uri).timeout(TIMEOUT).GET().build(), HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) throw new IllegalStateException("discovery " + response.statusCode());
         return response.body();

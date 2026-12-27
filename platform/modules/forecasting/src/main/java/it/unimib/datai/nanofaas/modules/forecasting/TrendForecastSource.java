@@ -44,10 +44,10 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
     /** {@code history} complete windows are retained per generation; ARI of order p needs 2p+2. */
     public TrendForecastSource(String nodeId, Duration window, Duration maxAge, int maxFunctions, int history,
                                Supplier<Model> model, Clock clock) {
-        super(new Windows(nodeId, window, maxAge, maxFunctions, clock));
         if (history < 4 || history > 100_000) throw new IllegalArgumentException("history must be in [4, 100000] windows");
-        this.history = history; this.model = Objects.requireNonNull(model);
         Objects.requireNonNull(model.get());
+        super(new Windows(nodeId, window, maxAge, maxFunctions, clock));
+        this.history = history; this.model = model;
     }
     static boolean unit(double value) { return Double.isFinite(value) && value > 0 && value <= 1; }
     // One query reads the model once, so its rate and provider name always agree.

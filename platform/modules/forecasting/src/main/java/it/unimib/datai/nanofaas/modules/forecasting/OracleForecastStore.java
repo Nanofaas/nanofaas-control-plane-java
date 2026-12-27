@@ -18,6 +18,7 @@ public final class OracleForecastStore implements ForecastSource {
     public static final class RevisionConflict extends RuntimeException {
         public RevisionConflict() { super("forecast revision changed"); }
     }
+    private static final String PROVIDER = "oracle";
     private final AtomicReference<Stored> current = new AtomicReference<>();
     private final Clock clock;
     private final Duration maxAge;
@@ -38,7 +39,7 @@ public final class OracleForecastStore implements ForecastSource {
         Stored before = current.get();
         long revision = before == null ? 0 : before.trace().revision();
         if (expectedRevision != revision) throw new RevisionConflict();
-        if (trace == null || trace.schemaVersion() != 1 || !text(trace.nodeId()) || !"oracle".equals(trace.provider())
+        if (trace == null || trace.schemaVersion() != 1 || !text(trace.nodeId()) || !PROVIDER.equals(trace.provider())
                 || trace.revision() <= expectedRevision || trace.producedAt() == null || trace.entries() == null
                 || trace.entries().size() > MAX_ENTRIES) throw new IllegalArgumentException("invalid trace metadata or size");
         Map<Key, List<Entry>> grouped = new HashMap<>();
@@ -67,7 +68,7 @@ public final class OracleForecastStore implements ForecastSource {
         Trace trace = value.trace();
         Instant now = clock.instant();
         if (trace.producedAt().isAfter(now) || Duration.between(trace.producedAt(), now).compareTo(maxAge) > 0)
-            return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), "oracle", trace.producedAt());
+            return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), PROVIDER, trace.producedAt());
         List<Entry> rows = value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of());
         Instant cursor = query.start();
         // Exact: the rows' decimals times their covered nanoseconds, divided once at the end. A sum of
@@ -85,13 +86,13 @@ public final class OracleForecastStore implements ForecastSource {
             if (cursor.equals(query.end())) {
                 double average = weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
                 if (!Double.isFinite(average)) return missing(query, value);
-                return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), "oracle", trace.producedAt());
+                return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), PROVIDER, trace.producedAt());
             }
         }
         return missing(query, value);
     }
     private static ForecastSnapshot missing(ForecastQuery query, Stored value) {
         return new ForecastSnapshot(query, ForecastSnapshot.Status.MISSING, null, value == null ? 0 : value.trace().revision(),
-                "oracle", value == null ? null : value.trace().producedAt());
+                PROVIDER, value == null ? null : value.trace().producedAt());
     }
 }

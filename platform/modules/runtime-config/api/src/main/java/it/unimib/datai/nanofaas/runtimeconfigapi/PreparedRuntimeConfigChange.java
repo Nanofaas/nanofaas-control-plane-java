@@ -22,7 +22,7 @@ public interface PreparedRuntimeConfigChange extends AutoCloseable {
         }
 
         @Override public void commit() { activate.run(); }
-        @Override public void close() { }
+        @Override public void close() { /* holds no resource */ }
     }
 
     /** The namespace snapshot that will be visible once {@link #commit()} has run. */

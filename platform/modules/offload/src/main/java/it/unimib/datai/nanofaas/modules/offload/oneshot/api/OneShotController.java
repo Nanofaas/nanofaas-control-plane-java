@@ -114,7 +114,7 @@ public final class OneShotController {
                     try {
                         buffer.read(bytes);
                     } finally {
-                        DataBufferUtils.release(buffer);
+                        DataBuffers.release(buffer);
                     }
                     return bytes;
                 })

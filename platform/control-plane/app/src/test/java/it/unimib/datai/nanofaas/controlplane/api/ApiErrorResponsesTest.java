@@ -14,6 +14,6 @@ class ApiErrorResponsesTest {
         assertEquals(List.of("error", "message", "details"), List.copyOf(body.keySet()));
         assertEquals(List.of("name is required"), body.get("details"));
         assertThrows(UnsupportedOperationException.class, () -> body.put("error", "other"));
-        assertThrows(UnsupportedOperationException.class, () -> ((List<?>) body.get("details")).clear());
+        assertThrows(UnsupportedOperationException.class, ((List<?>) body.get("details"))::clear);
     }
 }

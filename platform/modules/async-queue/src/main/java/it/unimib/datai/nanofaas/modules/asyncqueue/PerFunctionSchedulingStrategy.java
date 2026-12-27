@@ -133,10 +133,10 @@ public class PerFunctionSchedulingStrategy implements SchedulingStrategy {
             return null;
         }
 
-        /** Order-preserving no-op: the engine already skips the blocked generation until its next
-         * wake, and moving the head to the back would make the oldest invocation the newest. */
         @Override
         public void defer(TicketId id) {
+            // Keeps the order: the engine already skips the blocked generation until its next wake,
+            // and moving the head to the back would make the oldest invocation the newest.
         }
 
         @Override

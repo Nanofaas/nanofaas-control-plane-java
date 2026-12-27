@@ -23,11 +23,11 @@ class OracleForecastStoreTest {
         assertThat(meanOf(0.1, 0.2)).isEqualTo(0.15);
     }
     private double meanOf(double... rates) {
-        var store = new OracleForecastStore(clock, Duration.ofMinutes(10));
+        var fresh = new OracleForecastStore(clock, Duration.ofMinutes(10));
         var rows = new java.util.ArrayList<OracleForecastStore.Entry>();
         for (int i = 0; i < rates.length; i++) rows.add(row(1, start.plusSeconds(i), start.plusSeconds(i + 1), rates[i]));
-        store.replace(0, trace(1, rows));
-        var snapshot = store.forecast(query(1, start, start.plusSeconds(rates.length)));
+        fresh.replace(0, trace(1, rows));
+        var snapshot = fresh.forecast(query(1, start, start.plusSeconds(rates.length)));
         assertThat(snapshot.status()).isEqualTo(ForecastSnapshot.Status.AVAILABLE);
         return snapshot.rate();
     }

@@ -194,9 +194,9 @@ public class ExternalDispatcher implements Dispatcher {
         } catch (JacksonException | IllegalArgumentException _) {
             // Non-JSON upstream errors retain their original diagnostic body.
         }
-        String retryAfter = headers.getFirst("Retry-After");
+        String retryAfter = headers.getFirst(HttpHeaders.RETRY_AFTER);
         Map<String, String> retryHeaders = retryAt == null || retryAfter == null ? null
-                : Map.of("Retry-After", retryAfter.trim());
+                : Map.of(HttpHeaders.RETRY_AFTER, retryAfter.trim());
         return platformFailure(status, code, message, retryHeaders);
     }
 
@@ -240,9 +240,9 @@ public class ExternalDispatcher implements Dispatcher {
             }
         }
         HttpHeaders date = new HttpHeaders();
-        date.set("Retry-After", value);
+        date.set(HttpHeaders.RETRY_AFTER, value);
         try {
-            long epochMillis = date.getFirstDate("Retry-After");
+            long epochMillis = date.getFirstDate(HttpHeaders.RETRY_AFTER);
             return epochMillis < 0 ? null : Instant.ofEpochMilli(epochMillis);
         } catch (IllegalArgumentException | DateTimeException _) {
             return null;

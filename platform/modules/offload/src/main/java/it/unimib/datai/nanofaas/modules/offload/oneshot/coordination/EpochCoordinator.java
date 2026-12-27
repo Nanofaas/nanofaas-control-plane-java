@@ -775,7 +775,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 run.until);
     }
 
-    private void hello(Run run) throws Exception {
+    private void hello(Run run) throws InterruptedException {
         var missing = new HashSet<>(run.peers.keySet());
         while (!missing.isEmpty()) {
             check(run);
@@ -825,7 +825,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             AuctionCodec.Phase phase,
             java.util.function.Function<String, List<AuctionMessage>> messages,
             boolean changed)
-            throws Exception {
+            throws InterruptedException, ExecutionException, TimeoutException {
         check(run);
         var request =
                 Flux.fromIterable(run.peers.keySet())
@@ -873,7 +873,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         check(run);
     }
 
-    private List<AuctionCodec.Batch> await(Run run, AuctionCodec.Phase phase) throws Exception {
+    private List<AuctionCodec.Batch> await(Run run, AuctionCodec.Phase phase) throws InterruptedException {
         var received = new LinkedHashMap<String, AuctionCodec.Batch>();
         for (var peer : run.peers.keySet()) {
             var prior = run.waiting.remove(new Key(peer, run.round, phase));

@@ -27,6 +27,7 @@ import java.util.concurrent.RejectedExecutionException;
 @ConditionalOnProperty(name = "nanofaas.admin.runtime-config.enabled", havingValue = "true")
 public class AdminRuntimeConfigController {
     private static final String ERROR = "error";
+    private static final String MESSAGE = "message";
 
     private final RuntimeConfigService service;
     private final ExecutorService adminExecutor;
@@ -38,19 +39,19 @@ public class AdminRuntimeConfigController {
 
     private static ResponseEntity<Object> unknownNamespace() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
-                ERROR, "RUNTIME_CONFIG_NAMESPACE_NOT_FOUND", "message", "Runtime configuration namespace not found"));
+                ERROR, "RUNTIME_CONFIG_NAMESPACE_NOT_FOUND", MESSAGE, "Runtime configuration namespace not found"));
     }
 
     private static ResponseEntity<Object> invalidValues(List<String> errors) {
         return ResponseEntity.unprocessableEntity().body(Map.of(
-                ERROR, "RUNTIME_CONFIG_VALIDATION_FAILED", "message", "Runtime configuration validation failed",
+                ERROR, "RUNTIME_CONFIG_VALIDATION_FAILED", MESSAGE, "Runtime configuration validation failed",
                 "errors", errors));
     }
 
     @ExceptionHandler(ServerWebInputException.class)
     public ResponseEntity<Object> invalidBody() {
         return ResponseEntity.badRequest().body(Map.of(
-                ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", "message", "Invalid runtime-config body"));
+                ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", MESSAGE, "Invalid runtime-config body"));
     }
 
     @GetMapping
@@ -94,7 +95,7 @@ public class AdminRuntimeConfigController {
     public Mono<ResponseEntity<Object>> patch(@PathVariable("namespace") String namespace, @RequestBody PatchRequest request) {
         if (request.expectedRevision() == null || request.values() == null) {
             return Mono.just(ResponseEntity.badRequest().body(Map.of(
-                    ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", "message", "expectedRevision and values are required")));
+                    ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", MESSAGE, "expectedRevision and values are required")));
         }
         CompletableFuture<ResponseEntity<Object>> future;
         try {
@@ -102,7 +103,7 @@ public class AdminRuntimeConfigController {
         } catch (RejectedExecutionException _) {
             return Mono.just(ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of(ERROR, "RUNTIME_CONFIG_BUSY",
-                            "message", "Admin runtime-config is busy processing another change; retry shortly")));
+                            MESSAGE, "Admin runtime-config is busy processing another change; retry shortly")));
         }
         return Mono.fromFuture(future);
     }
@@ -117,12 +118,12 @@ public class AdminRuntimeConfigController {
         } catch (RevisionMismatchException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of(ERROR, "RUNTIME_CONFIG_REVISION_CONFLICT",
-                            "message", e.getMessage(), "currentRevision", e.getActual()));
+                            MESSAGE, e.getMessage(), "currentRevision", e.getActual()));
         } catch (RuntimeConfigValidationException e) {
             return invalidValues(e.errors());
         } catch (RuntimeConfigApplyException e) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of(ERROR, "RUNTIME_CONFIG_APPLY_FAILED", "message", "Apply failed; not committed",
+                    .body(Map.of(ERROR, "RUNTIME_CONFIG_APPLY_FAILED", MESSAGE, "Apply failed; not committed",
                             "detail", java.util.Objects.toString(e.getMessage(), "Unknown failure")));
         }
     }

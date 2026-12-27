@@ -26,13 +26,13 @@ class LogicalProviderTransitionTest {
         final ReplicaSlots slots = new ReplicaSlots();
         public String endpointUrl() { return "http://proxy/invoke"; }
         public void updateBackends(List<String> urls) { slots.update(urls.stream().collect(Collectors.toMap(url -> url, url -> "inc:" + url))); }
-        @Override public void enablePhysicalSlots() { }
+        @Override public void enablePhysicalSlots() { /* always on here */ }
         @Override public boolean backendReady(String id) { return slots.routable(id); }
         @Override public void beginDrain(String id) { slots.beginDrain(id); }
         @Override public boolean awaitDrained(String id, Duration timeout) { return slots.drained(id); }
         @Override public ReplicaSlots.QuiesceToken beginQuiesce() { return slots.beginQuiesce(); }
         @Override public boolean resumeRetained(ReplicaSlots.QuiesceToken token, String epoch) { return slots.resumeRetained(token, epoch); }
-        public void close() { }
+        public void close() { /* holds no resource */ }
     }
 
     @Test
