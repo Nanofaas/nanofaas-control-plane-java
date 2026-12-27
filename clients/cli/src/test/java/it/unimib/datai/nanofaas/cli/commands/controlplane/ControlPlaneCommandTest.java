@@ -134,4 +134,36 @@ class ControlPlaneCommandTest {
                 .contains("\"buildMetadata\":true")
                 .contains("\"metadata\":null");
     }
+
+    @Test
+    void metricsAsksForTheNamesAndLabelsAndPrintsTheAnswer() throws Exception {
+        String rows = "{\"labels\":{\"function\":\"a b\"},\"names\":[\"x_total\",\"y\"],\"rows\":[]}";
+        server.enqueue(new MockResponse().setResponseCode(200).setBody(rows));
+
+        CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(NanofaasCli.commandLine(),
+                "--endpoint", server.url("/").toString(), "control-plane", "metrics",
+                "--name", "x_total", "--name", "y", "--label", "function=a b", "--period", "5m", "--step", "30s");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).isEqualTo(rows + System.lineSeparator());
+        assertThat(server.takeRequest().getPath())
+                .isEqualTo("/v1/metrics?name=x_total&name=y&function=a%20b&period=5m&step=30s");
+    }
+
+    @Test
+    void metricsLeavesThePeriodAndTheStepToTheControlPlane() throws Exception {
+        server.enqueue(new MockResponse().setResponseCode(200).setBody("{}"));
+
+        CliTestSupport.executeAndCaptureStdout(NanofaasCli.commandLine(),
+                "--endpoint", server.url("/").toString(), "control-plane", "metrics", "--name", "x_total");
+
+        assertThat(server.takeRequest().getPath()).isEqualTo("/v1/metrics?name=x_total");
+    }
+
+    @Test
+    void metricsNeedsAName() {
+        assertThat(CliTestSupport.executeAndCaptureStdout(NanofaasCli.commandLine(),
+                "--endpoint", server.url("/").toString(), "control-plane", "metrics").exitCode()).isEqualTo(2);
+        assertThat(server.getRequestCount()).isZero();
+    }
 }

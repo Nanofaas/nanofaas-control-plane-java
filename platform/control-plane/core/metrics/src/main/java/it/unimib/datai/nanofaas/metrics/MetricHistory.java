@@ -78,7 +78,7 @@ public final class MetricHistory {
     private boolean full;
 
     /** Ticks only grow: one that is not after the last is ignored, so the past never changes. */
-    synchronized void record(long tick, Map<Series, Sample> samples, Map<String, Configuration> functionsNow) {
+    public synchronized void record(long tick, Map<Series, Sample> samples, Map<String, Configuration> functionsNow) {
         if (tick <= last) {
             return;
         }
