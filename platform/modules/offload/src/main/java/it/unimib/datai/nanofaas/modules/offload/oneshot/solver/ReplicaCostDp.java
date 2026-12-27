@@ -5,7 +5,9 @@ import java.util.Arrays;
 /** Multi-choice integer knapsack with exact GCD compression and stable reference tie order. */
 final class ReplicaCostDp {
     record Result(int[] choices, double objective) {}
-    static Result minimize(double[][] costs, long[] memory, long ram, long gcd, LocalReplicaSolver.Work work) {
+
+    static Result minimize(
+            double[][] costs, long[] memory, long ram, long gcd, LocalReplicaSolver.Work work) {
         int budget = Math.toIntExact(ram / gcd);
         double[] previous = new double[budget + 1]; // Zero initializes every slack budget.
         double[] next = new double[budget + 1];
@@ -21,12 +23,19 @@ final class ReplicaCostDp {
                     work.visited++;
                     double prior = previous[b - (int) (r * weight)];
                     double candidate = prior + costs[f][r];
-                    if (Double.isFinite(prior) && Double.isFinite(costs[f][r]) && !Double.isFinite(candidate))
+                    if (Double.isFinite(prior)
+                            && Double.isFinite(costs[f][r])
+                            && !Double.isFinite(candidate))
                         throw new IllegalArgumentException("objective sum exceeds finite range");
-                    if (candidate < next[b]) { next[b] = candidate; choices[f][b] = r; }
+                    if (candidate < next[b]) {
+                        next[b] = candidate;
+                        choices[f][b] = r;
+                    }
                 }
             }
-            double[] swap = previous; previous = next; next = swap;
+            double[] swap = previous;
+            previous = next;
+            next = swap;
         }
         int best = 0;
         for (int b = 1; b <= budget; b++) if (previous[b] < previous[best]) best = b;
