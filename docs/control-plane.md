@@ -236,6 +236,14 @@ exists. Two different declarations of the same metric stop the startup.
 `DeclaredMetricsTest` fails when a metric present after a call has no level.
 See [observability](observability.md) for the profiles and the settings.
 
+A deployment provider that can measure its replicas implements
+`FunctionUsageSource` of `:deployment-provider-api` next to
+`ManagedDeploymentProvider`. It returns the CPU seconds and the memory of each
+replica, or says why it cannot. `FunctionUsageProducer` in `:metrics` adds them up,
+publishes the `function_cpu_*` and `function_memory_*` metrics and is the only
+caller. `usage` must not change anything and must return within the timeout it is
+given.
+
 ### Workload metrics
 
 Whichever strategy module(s) are selected, `SchedulerConfiguration` publishes

@@ -129,6 +129,76 @@ The four common per-function workload gauges above have one provider,
 selected. Dashboards, HPA rules, and autoscaling should use those names
 independently of the selected queue module.
 
+### CPU and memory of functions
+
+What the replicas of a managed function use, added up by the control plane. All
+six are `advanced`:
+
+| Metric | Meaning |
+|---|---|
+| `function_cpu_seconds_total{function}` | CPU time used by all replicas, also by those already gone |
+| `function_memory_working_set_bytes{function}` | Memory in use, without the file cache the kernel can drop |
+| `function_memory_working_set_max_bytes{function}` | The same, for the replica that uses most |
+| `function_replicas_measured{function}` | Replicas that were read |
+| `function_cpu_limit_cores{function}` | CPU limit of one replica, absent when there is none |
+| `function_memory_limit_bytes{function}` | Memory limit of one replica, absent when there is none |
+
+The control plane asks the deployment provider every 15 seconds, and only when at
+least one of the six is shown to Prometheus or kept in the history below. When a
+replica cannot be read, memory becomes `NaN` and the CPU counter stays where it
+was; the next complete reading includes what was missed. The log names the reason
+once.
+
+`container-deployment-provider` reads them from Docker, with both of its runtime
+adapters. The other providers do not report them yet: the control plane logs it
+once and `function_replicas_measured` stays at 0.
+
+CPU counts from the first reading after the control plane started, so a replica it
+finds already running adds all its past CPU once. Use `rate` or the rows below, not
+the bare total.
+
+### The last ten minutes over HTTP
+
+The control plane can keep the last ten minutes of chosen metrics and give them as
+rows, for a model or a script that has no Prometheus. Name them as Prometheus
+exposes them; nothing is kept by default:
+
+```yaml
+nanofaas:
+  metrics:
+    keep: [function_cpu_seconds_total, function_memory_working_set_bytes, function_success_total]
+```
+
+`NANOFAAS_METRICS_KEEP` takes the same list, separated by commas. The profile does
+not matter: a metric can be kept and still be hidden from Prometheus.
+
+```bash
+curl "localhost:8080/v1/metrics?name=function_cpu_seconds_total&name=function_success_total&function=word-stats"
+nanofaas control-plane metrics --name function_cpu_seconds_total --name function_success_total \
+  --label function=word-stats --period 5m --step 15s
+```
+
+- `name` is repeated for each column, up to 20. `period` (default and maximum `10m`)
+  and `step` (default `15s`) are seconds or minutes. The history is read every five
+  seconds, so `step` is a multiple of `5s`, or of `15s` when one column is the CPU or
+  memory of a function.
+- Every other parameter is a label. Labels that match exactly win, so
+  `sync_queue_depth` without `function` is the total. Labels that match several
+  series are refused.
+- In each row, a counter is the increase between `from` and `to`; any other metric is
+  its value at `to`. Rows end at multiples of `step`, so all columns of a row describe
+  the same interval.
+- `null` means unknown: a reading failed, or the metric did not exist yet. It never
+  means zero.
+- `configurationChanged` is `true` when the function, its CPU limit or its memory
+  limit changed inside the interval. Leave those rows out when fitting a model.
+
+The history is in memory and restarts with the control plane. It holds up to 5000
+series, about 10 MB; the log says when more are asked for.
+
+`scripts/function_usage_check.py` compares these numbers with the cgroup of a real
+container.
+
 ### Sync Queue Metrics
 
 - sync_queue_depth (`function=""` for the global series, function name otherwise)
