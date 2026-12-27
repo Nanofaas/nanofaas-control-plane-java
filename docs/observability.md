@@ -153,9 +153,9 @@ once.
 adapters. The other providers do not report them yet: the control plane logs it
 once and `function_replicas_measured` stays at 0.
 
-CPU counts from the first reading after the control plane started, so a replica it
-finds already running adds all its past CPU once. Use `rate` or the rows below, not
-the bare total.
+CPU counts from the first reading of a function after the control plane started.
+What its replicas had used before is left out, so a restart does not look like a peak
+to Prometheus. A replica that appears later counts in full.
 
 ### The last ten minutes over HTTP
 
@@ -182,16 +182,19 @@ nanofaas control-plane metrics --name function_cpu_seconds_total --name function
   and `step` (default `15s`) are seconds or minutes. The history is read every five
   seconds, so `step` is a multiple of `5s`, or of `15s` when one column is the CPU or
   memory of a function.
-- Every other parameter is a label. Labels that match exactly win, so
+- Every other parameter is a label, so labels called `name`, `period` or `step`
+  cannot be asked for. Labels that match exactly win, so
   `sync_queue_depth` without `function` is the total. Labels that match several
   series are refused.
 - In each row, a counter is the increase between `from` and `to`; any other metric is
   its value at `to`. Rows end at multiples of `step`, so all columns of a row describe
   the same interval.
-- `null` means unknown: a reading failed, or the metric did not exist yet. It never
-  means zero.
-- `configurationChanged` is `true` when the function, its CPU limit or its memory
-  limit changed inside the interval. Leave those rows out when fitting a model.
+- `null` means unknown: a reading failed or came more than 0.75 seconds late, or no
+  series of that name has the labels asked for. It never means zero.
+- `configurationChanged` is `true` when the function was registered again, or its
+  image, environment, concurrency settings, CPU limit or memory limit changed inside
+  the interval. Leave those rows out when fitting a model. Replicas are replaced
+  while a new image rolls out, so the rows right after it may still mix the two.
 
 The history is in memory and restarts with the control plane. It holds up to 5000
 series, about 10 MB; the log says when more are asked for.

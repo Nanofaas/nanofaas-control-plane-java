@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -67,7 +68,9 @@ class FunctionUsageProducerTest {
 
     @Test
     void replicasAreAddedUp() {
-        answers.put("f", available(used("a", 1.5, 100), used("b", 2, 300)));
+        answers.put("f", available(used("a", 1, 100), used("b", 0.5, 300)));
+        read("f");
+        answers.put("f", available(used("a", 1.5, 100), used("b", 3.5, 300)));
 
         assertThat(read("f")).isEqualTo(Map.of(CPU, new Sample(3.5, true), MEMORY, new Sample(400, false),
                 MEMORY_MAX, new Sample(300, false), MEASURED, new Sample(2, false),
@@ -76,28 +79,39 @@ class FunctionUsageProducerTest {
                 CPU_LIMIT, 0.5, MEMORY_LIMIT, 256.0 * 1024 * 1024));
     }
 
+    /** After a restart Prometheus would add up again what the replicas still running had used before. */
+    @Test
+    void whatWasUsedBeforeTheFirstReadingIsNotCounted() {
+        answers.put("f", available(used("a", 1010, 1)));
+        assertThat(cpu("f")).isZero();
+        answers.put("f", available(used("a", 1025, 1), used("b", 2, 1)));
+        assertThat(cpu("f")).isEqualTo(17);
+    }
+
     @Test
     void theTotalNeverGoesDown() {
         answers.put("f", available(used("a", 10, 1), used("b", 5, 1)));
-        assertThat(cpu("f")).isEqualTo(15);
+        assertThat(cpu("f")).isZero();
         // b restarted, c is new, a went on.
         answers.put("f", available(used("a", 11, 1), used("b", 2, 1), used("c", 4, 1)));
-        assertThat(cpu("f")).isEqualTo(15 + 1 + 2 + 4);
+        assertThat(cpu("f")).isEqualTo(1 + 2 + 4);
         // a is gone.
         answers.put("f", available(used("b", 3, 1), used("c", 4, 1)));
-        assertThat(cpu("f")).isEqualTo(23);
+        assertThat(cpu("f")).isEqualTo(8);
         answers.put("f", available());
-        assertThat(cpu("f")).isEqualTo(23);
+        assertThat(cpu("f")).isEqualTo(8);
     }
 
     @Test
     void aFunctionScaledToZeroUsesNoMemory() {
+        answers.put("f", available(used("a", 4, 700)));
+        read("f");
         answers.put("f", available(used("a", 10, 700)));
         read("f");
         answers.put("f", available());
 
         assertThat(read("f")).containsEntry(MEMORY, new Sample(0, false)).containsEntry(MEMORY_MAX, new Sample(0, false))
-                .containsEntry(MEASURED, new Sample(0, false)).containsEntry(CPU, new Sample(10, true));
+                .containsEntry(MEASURED, new Sample(0, false)).containsEntry(CPU, new Sample(6, true));
     }
 
     @Test
@@ -107,15 +121,15 @@ class FunctionUsageProducerTest {
 
         answers.put("f", new FunctionUsage(Status.PARTIAL, "b is not running", List.of(used("a", 12, 700))));
         assertThat(read("f")).containsOnlyKeys(CPU_LIMIT, MEMORY_LIMIT);
-        assertThat(published("f")).containsEntry(CPU, 20.0).containsEntry(MEASURED, 1.0)
+        assertThat(published("f")).containsEntry(CPU, 0.0).containsEntry(MEASURED, 1.0)
                 .containsEntry(MEMORY, Double.NaN).containsEntry(MEMORY_MAX, Double.NaN);
 
         answers.put("f", FunctionUsage.unavailable("Docker is down"));
         assertThat(read("f")).containsOnlyKeys(CPU_LIMIT, MEMORY_LIMIT);
-        assertThat(published("f")).containsEntry(CPU, 20.0).containsEntry(MEASURED, 0.0);
+        assertThat(published("f")).containsEntry(CPU, 0.0).containsEntry(MEASURED, 0.0);
 
         answers.put("f", available(used("a", 15, 700), used("b", 11, 700)));
-        assertThat(cpu("f")).isEqualTo(26);
+        assertThat(cpu("f")).isEqualTo(6);
     }
 
     @Test
@@ -201,6 +215,19 @@ class FunctionUsageProducerTest {
             assertThat(calls).isEqualTo(Map.of("f", 3, "stuck", 1));
             release.countDown();
         }
+    }
+
+    /** The total is right whenever it is read, but a row says exactly from when to when. */
+    @Test
+    void aSlowAnswerIsPublishedAndNotKept() {
+        try (var slow = new FunctionUsageProducer(registry, () -> functions, Map.of("docker", (_, _) -> {
+            LockSupport.parkNanos(Duration.ofMillis(900).toNanos());
+            return available(used("a", 1, 5));
+        }))) {
+            assertThat(slow.read()).containsOnlyKeys(new Series(CPU_LIMIT, Map.of("function", "f")),
+                    new Series(MEMORY_LIMIT, Map.of("function", "f")));
+        }
+        assertThat(published("f")).containsEntry(CPU, 0.0).containsEntry(MEMORY, 5.0).containsEntry(MEASURED, 1.0);
     }
 
     @Test

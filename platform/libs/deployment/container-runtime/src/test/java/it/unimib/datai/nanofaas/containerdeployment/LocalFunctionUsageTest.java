@@ -25,6 +25,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -108,7 +109,16 @@ class LocalFunctionUsageTest {
     void aBlockedReadingIsLeftBehindAndNotRepeated() {
         provision(2);
         doAnswer(call -> {
-            release.await();
+            // A runtime that does not listen to interruptions either.
+            boolean waiting = true;
+            while (waiting) {
+                try {
+                    release.await();
+                    waiting = false;
+                } catch (InterruptedException ignored) {
+                    // Keeps waiting.
+                }
+            }
             return used(call.getArgument(0));
         }).when(adapter).usage("nanofaas-echo-r2");
 
@@ -121,6 +131,20 @@ class LocalFunctionUsageTest {
         verify(adapter, times(1)).usage("nanofaas-echo-r2");
 
         release.countDown();
+        await().untilAsserted(() -> assertThat(provider.usage("echo", LONG).status()).isEqualTo(Status.AVAILABLE));
+    }
+
+    /** Sixteen readings that never end would stop every other one. */
+    @Test
+    void aLateReadingIsInterrupted() {
+        provision(1);
+        doAnswer(call -> {
+            release.await();
+            return used(call.getArgument(0));
+        }).when(adapter).usage("nanofaas-echo-r1");
+        assertThat(provider.usage("echo", SHORT).status()).isEqualTo(Status.UNAVAILABLE);
+
+        doReturn(used("nanofaas-echo-r1")).when(adapter).usage("nanofaas-echo-r1");
         await().untilAsserted(() -> assertThat(provider.usage("echo", LONG).status()).isEqualTo(Status.AVAILABLE));
     }
 

@@ -570,7 +570,7 @@ components:
                 description: Version of the function. Absent for a metric of no function.
               configurationChanged:
                 type: boolean
-                description: The version or the limits of the function changed inside this row.
+                description: The version of the function, its limits, image, environment or concurrency settings changed inside this row.
               values:
                 type: array
                 description: One value for each name, in the same order. Null is unknown, not zero.

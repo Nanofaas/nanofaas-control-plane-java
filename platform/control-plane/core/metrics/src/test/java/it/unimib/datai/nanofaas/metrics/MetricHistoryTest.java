@@ -25,7 +25,7 @@ class MetricHistoryTest {
     /** A multiple of 120 ticks, so every step used here starts on it. */
     private static final long T = 120_000;
     private static final Map<String, String> F = Map.of("function", "f");
-    private static final Configuration V1 = new Configuration(1, new BigDecimal("0.5"), 256);
+    private static final Configuration V1 = new Configuration(1, new BigDecimal("0.5"), 256, "image:1");
 
     private final MetricHistory history = new MetricHistory();
 
@@ -75,7 +75,7 @@ class MetricHistoryTest {
     @Test
     void valuesOfTwoVersionsAreNeverSubtracted() {
         calls(T, 10);
-        record(T + 1, new Sample(500, true), new Configuration(2, V1.cpuLimit(), V1.memoryLimitMiB()));
+        record(T + 1, new Sample(500, true), new Configuration(2, V1.cpuLimit(), V1.memoryLimitMiB(), "image:1"));
         var row = history.rows(List.of("calls_total"), F, ofMinutes(10), ofSeconds(5)).getFirst();
         assertThat(row.values()).containsOnlyNulls();
         assertThat(row.configurationChanged()).isTrue();
@@ -95,7 +95,7 @@ class MetricHistoryTest {
     @Test
     void limitsChangedAtAnyMomentAreReportedAndTheValuesKept() {
         calls(T, 10);
-        record(T + 1, new Sample(12, true), new Configuration(1, new BigDecimal("2"), 256));
+        record(T + 1, new Sample(12, true), new Configuration(1, new BigDecimal("2"), 256, "image:1"));
         calls(T + 3, 16);
         calls(T + 6, 20);
         var rows = history.rows(List.of("calls_total"), F, ofMinutes(10), ofSeconds(15));
@@ -104,9 +104,18 @@ class MetricHistoryTest {
     }
 
     @Test
+    void aNewImageIsAChangeEvenIfTheFunctionIsTheSame() {
+        calls(T, 10);
+        record(T + 1, new Sample(12, true), new Configuration(1, V1.cpuLimit(), V1.memoryLimitMiB(), "image:2"));
+        var row = history.rows(List.of("calls_total"), F, ofMinutes(10), ofSeconds(5)).getFirst();
+        assertThat(row.configurationChanged()).isTrue();
+        assertThat(row.values()).containsExactly(2.0);
+    }
+
+    @Test
     void theSameLimitWrittenInAnotherWayIsNotAChange() {
         calls(T, 1);
-        record(T + 1, new Sample(2, true), new Configuration(1, new BigDecimal("0.50"), 256));
+        record(T + 1, new Sample(2, true), new Configuration(1, new BigDecimal("0.50"), 256, "image:1"));
         assertThat(history.rows(List.of("calls_total"), F, ofMinutes(10), ofSeconds(5)).getFirst().configurationChanged())
                 .isFalse();
     }
@@ -134,6 +143,16 @@ class MetricHistoryTest {
         calls(T, 99);
         calls(T + 2, 25);
         assertThat(values(history.rows(List.of("calls_total"), F, ofMinutes(10), ofSeconds(5)))).containsExactly(10.0, 5.0);
+    }
+
+    /** Otherwise a clock corrected by an hour would stop the history for an hour. */
+    @Test
+    void aClockSetBackBeyondTheHistoryStartsItAgain() {
+        calls(T, 10);
+        calls(T + 1, 20);
+        calls(T - 120, 30);
+        calls(T - 119, 37);
+        assertThat(values(history.rows(List.of("calls_total"), F, ofMinutes(10), ofSeconds(5)))).containsExactly(7.0);
     }
 
     @Test

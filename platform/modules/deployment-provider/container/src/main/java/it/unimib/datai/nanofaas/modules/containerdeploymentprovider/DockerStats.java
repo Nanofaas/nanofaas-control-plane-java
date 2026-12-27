@@ -32,7 +32,7 @@ final class DockerStats {
             // Version 1 of cgroups also has an inactive_file, without the children of the container.
             JsonNode cache = detail.path(detail.has("total_inactive_file") ? "total_inactive_file" : "inactive_file");
             if (!cpu.canConvertToLong() || !memory.canConvertToLong() || !cache.canConvertToLong()) {
-                throw new IllegalStateException(body.path("message").asString("it is not running"));
+                throw new IllegalStateException(body.path("message").asString("it is not running, or its API gives no memory statistics"));
             }
             return new ReplicaUsage(body.path("id").asString(containerName), Instant.parse(body.path("read").asString("")),
                     cpu.asLong() / NANOS, Math.max(0, memory.asLong() - cache.asLong()));

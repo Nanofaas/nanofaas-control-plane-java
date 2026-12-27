@@ -53,8 +53,8 @@ public final class MetricSampler implements AutoCloseable {
     private void run() {
         long tick = clock.millis() / TICK_MILLIS;
         try {
-            // A timer may fire just before its tick: the previous one has its reading already.
-            if (tick != last) {
+            // A timer may fire just before its tick, or long after it when the computer was suspended.
+            if (tick != last && clock.millis() % TICK_MILLIS <= MetricHistory.LATE.toMillis()) {
                 last = tick;
                 Map<String, Configuration> registered = functions.get();
                 var samples = new HashMap<>(readings.get());

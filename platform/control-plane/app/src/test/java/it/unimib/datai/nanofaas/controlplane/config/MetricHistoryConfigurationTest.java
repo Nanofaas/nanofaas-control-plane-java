@@ -5,6 +5,8 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
 import it.unimib.datai.nanofaas.metrics.MetricHistory;
 import it.unimib.datai.nanofaas.metrics.MetricSampler;
@@ -88,6 +90,26 @@ class MetricHistoryConfigurationTest {
         void nothingRuns() {
             assertThat(threads(sampler)).isZero();
         }
+    }
+
+    @Test
+    void whatChangesHowAFunctionPerformsIsAnotherConfiguration() {
+        var generations = new FunctionCapacityRegistry();
+        generations.register("f", 4);
+        var before = configuration(generations, spec("image:1", 4, 1000));
+        assertThat(configuration(generations, spec("image:1", 4, 9000))).isEqualTo(before);
+        assertThat(configuration(generations, spec("image:2", 4, 1000))).isNotEqualTo(before);
+        assertThat(configuration(generations, spec("image:1", 8, 1000))).isNotEqualTo(before);
+    }
+
+    private static MetricHistory.Configuration configuration(FunctionCapacityRegistry generations, FunctionSpec spec) {
+        return MetricHistoryConfiguration.configurations(() -> List.of(RegisteredFunction.nonManaged(spec)), generations)
+                .get("f");
+    }
+
+    private static FunctionSpec spec(String image, int concurrency, int timeoutMs) {
+        return new FunctionSpec("f", image, null, Map.of(), null, timeoutMs, concurrency, 10, 0, "http://f",
+                ExecutionMode.EXTERNAL, null, null, null);
     }
 
     @ParameterizedTest

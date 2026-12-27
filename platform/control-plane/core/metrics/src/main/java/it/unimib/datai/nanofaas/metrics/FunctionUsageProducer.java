@@ -56,7 +56,7 @@ public final class FunctionUsageProducer implements AutoCloseable {
     private static final class Usage {
         private final Map<String, Meter> meters = new HashMap<>();
         private Map<String, Double> cpuByReplica = Map.of();
-        private Future<FunctionUsage> running;
+        private Future<Answer> running;
         private boolean failing;
         private volatile double cpuSeconds = Double.NaN;
         private volatile double memory = Double.NaN;
@@ -65,6 +65,8 @@ public final class FunctionUsageProducer implements AutoCloseable {
         private volatile double cpuLimit = Double.NaN;
         private volatile double memoryLimit = Double.NaN;
     }
+
+    private record Answer(FunctionUsage usage, long endedAt) { }
 
     private final MeterRegistry registry;
     private final FunctionCatalogView functions;
@@ -96,11 +98,13 @@ public final class FunctionUsageProducer implements AutoCloseable {
     }
 
     /**
-     * Reads every function, publishes the result and returns the readings that can be trusted. One
-     * thread calls it, and it answers within the timeout whatever the backends do.
+     * Reads every function, publishes the result and returns what belongs in the history: complete
+     * readings that ended soon enough to be of this moment. One thread calls it, and it answers
+     * within the timeout whatever the backends do.
      */
     public Map<Series, Sample> read() {
-        long deadline = System.nanoTime() + timeout.toNanos();
+        long started = System.nanoTime();
+        long deadline = started + timeout.toNanos();
         var managed = new LinkedHashMap<String, RegisteredFunction>();
         for (RegisteredFunction function : functions.listRegistered()) {
             function.managedDeploymentTarget().ifPresent(target -> {
@@ -119,7 +123,9 @@ public final class FunctionUsageProducer implements AutoCloseable {
         var samples = new HashMap<Series, Sample>();
         managed.forEach((name, function) -> {
             Usage usage = usages.get(name);
-            boolean known = update(usage, name, answer(usage, deadline));
+            Answer answer = answer(usage, deadline);
+            boolean known = update(usage, name, answer == null ? null : answer.usage())
+                    && answer.endedAt() - started <= MetricHistory.LATE.toNanos();
             var resources = function.effectiveSpec().resources();
             ResourceQuantity limits = resources == null ? null : resources.limits();
             usage.cpuLimit = limits == null || limits.cpu() == null ? Double.NaN : limits.cpu().doubleValue();
@@ -151,25 +157,31 @@ public final class FunctionUsageProducer implements AutoCloseable {
                 log.warn("The backend {} does not report the CPU and memory of its functions", backend);
             }
         } else if (usage.running == null || usage.running.isDone()) {
-            usage.running = executor.submit(() ->
-                    source.usage(function, Duration.ofNanos(Math.max(0, deadline - System.nanoTime()))));
+            usage.running = executor.submit(() -> {
+                var left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
+                return new Answer(source.usage(function, left), System.nanoTime());
+            });
         }
     }
 
-    private FunctionUsage answer(Usage usage, long deadline) {
+    private Answer answer(Usage usage, long deadline) {
         if (usage.running == null) {
             return null;
         }
         try {
             return usage.running.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException late) {
-            return FunctionUsage.unavailable("no answer in " + timeout.toMillis() + " ms");
+            return failed("no answer in " + timeout.toMillis() + " ms");
         } catch (ExecutionException failure) {
-            return FunctionUsage.unavailable(String.valueOf(failure.getCause()));
+            return failed(String.valueOf(failure.getCause()));
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
-            return FunctionUsage.unavailable("the control plane is stopping");
+            return failed("the control plane is stopping");
         }
+    }
+
+    private static Answer failed(String reason) {
+        return new Answer(FunctionUsage.unavailable(reason), 0);
     }
 
     /** Whether the whole function was measured. */
@@ -186,12 +198,15 @@ public final class FunctionUsageProducer implements AutoCloseable {
             return false;
         }
         usage.failing = false;
-        double total = Double.isNaN(usage.cpuSeconds) ? 0 : usage.cpuSeconds;
+        // The first reading is where counting starts. Adding what running replicas had used before
+        // would make Prometheus see it all again after every restart of the control plane.
+        boolean first = Double.isNaN(usage.cpuSeconds);
+        double total = first ? 0 : usage.cpuSeconds;
         var cpuByReplica = new HashMap<String, Double>();
         long memory = 0;
         long memoryMax = 0;
         for (ReplicaUsage replica : answer.replicas()) {
-            double before = usage.cpuByReplica.getOrDefault(replica.replicaId(), 0.0);
+            double before = usage.cpuByReplica.getOrDefault(replica.replicaId(), first ? replica.cpuSeconds() : 0.0);
             // A replica that restarted counts from zero again.
             total += replica.cpuSeconds() >= before ? replica.cpuSeconds() - before : replica.cpuSeconds();
             cpuByReplica.put(replica.replicaId(), replica.cpuSeconds());

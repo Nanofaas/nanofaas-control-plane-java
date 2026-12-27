@@ -38,7 +38,7 @@ public class MetricsController {
     @GetMapping("/v1/metrics")
     public MetricsResponse metrics(@RequestParam MultiValueMap<String, String> query) {
         List<String> names = query.getOrDefault("name", List.of());
-        if (names.isEmpty() || names.size() > MAX_NAMES) {
+        if (names.isEmpty() || names.size() > MAX_NAMES || names.contains(null)) {
             throw new ServerWebInputException("name must be given from 1 to " + MAX_NAMES + " times");
         }
         for (String name : names) {

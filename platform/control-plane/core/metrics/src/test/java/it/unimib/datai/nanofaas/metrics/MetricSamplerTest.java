@@ -66,9 +66,21 @@ class MetricSamplerTest {
         sampler.start();
         fire(T.plusSeconds(5));
         fire(T.plusSeconds(10));
-        fire(T.plusSeconds(21));
+        fire(T.plusSeconds(20).plusMillis(500));
         fire(T.plusSeconds(25));
         assertThat(rows()).containsExactly(10.0, null, null, 10.0);
+    }
+
+    /** Its values would be those of another moment: a row would cover less time than it says. */
+    @Test
+    void aTickReachedTooLateIsSkipped() {
+        sampler.start();
+        fire(T.plusSeconds(5));
+        fire(T.plusSeconds(10).plusMillis(900));
+        assertThat(calls).hasValue(10);
+        assertThat(timer.delays).endsWith(4100L);
+        fire(T.plusSeconds(15));
+        assertThat(rows()).containsExactly(null, null);
     }
 
     @Test

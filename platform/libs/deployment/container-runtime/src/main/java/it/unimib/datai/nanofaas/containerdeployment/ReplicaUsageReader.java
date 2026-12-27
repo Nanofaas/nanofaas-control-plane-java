@@ -34,7 +34,7 @@ final class ReplicaUsageReader implements AutoCloseable {
         executor.allowCoreThreadTimeOut(true);
     }
 
-    /** A late reading is left to end by itself, and its container is not read again before. */
+    /** A late reading is interrupted, and its container is not read again before it has ended. */
     FunctionUsage read(List<String> containers, Duration timeout) {
         long deadline = System.nanoTime() + timeout.toNanos();
         String reason = null;
@@ -57,6 +57,7 @@ final class ReplicaUsageReader implements AutoCloseable {
             try {
                 read.add(usage.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS));
             } catch (TimeoutException late) {
+                usage.cancel(true);
                 reason = "the container runtime did not answer in " + timeout.toMillis() + " ms";
             } catch (ExecutionException failure) {
                 reason = String.valueOf(failure.getCause().getMessage());

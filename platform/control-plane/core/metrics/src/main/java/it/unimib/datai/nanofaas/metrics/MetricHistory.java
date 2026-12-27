@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +26,8 @@ public final class MetricHistory {
     public static final Duration TICK = Duration.ofSeconds(5);
     public static final Duration USAGE_TICK = Duration.ofSeconds(15);
     public static final Duration KEPT = Duration.ofMinutes(10);
+    /** A reading later than this belongs to no tick: a row of 15 seconds would be wrong by more than 5%. */
+    static final Duration LATE = Duration.ofMillis(750);
 
     private static final Logger log = LoggerFactory.getLogger(MetricHistory.class);
     private static final String FUNCTION = "function";
@@ -44,8 +45,12 @@ public final class MetricHistory {
 
     public record Sample(double value, boolean counter) { }
 
-    /** What makes two readings of the same function comparable. */
-    public record Configuration(long generation, BigDecimal cpuLimit, Integer memoryLimitMiB) {
+    /**
+     * What makes two readings of the same function comparable.
+     *
+     * @param settings anything else that changes how it performs, such as its image; only compared
+     */
+    public record Configuration(long generation, BigDecimal cpuLimit, Integer memoryLimitMiB, Object settings) {
         public Configuration {
             cpuLimit = cpuLimit == null ? null : cpuLimit.stripTrailingZeros();
         }
@@ -82,8 +87,19 @@ public final class MetricHistory {
     private int size;
     private boolean full;
 
-    /** Ticks only grow: one that is not after the last is ignored, so the past never changes. */
+    /**
+     * Ticks only grow: one that is not after the last is ignored, so the past never changes. Only a
+     * clock set back beyond the whole history starts it again.
+     */
     public synchronized void record(long tick, Map<Series, Sample> samples, Map<String, Configuration> functionsNow) {
+        if (tick <= last - KEPT_TICKS) {
+            log.warn("The clock went back: the metrics history starts again");
+            kept.clear();
+            size = 0;
+            Arrays.fill(ticks, -1);
+            first = -1;
+            last = -1;
+        }
         if (tick <= last) {
             return;
         }

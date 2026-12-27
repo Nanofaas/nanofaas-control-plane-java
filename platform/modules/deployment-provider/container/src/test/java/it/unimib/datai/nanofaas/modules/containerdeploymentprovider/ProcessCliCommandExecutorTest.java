@@ -6,8 +6,10 @@ import org.junit.jupiter.api.condition.OS;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 class ProcessCliCommandExecutorTest {
 
@@ -32,5 +34,23 @@ class ProcessCliCommandExecutorTest {
 
         assertThat(result.exitCode()).isZero();
         assertThat(result.output()).hasSize(262144);
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void run_interruptedLeavesNoChildBehind() throws InterruptedException {
+        ProcessCliCommandExecutor executor = new ProcessCliCommandExecutor(Duration.ofSeconds(30));
+        Thread caller = Thread.ofPlatform().start(() -> executor.run(List.of("sleep", "29")));
+        await().until(() -> sleeping().findAny().isPresent());
+
+        caller.interrupt();
+
+        caller.join(Duration.ofSeconds(5));
+        await().until(() -> sleeping().findAny().isEmpty());
+    }
+
+    private static Stream<ProcessHandle> sleeping() {
+        return ProcessHandle.current().children()
+                .filter(child -> child.info().command().orElse("").endsWith("/sleep"));
     }
 }

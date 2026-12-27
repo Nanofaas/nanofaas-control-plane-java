@@ -65,6 +65,7 @@ class MetricsControllerTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "function=f                                          | name",
+            "name                                                | name",
             "name=function_success_total&name=other_total        | nanofaas.metrics.keep",
             "name=function_success_total&step=7s                 | step",
             "name=function_success_total&step=0s                 | step",
@@ -105,7 +106,7 @@ class MetricsControllerTest {
                 samples.put(new Series("function_dispatch_total", Map.of("function", "word-stats", "path", path)),
                         new Sample(i, true));
             }
-            var limits = new Configuration(7, i < 5 ? BigDecimal.ONE : BigDecimal.TWO, 512);
+            var limits = new Configuration(7, i < 5 ? BigDecimal.ONE : BigDecimal.TWO, 512, "image:1");
             history.record(T + i, samples, Map.of("word-stats", limits));
         }
     }

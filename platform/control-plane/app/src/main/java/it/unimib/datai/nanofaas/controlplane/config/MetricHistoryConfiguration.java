@@ -19,6 +19,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 
 import java.time.InstantSource;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -85,16 +86,19 @@ class MetricHistoryConfiguration {
     }
 
     /** Takes no function lock: one is held for as long as a deployment takes. */
-    private static Map<String, Configuration> configurations(FunctionCatalogView functions,
+    static Map<String, Configuration> configurations(FunctionCatalogView functions,
                                                              FunctionCapacityRegistry generations) {
         var found = new HashMap<String, Configuration>();
         for (RegisteredFunction function : functions.listRegistered()) {
             var generation = generations.activeGeneration(function.name());
             if (generation != null) {
-                var resources = function.effectiveSpec().resources();
-                var limits = resources == null ? null : resources.limits();
+                var spec = function.effectiveSpec();
+                var limits = spec.resources() == null ? null : spec.resources().limits();
+                var scaling = spec.scalingConfig();
+                var settings = Arrays.asList(spec.image(), spec.env(), spec.concurrency(),
+                        scaling == null ? null : scaling.concurrencyControl());
                 found.put(function.name(), new Configuration(generation.id(),
-                        limits == null ? null : limits.cpu(), limits == null ? null : limits.memoryMiB()));
+                        limits == null ? null : limits.cpu(), limits == null ? null : limits.memoryMiB(), settings));
             }
         }
         return found;
