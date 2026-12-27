@@ -173,8 +173,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
     private static double[] solve(double[][] system) {
         int k = system.length;
         for (int col = 0; col < k; col++) {
-            int pivot = col;
-            for (int r = col + 1; r < k; r++) if (Math.abs(system[r][col]) > Math.abs(system[pivot][col])) pivot = r;
+            int pivot = pivot(system, col);
             double[] swap = system[col]; system[col] = system[pivot]; system[pivot] = swap;
             if (system[col][col] == 0) return null;
             for (int r = col + 1; r < k; r++) {
@@ -189,5 +188,11 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
             solution[r] = sum / system[r][r];
         }
         return solution;
+    }
+    /** The row, from the diagonal down, with the largest value in this column. */
+    private static int pivot(double[][] system, int col) {
+        int pivot = col;
+        for (int r = col + 1; r < system.length; r++) if (Math.abs(system[r][col]) > Math.abs(system[pivot][col])) pivot = r;
+        return pivot;
     }
 }

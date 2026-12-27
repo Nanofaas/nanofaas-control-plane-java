@@ -69,7 +69,12 @@ public final class OracleForecastStore implements ForecastSource {
         Instant now = clock.instant();
         if (trace.producedAt().isAfter(now) || Duration.between(trace.producedAt(), now).compareTo(maxAge) > 0)
             return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), PROVIDER, trace.producedAt());
-        List<Entry> rows = value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of());
+        Double average = average(value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of()), query);
+        if (average == null || !Double.isFinite(average)) return missing(query, value);
+        return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), PROVIDER, trace.producedAt());
+    }
+    /** The rate over the whole window, or null when the rows leave a part of it uncovered. */
+    private static Double average(List<Entry> rows, ForecastQuery query) {
         Instant cursor = query.start();
         // Exact: the rows' decimals times their covered nanoseconds, divided once at the end. A sum of
         // double products turned five rows at 0.1 into 0.10000000000000002, which a one-shot epoch
@@ -83,13 +88,9 @@ public final class OracleForecastStore implements ForecastSource {
             weighted = weighted.add(java.math.BigDecimal.valueOf(row.rate())
                     .multiply(java.math.BigDecimal.valueOf(Duration.between(cursor, until).toNanos())));
             cursor = until;
-            if (cursor.equals(query.end())) {
-                double average = weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
-                if (!Double.isFinite(average)) return missing(query, value);
-                return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), PROVIDER, trace.producedAt());
-            }
+            if (cursor.equals(query.end())) return weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
         }
-        return missing(query, value);
+        return null;
     }
     private static ForecastSnapshot missing(ForecastQuery query, Stored value) {
         return new ForecastSnapshot(query, ForecastSnapshot.Status.MISSING, null, value == null ? 0 : value.trace().revision(),

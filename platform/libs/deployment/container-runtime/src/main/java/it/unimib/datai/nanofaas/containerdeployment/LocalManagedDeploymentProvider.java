@@ -716,25 +716,9 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
      * already cleaned up after itself).
      */
     private void addReplicas(FunctionState state, List<Integer> indexes) {
-        record Launch(ReplicaState replica, RuntimeException failure) {}
         List<java.util.concurrent.Future<Launch>> launches = new ArrayList<>();
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int index : indexes) {
-                launches.add(executor.submit(() -> {
-                    ReplicaState replica;
-                    try {
-                        replica = startReplica(state, index);
-                    } catch (RuntimeException startFailure) {
-                        return new Launch(null, startFailure);
-                    }
-                    try {
-                        endpointProbe.awaitReady(replica.baseUrl(), settings.readinessTimeout(), settings.readinessPollInterval());
-                        return new Launch(replica, null);
-                    } catch (RuntimeException notReady) {
-                        return new Launch(replica, notReady);
-                    }
-                }));
-            }
+            for (int index : indexes) launches.add(executor.submit(() -> launch(state, index)));
         }
         RuntimeException firstFailure = null;
         for (int offset = 0; offset < launches.size(); offset++) {
@@ -750,6 +734,24 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
             }
         }
         if (firstFailure != null) throw firstFailure;
+    }
+
+    /** A replica that failed to start is null; one that failed to become ready still has a container. */
+    private record Launch(ReplicaState replica, RuntimeException failure) {}
+
+    private Launch launch(FunctionState state, int index) {
+        ReplicaState replica;
+        try {
+            replica = startReplica(state, index);
+        } catch (RuntimeException startFailure) {
+            return new Launch(null, startFailure);
+        }
+        try {
+            endpointProbe.awaitReady(replica.baseUrl(), settings.readinessTimeout(), settings.readinessPollInterval());
+            return new Launch(replica, null);
+        } catch (RuntimeException notReady) {
+            return new Launch(replica, notReady);
+        }
     }
 
     private static <T> T launchOutcome(java.util.concurrent.Future<T> launch) {

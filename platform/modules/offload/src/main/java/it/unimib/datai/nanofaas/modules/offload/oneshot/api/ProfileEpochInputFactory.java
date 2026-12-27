@@ -145,6 +145,20 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
                 && control.supportsPhysicalReplicaControl(target);
     }
 
+    /** The generation of the registered function, when it is still the one that was measured. */
+    private long measuredGeneration(
+            OneShotSettings settings, ServiceProfileStore.Function measured, RegisteredFunction f) {
+        var name = measured.function();
+        if (f == null) throw new IllegalArgumentException("function missing: " + name);
+        var generation = control.generationOf(f);
+        if (!asMeasured(settings, measured, f)
+                || generation == null
+                || generation.id() != settings.functions().get(name).generation())
+            throw new IllegalArgumentException(
+                    "calibration, resources or replica range incompatible: " + name);
+        return generation.id();
+    }
+
     private EpochInput freeze(
             OneShotSettings settings,
             long revision,
@@ -173,18 +187,11 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
                         .toList()) {
             var name = measured.function();
             var configured = settings.functions().get(name);
-            var f = registered.get(name);
-            if (f == null) throw new IllegalArgumentException("function missing: " + name);
-            var generation = control.generationOf(f);
-            if (!asMeasured(settings, measured, f)
-                    || generation == null
-                    || generation.id() != configured.generation())
-                throw new IllegalArgumentException(
-                        "calibration, resources or replica range incompatible: " + name);
+            long generation = measuredGeneration(settings, measured, registered.get(name));
             ForecastSnapshot forecast = null;
             double rate = 0;
             if (getForecasts) {
-                forecast = forecast(new ForecastQuery(node, name, generation.id(), from, until));
+                forecast = forecast(new ForecastQuery(node, name, generation, from, until));
                 if (forecast.status() == ForecastSnapshot.Status.AVAILABLE) rate = forecast.rate();
                 if (fromOracle(forecast)
                         && oracleRevisions.add(forecast.revision())
@@ -213,8 +220,7 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
                             0));
             ids.put(
                     name,
-                    new AuctionSnapshot.FunctionIdentity(
-                            configured.imageDigest(), generation.id()));
+                    new AuctionSnapshot.FunctionIdentity(configured.imageDigest(), generation));
         }
         return new EpochInput(
                 new LocalProblem(LocalProblem.Model.LSP, settings.memoryCapacityMiB(), functions),
