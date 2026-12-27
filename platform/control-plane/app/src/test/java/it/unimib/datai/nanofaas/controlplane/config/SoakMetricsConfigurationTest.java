@@ -7,6 +7,8 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -32,9 +34,10 @@ class SoakMetricsConfigurationTest {
             .withUserConfiguration(OwnersConfiguration.class, MetricsProfileConfiguration.class,
                     SoakMetricsConfiguration.class);
 
-    @Test
-    void registersRealOwnerValuesOnlyForSoak() {
-        contextRunner.withPropertyValues("nanofaas.metrics.profile=soak").run(context -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"advanced", "soak"})
+    void registersRealOwnerValues(String profile) {
+        contextRunner.withPropertyValues("nanofaas.metrics.profile=" + profile).run(context -> {
             MeterRegistry meters = context.getBean(MeterRegistry.class);
             FunctionCapacityRegistry functions = context.getBean(FunctionCapacityRegistry.class);
             InvocationCapacity invocations = context.getBean(InvocationCapacity.class);
@@ -67,10 +70,9 @@ class SoakMetricsConfigurationTest {
     }
 
     @Test
-    void doesNotRegisterSoakMetricsForDefaultBasicOrAdvancedProfiles() {
+    void doesNotRegisterThemForTheDefaultAndBasicProfiles() {
         assertMetricsAbsent(contextRunner);
         assertMetricsAbsent(contextRunner.withPropertyValues("nanofaas.metrics.profile=basic"));
-        assertMetricsAbsent(contextRunner.withPropertyValues("nanofaas.metrics.profile=advanced"));
     }
 
     private static void assertMetricsAbsent(ApplicationContextRunner runner) {

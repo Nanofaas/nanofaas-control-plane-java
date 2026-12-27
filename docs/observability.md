@@ -13,18 +13,30 @@ picks the levels Prometheus is shown.
 |---|---|
 | `basic` | Production-essential metrics |
 | `advanced` | `basic` plus histograms and detailed operational metrics |
-| `soak` | `basic` plus `advanced` plus the lifecycle-owner gauges below |
+| `soak` | The same as `advanced`. The name stays for the settings that use it |
 
 `basic` keeps every per-function counter, the `function_queue_depth`,
-`function_inFlight` and `function_dispatchable_backlog` gauges, and the
-`function_latency_ms` and `function_e2e_latency_ms` timers (count and sum, no
-histogram). It drops what only `advanced` and `soak` publish: every timer
-histogram, the `function_init_duration_ms`, `function_queue_wait_ms` and
-`function_completion_latency_ms` timers, `function_effective_concurrency`,
-`function_target_inflight_per_pod`, `function_concurrency_controller_mode`,
-`gateway_service_target_load`, the runtime-config meters, and the per-function
-`sync_queue_*` series (the global `function=""` series stay). Queries on those
-return nothing under the default profile.
+`function_inFlight` and `function_dispatchable_backlog` gauges, the
+`gateway_service_target_load` gauge that the rules of the platform chart need,
+and the `function_latency_ms` and `function_e2e_latency_ms` timers (count and
+sum, no histogram). It drops what only `advanced` publishes. Queries on these
+return nothing under the default profile:
+
+- every timer histogram;
+- the `function_init_duration_ms`, `function_queue_wait_ms` and
+  `function_completion_latency_ms` timers;
+- `function_effective_concurrency`, `function_target_inflight_per_pod` and
+  `function_concurrency_controller_mode`;
+- the CPU and memory of functions;
+- the per-function `sync_queue_*` series (the global `function=""` series stay);
+- the ticket totals of the scheduler: `scheduler_pending`, `scheduler_claimed`,
+  `scheduler_submitting` and `scheduler_delayed`;
+- the times and bytes of HTTP requests as Netty measures them:
+  `reactor_netty_http_server_response_time_seconds` and
+  `reactor_netty_http_server_data_*`. `http_server_requests_seconds` times the
+  same requests in every profile; nothing else counts the bytes. To have them
+  under `basic`, start with `--management.metrics.enable.reactor.netty.http.server=true`;
+- the runtime-config meters and the lifecycle-owner gauges below.
 
 #### Choosing single metrics
 
@@ -65,8 +77,9 @@ Timers named `*_ms` are exported by Prometheus in **seconds**, as
 `<name>_seconds_bucket`: `function_latency_ms` is scraped as
 `function_latency_ms_seconds_*`.
 
-Selecting `soak` also enables every `advanced` histogram. Only `soak` shows the
-SOAK gauges: five from the control plane and one from the Java SDK. They are
+The lifecycle-owner gauges tell whether something is retained longer than it
+should. The five of the control plane are `advanced`. The one of the Java SDK is
+published by a function whose own `nanofaas.metrics.profile` is `soak`. They are
 aggregate and unlabelled, so each has cardinality `1` per process.
 
 | Component | Metric | Unit | Authoritative owner | Settlement/release event | Cardinality |
@@ -78,7 +91,7 @@ aggregate and unlabelled, so each has cardinality `1` per process.
 | Control plane | `function_capacity_retired_generations` | generations | Retired and draining generations in `FunctionCapacityRegistry` | A retired generation finishes draining and is released | `1` |
 | Java SDK | `runtime_active_handlers` | handlers | Reserved permits in `HandlerExecutor` | The physical handler task releases its permit in its `finally` block | `1` |
 
-The JavaScript SDK adds no SOAK-specific metrics. NanoLab uses its existing
+The JavaScript SDK adds no `soak`-specific metrics. NanoLab uses its existing
 runtime ownership gauges when that role is present.
 
 - function_queue_depth{function}
@@ -95,6 +108,19 @@ runtime ownership gauges when that role is present.
 - function_queue_wait_ms{function}
 - function_cold_start_total{function}, function_warm_start_total{function}
 - function_init_duration_ms{function} (`advanced`: how long a cold start initialized)
+
+#### Counters that are easy to confuse
+
+| Counter | Counts |
+|---|---|
+| `function_enqueue_total` | Entries into a queue, one more for each retry. An invocation dispatched without a queue is not there |
+| `function_admitted_total{path}` | Invocations accepted, once each, with or without a queue |
+| `function_queue_rejected_total` | Refusals by a full queue, those of a retry included |
+| `function_refused_total{path}` | Invocations refused at admission. A retry that finds the queue full is not there |
+
+`path` is `sync` or `async`. Use `function_admitted_total` and
+`function_refused_total` for what callers experienced, the other two for the work
+of the queue.
 
 #### What the three duration timers actually sample
 

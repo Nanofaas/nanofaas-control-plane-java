@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * outcome/duration meters, all with cardinality bounded by the artefact's own built-in
  * strategies — never by execution id, ticket id or generation.
  */
-@SpringBootTest(classes = ControlPlaneApplication.class)
+@SpringBootTest(classes = ControlPlaneApplication.class, properties = "nanofaas.metrics.profile=advanced")
 class EngineWorkloadMetricsTest {
 
     @Autowired
