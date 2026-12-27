@@ -21,8 +21,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class SoakMetricsConfigurationTest {
-    private static final List<String> SOAK_METRICS = List.of(
+class CapacityMetricsConfigurationTest {
+    private static final List<String> CAPACITY_METRICS = List.of(
             "invocation_execution_reservations",
             "invocation_canonical_input_bytes",
             "execution_waiters_retained",
@@ -32,7 +32,7 @@ class SoakMetricsConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(OwnersConfiguration.class, MetricsProfileConfiguration.class,
-                    SoakMetricsConfiguration.class);
+                    CapacityMetricsConfiguration.class);
 
     @ParameterizedTest
     @ValueSource(strings = {"advanced", "soak"})
@@ -65,7 +65,7 @@ class SoakMetricsConfigurationTest {
             expiryTask.cancel(false);
             expiry.purge();
 
-            SOAK_METRICS.forEach(name -> assertThat(gauge(meters, name)).isZero());
+            CAPACITY_METRICS.forEach(name -> assertThat(gauge(meters, name)).isZero());
         });
     }
 
@@ -78,7 +78,7 @@ class SoakMetricsConfigurationTest {
     private static void assertMetricsAbsent(ApplicationContextRunner runner) {
         runner.run(context -> {
             MeterRegistry meters = context.getBean(MeterRegistry.class);
-            SOAK_METRICS.forEach(name -> assertThat(meters.find(name).meter()).isNull());
+            CAPACITY_METRICS.forEach(name -> assertThat(meters.find(name).meter()).isNull());
         });
     }
 

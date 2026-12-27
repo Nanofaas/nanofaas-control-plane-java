@@ -15,9 +15,9 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 
 @Configuration(proxyBeanMethods = false)
-class SoakMetricsConfiguration {
+class CapacityMetricsConfiguration {
     @Bean
-    static MetricProducer soakMetrics() {
+    static MetricProducer capacityMetrics() {
         return MetricProducer.of(ADVANCED, "invocation_execution_reservations", "invocation_canonical_input_bytes",
                 "execution_waiters_retained", "execution_expiry_queue_depth",
                 "function_capacity_retired_generations");
