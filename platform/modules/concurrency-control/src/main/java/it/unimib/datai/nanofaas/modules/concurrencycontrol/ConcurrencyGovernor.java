@@ -2,23 +2,24 @@ package it.unimib.datai.nanofaas.modules.concurrencycontrol;
 
 import it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
-import it.unimib.datai.nanofaas.executionruntimeapi.FunctionGeneration;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ManagedDeploymentTarget;
 import it.unimib.datai.nanofaas.controlplaneapi.deployment.ReplicaObservation;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
-import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
+import it.unimib.datai.nanofaas.metricsapi.MetricReading;
+import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -38,9 +39,18 @@ import org.springframework.context.SmartLifecycle;
 public final class ConcurrencyGovernor implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(ConcurrencyGovernor.class);
 
+    /** Dispatch to completion. */
+    static final String SERVICE = "function_latency_ms_seconds";
+    /** Admission to outcome, queue waits and retries included. */
+    static final String END_TO_END = "function_e2e_latency_ms_seconds";
+    static final Set<String> READS = Set.of(SERVICE + "_count", SERVICE + "_sum", END_TO_END + "_count", END_TO_END + "_sum");
+
     private final FunctionCatalogView registry;
-    private final InvocationObservations metrics;
-    private final java.util.Map<String, FunctionGeneration> observedGenerations = new java.util.concurrent.ConcurrentHashMap<>();
+    private final MetricReadings readings;
+    /** What the previous cycle read, and this one: only the difference describes the present. */
+    private MetricReading earlier = MetricReading.NONE;
+    private MetricReading latest = MetricReading.NONE;
+    private final java.util.Map<String, Long> observedGenerations = new java.util.concurrent.ConcurrentHashMap<>();
     private final ConcurrencyControlCoordinator coordinator;
     private final ConcurrencyControlProperties properties;
     private final ManagedReplicaControl deploymentCoordinator;
@@ -58,17 +68,17 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
     // two that did belong together are already bundled into one controllers record, and
     // grouping the rest by nothing but arity would make the wiring harder to read.
     @SuppressWarnings("java:S107")
-    public ConcurrencyGovernor(FunctionCatalogView registry,
-                               InvocationObservations metrics,
-                               ConcurrencyControlCoordinator coordinator,
-                               ConcurrencyControlProperties properties,
-                               ManagedReplicaControl deploymentCoordinator,
-                               WorkloadMetricsSource metricsSource,
-                               WorkloadCapacityController capacityController,
-                               ConcurrencyControlMetrics concurrencyMetrics,
-                               SchedulerExecutors schedulerExecutors,
-                               HoltUpdate holt) {
-        this(registry, metrics,
+    ConcurrencyGovernor(FunctionCatalogView registry,
+                        MetricReadings readings,
+                        ConcurrencyControlCoordinator coordinator,
+                        ConcurrencyControlProperties properties,
+                        ManagedReplicaControl deploymentCoordinator,
+                        WorkloadMetricsSource metricsSource,
+                        WorkloadCapacityController capacityController,
+                        ConcurrencyControlMetrics concurrencyMetrics,
+                        SchedulerExecutors schedulerExecutors,
+                        HoltUpdate holt) {
+        this(registry, readings,
                 new ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), holt),
                 properties, deploymentCoordinator, metricsSource, capacityController, concurrencyMetrics,
                 InstantSource.system(), schedulerExecutors);
@@ -79,30 +89,30 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
      * sides — a function is governed by one or the other, never both — and because a constructor
      * long enough to need counting is a constructor whose arguments get swapped.
      */
-    public record ConcurrencyControllers(
+    record ConcurrencyControllers(
             ConcurrencyControlCoordinator perFunction,
             BudgetedConcurrencyController budgeted,
             SojournConcurrencyController sojourn
     ) {
-        public ConcurrencyControllers(
+        ConcurrencyControllers(
                 ConcurrencyControlCoordinator perFunction, BudgetedConcurrencyController budgeted, HoltUpdate holt) {
             this(perFunction, budgeted, new SojournConcurrencyController(holt));
         }
     }
 
     @SuppressWarnings("java:S107")   // see the delegating constructor above
-    public ConcurrencyGovernor(FunctionCatalogView registry,
-                               InvocationObservations metrics,
-                               ConcurrencyControllers controllers,
-                               ConcurrencyControlProperties properties,
-                               ManagedReplicaControl deploymentCoordinator,
-                               WorkloadMetricsSource metricsSource,
-                               WorkloadCapacityController capacityController,
-                               ConcurrencyControlMetrics concurrencyMetrics,
-                               InstantSource clock,
-                               SchedulerExecutors schedulerExecutors) {
+    ConcurrencyGovernor(FunctionCatalogView registry,
+                        MetricReadings readings,
+                        ConcurrencyControllers controllers,
+                        ConcurrencyControlProperties properties,
+                        ManagedReplicaControl deploymentCoordinator,
+                        WorkloadMetricsSource metricsSource,
+                        WorkloadCapacityController capacityController,
+                        ConcurrencyControlMetrics concurrencyMetrics,
+                        InstantSource clock,
+                        SchedulerExecutors schedulerExecutors) {
         this.registry = registry;
-        this.metrics = metrics;
+        this.readings = readings;
         this.coordinator = controllers.perFunction();
         this.budgetedController = controllers.budgeted();
         this.sojournController = controllers.sojourn();
@@ -157,6 +167,8 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
     synchronized void governLoop() {
         try {
             long now = clock.millis();
+            earlier = latest;
+            latest = readings.now(READS);
             List<BudgetedConcurrencyController.FunctionObservation> budgeted = new ArrayList<>();
             for (RegisteredFunction registeredFunction : registry.listRegistered()) {
                 switch (modeOf(registeredFunction.spec())) {
@@ -164,7 +176,7 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
                     // Routed here rather than through the coordinator because it is the one
                     // controller that reads the end-to-end timer, and widening the coordinator's
                     // signature for it would hand every other mode an input it must ignore.
-                    case SOJOURN -> governSojourn(registeredFunction, now);
+                    case SOJOURN -> governSojourn(registeredFunction);
                     default -> govern(registeredFunction, now);
                 }
             }
@@ -172,7 +184,7 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
             // respected by a decision taken one function at a time.
             if (!budgeted.isEmpty()) {
                 budgetedController.apply(
-                        budgeted, properties.totalBudgetOrDefault(), capacityController, concurrencyMetrics, now);
+                        budgeted, properties.totalBudgetOrDefault(), capacityController, concurrencyMetrics);
             }
         } catch (Exception ex) {
             log.error("Error in concurrency governor loop", ex);
@@ -187,22 +199,17 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
         return spec.scalingConfig().concurrencyControl().mode();
     }
 
-    private void governSojourn(RegisteredFunction registeredFunction, long nowEpochMs) {
+    private void governSojourn(RegisteredFunction registeredFunction) {
         try {
             String name = registeredFunction.name();
-            var sample = observation(name);
-            var e2e = sample.endToEnd();
-            var service = sample.service();
+            var cycle = cycle(name);
             sojournController.apply(
                     new SojournConcurrencyController.FunctionObservation(
                             registeredFunction.spec(),
                             metricsSource.inFlight(name),
-                            e2e.count(),
-                            e2e.totalMillis(),
-                            service.count(),
-                            service.totalMillis()),
-                    metricsSource, capacityController, concurrencyMetrics,
-                    nowEpochMs);
+                            LatencyInterval.of(cycle, SERVICE),
+                            LatencyInterval.of(cycle, END_TO_END).meanMs()),
+                    metricsSource, capacityController, concurrencyMetrics);
         } catch (Exception ex) {
             log.error("Error governing sojourn concurrency for function {}",
                     registeredFunction.name(), ex);
@@ -212,12 +219,10 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
     private Optional<BudgetedConcurrencyController.FunctionObservation> observe(
             RegisteredFunction registeredFunction) {
         try {
-            var latency = observation(registeredFunction.name()).service();
             return Optional.of(new BudgetedConcurrencyController.FunctionObservation(
                     registeredFunction.spec(),
                     metricsSource.inFlight(registeredFunction.name()),
-                    latency.count(),
-                    latency.totalMillis()
+                    LatencyInterval.of(cycle(registeredFunction.name()), SERVICE)
             ));
         } catch (Exception ex) {
             // One unreadable function must not cost the others their allocation.
@@ -238,12 +243,10 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
                         registeredFunction.name()); // NOSONAR (java:S2629): cheap accessors
                 return;
             }
-            var latency = observation(registeredFunction.name()).service();
             coordinator.apply(
                     registeredFunction.spec(),
                     readyReplicas.getAsInt(),
-                    latency.count(),
-                    latency.totalMillis(),
+                    LatencyInterval.of(cycle(registeredFunction.name()), SERVICE).meanMs(),
                     nowEpochMs
             );
         } catch (Exception ex) {
@@ -271,17 +274,18 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
                 : OptionalInt.empty();
     }
 
-    private InvocationObservations.Snapshot observation(String functionName) {
-        var sample = metrics.snapshot(functionName);
-        if (sample.generation() != null) {
-            var previous = observedGenerations.put(functionName, sample.generation());
-            if (previous != null && !previous.equals(sample.generation())) {
+    /** What the function did since the previous cycle. Another version of it starts from nothing. */
+    private MetricReading.Interval cycle(String functionName) {
+        Long generation = latest.generation(functionName);
+        if (generation != null) {
+            Long previous = observedGenerations.put(functionName, generation);
+            if (previous != null && !previous.equals(generation)) {
                 coordinator.removeFunctionState(functionName);
                 budgetedController.removeFunctionState(functionName);
                 sojournController.removeFunctionState(functionName);
             }
         }
-        return sample;
+        return latest.since(earlier, functionName);
     }
 
     synchronized void removeFunctionState(String functionName) {

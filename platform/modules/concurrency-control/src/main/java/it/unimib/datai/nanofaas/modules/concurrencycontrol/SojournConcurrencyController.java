@@ -65,57 +65,34 @@ public class SojournConcurrencyController {
     /** The shortest that horizon is allowed to become however far outside the promise it is. */
     private static final double MIN_DRAIN_HORIZON_SECONDS = 1.0;
 
-    private final LatencyIntervals sojournIntervals;
-    private final LatencyIntervals serviceIntervals;
     private final LoadForecast forecast;
 
     public SojournConcurrencyController(HoltUpdate holt) {
-        this(new LatencyIntervals(), new LatencyIntervals(), new LoadForecast(holt));
-    }
-
-    SojournConcurrencyController(
-            LatencyIntervals sojournIntervals,
-            LatencyIntervals serviceIntervals,
-            LoadForecast forecast) {
-        this.sojournIntervals = sojournIntervals;
-        this.serviceIntervals = serviceIntervals;
-        this.forecast = forecast;
+        this.forecast = new LoadForecast(holt);
     }
 
     /**
      * One function's inputs for a tick.
      *
-     * @param e2eCount        cumulative count of the end-to-end timer, enqueue to completion
-     * @param serviceCount    cumulative count of the service timer, dispatch to completion
+     * @param service   dispatch to completion
+     * @param sojournMs mean time from enqueue to completion, or 0 when it is not known
      */
-    public record FunctionObservation(
-            FunctionSpec spec,
-            int inFlight,
-            long e2eCount,
-            double e2eTotalMs,
-            long serviceCount,
-            double serviceTotalMs
-    ) {
+    record FunctionObservation(FunctionSpec spec, int inFlight, LatencyInterval service, double sojournMs) {
     }
 
     /**
      * @return the limit granted, so a caller can log or assert on it without reading it back
      */
-    public int apply(
+    int apply(
             FunctionObservation observation, WorkloadMetricsSource metricsSource,
-            WorkloadCapacityController capacityController, ConcurrencyControlMetrics concurrencyMetrics,
-            long nowEpochMs) {
+            WorkloadCapacityController capacityController, ConcurrencyControlMetrics concurrencyMetrics) {
         FunctionSpec spec = observation.spec();
         Bounds bounds = Bounds.of(spec);
         String name = spec.name();
 
-        LatencyIntervals.Interval service = serviceIntervals.sample(
-                name, observation.serviceCount(), observation.serviceTotalMs(), nowEpochMs);
-        LatencyIntervals.Interval sojourn = sojournIntervals.sample(
-                name, observation.e2eCount(), observation.e2eTotalMs(), nowEpochMs);
         int queueDepth = metricsSource.queueDepth(name);
 
-        int limit = decide(bounds, service, sojourn.meanLatencyMs(), queueDepth,
+        int limit = decide(bounds, observation.service(), observation.sojournMs(), queueDepth,
                 observation.inFlight());
 
         capacityController.setEffectiveConcurrency(name, limit);
@@ -125,13 +102,13 @@ public class SojournConcurrencyController {
 
     private int decide(
             Bounds bounds,
-            LatencyIntervals.Interval service,
+            LatencyInterval service,
             double sojournMs,
             int queueDepth,
             int inFlight) {
         // An interval in which nothing completed says nothing about what the function needs, so the
         // admission guard is still consulted and the model is not.
-        int needed = service.meanLatencyMs() <= 0
+        int needed = service.meanMs() <= 0
                 ? Math.max(inFlight, bounds.floor())
                 : modelled(bounds, service, sojournMs, queueDepth);
         if (underQueuePressure(queueDepth, bounds)) {
@@ -143,9 +120,9 @@ public class SojournConcurrencyController {
     }
 
     private int modelled(
-            Bounds bounds, LatencyIntervals.Interval service, double sojournMs, int queueDepth) {
-        double serviceSeconds = service.meanLatencyMs() / 1000.0;
-        double predictedRps = forecast.next(bounds.name(), service.throughputRps());
+            Bounds bounds, LatencyInterval service, double sojournMs, int queueDepth) {
+        double serviceSeconds = service.meanMs() / 1000.0;
+        double predictedRps = forecast.next(bounds.name(), service.perSecond());
         // Little's law: sustaining an arrival rate needs rate x service time in flight.
         double toServe = predictedRps * serviceSeconds;
         // Plus whatever is already waiting, spread over the horizon it is allowed to take.
@@ -194,8 +171,6 @@ public class SojournConcurrencyController {
     }
 
     void removeFunctionState(String functionName) {
-        sojournIntervals.removeFunctionState(functionName);
-        serviceIntervals.removeFunctionState(functionName);
         forecast.removeFunctionState(functionName);
     }
 }

@@ -63,7 +63,8 @@ class SojournRetryTimeoutMixTest {
 
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("mix", 1);
-        Metrics metrics = new Metrics(new SimpleMeterRegistry(), capacity);
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        Metrics metrics = new Metrics(meters, capacity);
         metrics.registerFunction("mix");
         ExecutionStore store = ExecutionFixtures.store();
         RetryScheduler enqueuer = mock(RetryScheduler.class);
@@ -75,7 +76,7 @@ class SojournRetryTimeoutMixTest {
         AtomicLong governorClock = new AtomicLong(1_000);
         ConcurrencyGovernor governor = new ConcurrencyGovernor(
                 registry,
-                metrics,
+                new SteppedReadings(meters, capacity),
                 new ConcurrencyGovernor.ConcurrencyControllers(
                         new ConcurrencyControlCoordinator(
                                 metricsSource, concurrencyMetrics, properties,

@@ -22,18 +22,10 @@ class BudgetedConcurrencyControllerTest {
             new ConcurrencyControlMetrics(concurrencyRegistry);
     private final BudgetedConcurrencyController controller = new BudgetedConcurrencyController();
 
-    // Ticks have to advance: throughput is completions per unit of time, so a controller handed
-    // the same instant twice has been shown nothing at all.
-    private long tick = 0;
-
-    private long nextTick() {
-        tick += 5_000;
-        return tick;
-    }
-
     private static BudgetedConcurrencyController.FunctionObservation observation(
-            FunctionSpec spec, int inFlight, long count, double totalMs) {
-        return new BudgetedConcurrencyController.FunctionObservation(spec, inFlight, count, totalMs);
+            FunctionSpec spec, int inFlight, double meanMs, double perSecond) {
+        return new BudgetedConcurrencyController.FunctionObservation(
+                spec, inFlight, new LatencyInterval(meanMs, perSecond));
     }
 
     @Test
@@ -43,15 +35,14 @@ class BudgetedConcurrencyControllerTest {
         List<BudgetedConcurrencyController.FunctionObservation> first = List.of(
                 observation(a, 8, 0, 0), observation(b, 8, 0, 0));
 
-        controller.apply(first, 20, metricsSource, concurrencyMetrics, nextTick());
+        controller.apply(first, 20, metricsSource, concurrencyMetrics);
         // Both inside their SLO and both busy enough for the knee to be well above the budget,
         // so the budget is what binds rather than the knee.
         for (int round = 0; round < 5; round++) {
-            long served = 100_000L * (round + 1);
             controller.apply(
-                    List.of(observation(a, 8, served, served * 5), observation(b, 8, served, served * 5)),
+                    List.of(observation(a, 8, 5, 20_000), observation(b, 8, 5, 20_000)),
                     20,
-                    metricsSource, concurrencyMetrics, nextTick());
+                    metricsSource, concurrencyMetrics);
         }
 
         assertThat(metricsSource.effective.values().stream().mapToInt(Integer::intValue).sum())
@@ -63,17 +54,16 @@ class BudgetedConcurrencyControllerTest {
         FunctionSpec gold = spec("gold", 64, budgetedControl(50, 4));
         FunctionSpec bulk = spec("bulk", 64, budgetedControl(50, 1));
         controller.apply(List.of(observation(gold, 8, 0, 0), observation(bulk, 8, 0, 0)), 16,
-                metricsSource, concurrencyMetrics, nextTick());
+                metricsSource, concurrencyMetrics);
 
         // Both want far more than 16 between them, so the weights are what decides.
         for (int round = 0; round < 5; round++) {
-            long served = 100_000L * (round + 1);
             controller.apply(
                     List.of(
-                            observation(gold, 8, served, served * 5),
-                            observation(bulk, 8, served, served * 5)),
+                            observation(gold, 8, 5, 20_000),
+                            observation(bulk, 8, 5, 20_000)),
                     16,
-                    metricsSource, concurrencyMetrics, nextTick());
+                    metricsSource, concurrencyMetrics);
         }
 
         assertThat(metricsSource.effective.get("gold"))
@@ -86,7 +76,7 @@ class BudgetedConcurrencyControllerTest {
         FunctionSpec b = spec("b", 64, budgetedControl(100, 50));
 
         controller.apply(List.of(observation(a, 1, 0, 0), observation(b, 1, 0, 0)), 4,
-                metricsSource, concurrencyMetrics, nextTick());
+                metricsSource, concurrencyMetrics);
 
         assertThat(metricsSource.effective.values()).allSatisfy(
                 limit -> assertThat(limit).isGreaterThanOrEqualTo(1));
@@ -97,7 +87,7 @@ class BudgetedConcurrencyControllerTest {
         FunctionSpec a = spec("a", 64, budgetedControl(100, 1));
 
         controller.apply(List.of(observation(a, 2, 0, 0)), 32,
-                metricsSource, concurrencyMetrics, nextTick());
+                metricsSource, concurrencyMetrics);
 
         assertThat(concurrencyRegistry.get("function_concurrency_controller_mode")
                 .tags("function", "a", "mode", ConcurrencyControlMode.BUDGETED.name())
@@ -111,18 +101,18 @@ class BudgetedConcurrencyControllerTest {
         FunctionSpec a = spec("a", 64, budgetedControl(100, 1));
         FunctionSpec b = spec("b", 64, budgetedControl(100, 1));
         controller.apply(List.of(observation(a, 8, 0, 0), observation(b, 8, 0, 0)), 24,
-                metricsSource, concurrencyMetrics, nextTick());
+                metricsSource, concurrencyMetrics);
         controller.apply(
-                List.of(observation(a, 8, 1000, 20_000), observation(b, 8, 1000, 20_000)),
+                List.of(observation(a, 8, 20, 200), observation(b, 8, 20, 200)),
                 24,
-                metricsSource, concurrencyMetrics, nextTick());
+                metricsSource, concurrencyMetrics);
         int bBefore = metricsSource.effective.get("b");
 
         // `a` is now far outside its SLO while `b` is well inside it.
         controller.apply(
-                List.of(observation(a, 8, 2000, 620_000), observation(b, 8, 2000, 40_000)),
+                List.of(observation(a, 8, 600, 200), observation(b, 8, 20, 200)),
                 24,
-                metricsSource, concurrencyMetrics, nextTick());
+                metricsSource, concurrencyMetrics);
 
         assertThat(metricsSource.effective.get("a")).isLessThan(metricsSource.effective.get("b"));
         assertThat(metricsSource.effective.get("b")).isGreaterThanOrEqualTo(bBefore);

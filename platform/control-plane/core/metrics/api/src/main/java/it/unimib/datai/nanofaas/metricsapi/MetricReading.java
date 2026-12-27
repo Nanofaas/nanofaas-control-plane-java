@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.metricsapi;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.OptionalDouble;
 
@@ -13,6 +14,8 @@ public final class MetricReading {
     private final long nanos;
     private final Map<String, Long> generations;
     private final Map<Series, Sample> samples;
+    /** The series of each function, added up under their name whatever other labels they have. */
+    private final Map<String, Map<String, Sample>> functions = new HashMap<>();
 
     /**
      * @param nanos       when, on a clock that never goes back
@@ -22,6 +25,13 @@ public final class MetricReading {
         this.nanos = nanos;
         this.generations = Map.copyOf(generations);
         this.samples = Map.copyOf(samples);
+        this.samples.forEach((series, sample) -> {
+            String function = series.labels().get("function");
+            if (function != null) {
+                functions.computeIfAbsent(function, any -> new HashMap<>()).merge(series.name(), sample,
+                        (a, b) -> new Sample(a.value() + b.value(), a.counter() && b.counter()));
+            }
+        });
     }
 
     /** The version of a function, null when it is not registered. */
@@ -42,6 +52,10 @@ public final class MetricReading {
         return values.length > 0 && Double.isFinite(sum) ? OptionalDouble.of(sum) : OptionalDouble.empty();
     }
 
+    private Sample sample(String function, String name) {
+        return functions.getOrDefault(function, Map.of()).get(name);
+    }
+
     /** What a function did between an earlier reading and this one. */
     public Interval since(MetricReading earlier, String function) {
         return new Interval(earlier, this, function);
@@ -51,13 +65,13 @@ public final class MetricReading {
     public static final class Interval {
         private final MetricReading earlier;
         private final MetricReading later;
-        private final Map<String, String> labels;
+        private final String function;
         private final boolean comparable;
 
         private Interval(MetricReading earlier, MetricReading later, String function) {
             this.earlier = earlier;
             this.later = later;
-            this.labels = Map.of("function", function);
+            this.function = function;
             Long version = later.generation(function);
             this.comparable = version != null && version.equals(earlier.generation(function))
                     && later.nanos > earlier.nanos;
@@ -79,8 +93,7 @@ public final class MetricReading {
         }
 
         private OptionalDouble increase(String counter) {
-            var series = new Series(counter, labels);
-            return comparable ? Sample.increase(earlier.samples.get(series), later.samples.get(series))
+            return comparable ? Sample.increase(earlier.sample(function, counter), later.sample(function, counter))
                     : OptionalDouble.empty();
         }
     }

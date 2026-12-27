@@ -29,6 +29,7 @@ dependencies {
 
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
+    testImplementation project(':metrics')
     testImplementation project(':control-plane-modules:forecasting')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

@@ -79,6 +79,18 @@ class MetricReadingTest {
         assertThat(reading(0, 1L, pools).sum("memory_bytes", Map.of("area", "heap"))).isEmpty();
     }
 
+    /** Spring adds the labels of {@code management.metrics.tags} to every metric. */
+    @Test
+    void otherLabelsDoNotHideWhatAFunctionDid() {
+        var sync = new Series("calls_total", Map.of("function", "f", "region", "eu", "path", "sync"));
+        var async = new Series("calls_total", Map.of("function", "f", "region", "eu", "path", "async"));
+        var earlier = reading(0, 1L, Map.of(sync, new Sample(3, true)));
+        var later = reading(5, 1L, Map.of(sync, new Sample(8, true), async, new Sample(5, true)));
+
+        assertThat(later.since(earlier, "f").perSecond("calls_total")).hasValue(2);
+        assertThat(later.since(earlier, "g").perSecond("calls_total")).isEmpty();
+    }
+
     @Test
     void anEmptyLabelIsNoLabel() {
         assertThat(new Series("depth", Map.of("function", ""))).isEqualTo(new Series("depth", Map.of()));

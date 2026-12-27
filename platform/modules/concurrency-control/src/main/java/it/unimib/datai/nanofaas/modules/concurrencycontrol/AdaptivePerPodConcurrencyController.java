@@ -29,13 +29,11 @@ public class AdaptivePerPodConcurrencyController {
     private final Map<String, AdaptiveConcurrencyState> states = new ConcurrentHashMap<>();
 
     /**
-     * @param latencyCount   cumulative count of the function's service-time timer
-     * @param latencyTotalMs cumulative total of that timer, in milliseconds
+     * @param meanLatencyMs mean service time of the cycle just ended, or 0 when it is not known
      */
     public int computeEffectiveConcurrency(FunctionSpec spec,
                                            int readyReplicas,
-                                           long latencyCount,
-                                           double latencyTotalMs,
+                                           double meanLatencyMs,
                                            long nowEpochMs) {
         int configured = Math.max(1, spec.concurrency());
         ConcurrencyControlConfig control = spec.scalingConfig() == null
@@ -59,7 +57,7 @@ public class AdaptivePerPodConcurrencyController {
         );
 
         int target = clamp(state.targetInFlightPerPod(), minTarget, maxTarget);
-        double degradation = sampleDegradation(state, latencyCount, latencyTotalMs);
+        double degradation = sampleDegradation(state, meanLatencyMs);
 
         if (degradation >= 0) {
             if (degradation >= highThreshold) {
@@ -82,21 +80,15 @@ public class AdaptivePerPodConcurrencyController {
     }
 
     /**
-     * Consumes the timer readings and returns the fraction by which the interval's mean service time
-     * exceeds the function's baseline, in {@code [0, 1)}. Returns {@code -1} when the interval carried
-     * no completed invocations, i.e. there is nothing to learn from and the target must not move.
+     * Returns the fraction by which the mean service time exceeds the function's baseline, in
+     * {@code [0, 1)}. Returns {@code -1} when there is no mean, i.e. there is nothing to learn from and
+     * the target must not move.
      */
-    private static double sampleDegradation(AdaptiveConcurrencyState state, long latencyCount, double latencyTotalMs) {
-        long deltaCount = latencyCount - state.lastLatencyCount();
-        double deltaTotalMs = latencyTotalMs - state.lastLatencyTotalMs();
-        state.lastLatencyCount(latencyCount);
-        state.lastLatencyTotalMs(latencyTotalMs);
-        if (deltaCount <= 0 || deltaTotalMs <= 0) {
-            // No traffic, or the meters were recreated under us; the readings above re-baseline it.
+    private static double sampleDegradation(AdaptiveConcurrencyState state, double meanMs) {
+        if (meanMs <= 0) {
             return -1;
         }
 
-        double meanMs = deltaTotalMs / deltaCount;
         double baselineMs = state.baselineLatencyMs();
         baselineMs = baselineMs <= 0 ? meanMs : Math.min(meanMs, baselineMs * BASELINE_DRIFT_PER_TICK);
         state.baselineLatencyMs(baselineMs);

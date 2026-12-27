@@ -25,29 +25,23 @@ class SojournConcurrencyControllerTest {
             new ConcurrencyControlMetrics(concurrencyRegistry);
     private final SojournConcurrencyController controller = new SojournConcurrencyController(new DampedHoltUpdate());
 
-    // Cumulative timers, so ticks advance and totals accumulate: handed the same instant twice the
-    // controller has been shown no interval at all.
-    private long tickAt = 0;
-    private long served = 0;
-    private double serviceTotalMs = 0;
-    private double e2eTotalMs = 0;
-
     /**
-     * One interval: `count` requests completed, each taking `serviceMs` in the function and
+     * Five seconds: `count` requests completed, each taking `serviceMs` in the function and
      * `sojournMs` from enqueue to completion, with `queueDepth` waiting at the end of it.
      */
     private int tick(FunctionSpec spec, int inFlight, int queueDepth,
                      int count, double serviceMs, double sojournMs) {
-        tickAt += 5_000;
-        served += count;
-        serviceTotalMs += count * serviceMs;
-        e2eTotalMs += count * sojournMs;
+        return tick(controller, spec, inFlight, queueDepth, count, serviceMs, sojournMs);
+    }
+
+    private int tick(SojournConcurrencyController tried, FunctionSpec spec, int inFlight, int queueDepth,
+                     int count, double serviceMs, double sojournMs) {
         metricsSource.queueDepths.put(spec.name(), queueDepth);
-        return controller.apply(
-                new SojournConcurrencyController.FunctionObservation(
-                        spec, inFlight, served, e2eTotalMs, served, serviceTotalMs),
-                metricsSource, metricsSource, concurrencyMetrics,
-                tickAt);
+        return tried.apply(
+                new SojournConcurrencyController.FunctionObservation(spec, inFlight,
+                        count == 0 ? LatencyInterval.UNKNOWN : new LatencyInterval(serviceMs, count / 5.0),
+                        sojournMs),
+                metricsSource, metricsSource, concurrencyMetrics);
     }
 
     @Test
@@ -113,10 +107,6 @@ class SojournConcurrencyControllerTest {
         FunctionSpec strict = spec("strict", 32, sojournControl(10, 1, 32));
         tick(relaxed, 4, 60, 1_000, 4.0, 100);
         int withRoom = tick(relaxed, 4, 60, 1_000, 4.0, 100);
-        // Reset the accumulators so the second function sees the same interval, not a continuation.
-        served = 0;
-        serviceTotalMs = 0;
-        e2eTotalMs = 0;
         tick(strict, 4, 60, 1_000, 4.0, 100);
         int inAHurry = tick(strict, 4, 60, 1_000, 4.0, 100);
 
@@ -172,15 +162,16 @@ class SojournConcurrencyControllerTest {
     @Test
     void aRemovedFunctionLeavesNoForecastBehind() {
         FunctionSpec fn = spec("fn", 16, sojournControl(50, 1, 8));
-        tick(fn, 4, 10, 4_000, 3.0, 30);
-        tick(fn, 4, 10, 4_000, 3.0, 30);
+        tick(fn, 4, 10, 4_000, 30.0, 40);
+        tick(fn, 4, 10, 4_000, 30.0, 40);
+
+        int remembered = tick(fn, 1, 0, 100, 30.0, 40);
 
         controller.removeFunctionState("fn");
-        // The interval trackers are gone too, so the next reading opens a fresh baseline instead of
-        // being differenced against a function that no longer exists.
-        int reopened = tick(fn, 1, 0, 4_000, 3.0, 30);
+        int reopened = tick(fn, 1, 0, 100, 30.0, 40);
 
-        assertThat(reopened).isEqualTo(1);
+        assertThat(reopened).isLessThan(remembered)
+                .isEqualTo(tick(new SojournConcurrencyController(new DampedHoltUpdate()), fn, 1, 0, 100, 30.0, 40));
     }
 
     private static final class RecordingMetricsSource implements RecordingWorkloadMetricsSource {
