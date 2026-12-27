@@ -77,7 +77,7 @@ public final class WaitEstimator {
         }
         this.windowNanos = Math.clamp(nanos, 0, MAX_NANOS);
         this.bucketNanos = Math.max(1, Math.ceilDiv(windowNanos, BUCKETS));
-        this.divisorSeconds = Math.max(1.0, (double) window.toSeconds());
+        this.divisorSeconds = Math.max(1.0, window.toSeconds());
         this.perFunctionMinSamples = perFunctionMinSamples;
         this.maxFunctionStates = maxFunctionStates;
     }
@@ -288,7 +288,7 @@ public final class WaitEstimator {
         private final AtomicInteger phase = new AtomicInteger(LIVE);
 
         void add(long bucket) {
-            int index = (int) Math.floorMod(bucket, SLOTS);
+            int index = Math.floorMod(bucket, SLOTS);
             while (true) {
                 Slot current = slots.get(index);
                 if (current != null && current.bucket == bucket) {
@@ -318,7 +318,7 @@ public final class WaitEstimator {
         }
 
         private long countOf(long bucket) {
-            Slot slot = slots.get((int) Math.floorMod(bucket, SLOTS));
+            Slot slot = slots.get(Math.floorMod(bucket, SLOTS));
             return slot != null && slot.bucket == bucket ? slot.get() : 0;
         }
 

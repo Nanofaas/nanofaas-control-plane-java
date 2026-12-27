@@ -65,9 +65,9 @@ public final class LocalReplicaSolver {
             var result = new LocalSolution(OPTIMAL, x, omega, z, optimum.choices(), optimum.objective(), nanos.getAsLong() - started, work.visited);
             work.checkDeadline();
             return result;
-        } catch (Deadline e) { return failure(DEADLINE, started, work); }
-        catch (ArithmeticException e) { return failure(SIZE_LIMIT, started, work); }
-        catch (IllegalArgumentException e) { return failure(UNSUPPORTED, started, work); }
+        } catch (Deadline _) { return failure(DEADLINE, started, work); }
+        catch (ArithmeticException _) { return failure(SIZE_LIMIT, started, work); }
+        catch (IllegalArgumentException _) { return failure(UNSUPPORTED, started, work); }
     }
     private Curve curve(LocalProblem.Function f, int count, Work work) {
         double[] cost = new double[count], x = new double[count], omega = new double[count], z = new double[count];

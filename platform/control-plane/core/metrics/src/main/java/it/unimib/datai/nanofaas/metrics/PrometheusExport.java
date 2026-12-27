@@ -141,7 +141,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
                             add(found, names, name + "_total", point, counter.getValue(), true);
                     case DistributionDataPointSnapshot times -> {
                         boolean counter = !running.contains(name);
-                        add(found, names, name + "_count", point, (double) times.getCount(), counter);
+                        add(found, names, name + "_count", point, times.getCount(), counter);
                         add(found, names, name + "_sum", point, times.getSum(), counter);
                     }
                     default -> { }

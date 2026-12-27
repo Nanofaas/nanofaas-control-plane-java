@@ -2,9 +2,7 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import org.junit.jupiter.api.Test;
-import java.net.URI;
 import java.net.http.*;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.concurrent.*;
 

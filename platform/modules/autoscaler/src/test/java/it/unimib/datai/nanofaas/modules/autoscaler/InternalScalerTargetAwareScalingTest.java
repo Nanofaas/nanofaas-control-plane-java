@@ -36,6 +36,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doReturn;
 import java.time.Instant;
 
 /**
@@ -207,7 +208,7 @@ class InternalScalerTargetAwareScalingTest {
         }
         scaler.scalingLoop();
         // doReturn also replaces the deliberately throwing provider stub.
-        org.mockito.Mockito.doReturn(observed(1, 1)).when(deploymentCoordinator).observeReplicaStatus(target);
+        doReturn(observed(1, 1)).when(deploymentCoordinator).observeReplicaStatus(target);
         when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(0.0);
         if (interruption.equals("pending")) {
             when(metricsReader.hasPendingWork("echo")).thenReturn(false);

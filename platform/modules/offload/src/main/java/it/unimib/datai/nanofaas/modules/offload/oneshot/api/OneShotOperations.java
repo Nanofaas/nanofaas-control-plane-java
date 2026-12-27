@@ -330,7 +330,7 @@ public final class OneShotOperations implements SmartLifecycle,AutoCloseable {
             }
             var preparation=prepareFrozen(epoch,window,frozen,true,run);
             synchronized(run) { preparation.subscribe(result->{},error->lastState="FAILED"); }
-        } catch(RuntimeException error) { lastState="FAILED"; }
+        } catch(RuntimeException _) { lastState="FAILED"; }
     }
     @Override public void stop() {
         ScheduledRun run;

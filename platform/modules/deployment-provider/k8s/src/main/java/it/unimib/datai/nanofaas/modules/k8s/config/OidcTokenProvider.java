@@ -58,7 +58,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         }
         try {
             refresh(auth);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             // Only the type: a response or parser message can quote a token.
@@ -78,7 +78,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
             // A NumericDate is any JSON number of seconds, not an int.
             if (!(claims.get("exp") instanceof Number exp)) return true;
             return exp.doubleValue() - EARLY_REFRESH_SECONDS < nowMillis / 1000.0;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return true;
         }
     }

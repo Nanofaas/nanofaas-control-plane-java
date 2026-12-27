@@ -49,7 +49,7 @@ public class P2pAdminController {
             }
             target = P2pService.State.valueOf(value);
             if (target == P2pService.State.DISABLED) throw new IllegalArgumentException();
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return Mono.just(ResponseEntity.badRequest().body(Map.of(ERROR_KEY, "state must be ACTIVE, ISOLATED or LEFT")));
         }
         return Mono.fromCallable(() -> ResponseEntity.ok((Object) Map.of("state", service.setState(target).name())))

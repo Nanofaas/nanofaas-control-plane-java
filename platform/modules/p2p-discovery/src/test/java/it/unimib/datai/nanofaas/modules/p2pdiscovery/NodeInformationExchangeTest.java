@@ -11,15 +11,20 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class NodeInformationExchangeTest {
     @Test void changingOneFlagPreservesOtherCategoriesAndTheirCollectors() {
         var settings = new P2pSettings(null, null, new P2pSettings.Sharing(true, false, true));
         var table = new PeerTable(settings::effective);
-        var collector = org.mockito.Mockito.mock(NodeInformationCollector.class);
-        org.mockito.Mockito.when(collector.collectFunctions()).thenReturn(snapshot("local").functions());
-        org.mockito.Mockito.when(collector.collectResources()).thenReturn(NodeInformation.Category.unavailable("TEST"));
-        org.mockito.Mockito.when(collector.collectImages(org.mockito.ArgumentMatchers.any()))
+        var collector = mock(NodeInformationCollector.class);
+        when(collector.collectFunctions()).thenReturn(snapshot("local").functions());
+        when(collector.collectResources()).thenReturn(NodeInformation.Category.unavailable("TEST"));
+        when(collector.collectImages(any()))
                 .thenReturn(NodeInformation.Category.unavailable("NO_PROVIDER"));
         var wire = new PeerMessaging.Wire() {
             public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
@@ -33,8 +38,8 @@ class NodeInformationExchangeTest {
             settings.patch(Map.of("shareImages", true));
             exchange.settingsChanged();
             await().untilAsserted(() -> assertThat(exchange.local().images().reasonCode()).isEqualTo("NO_PROVIDER"));
-            org.mockito.Mockito.verify(collector, org.mockito.Mockito.times(1)).collectFunctions();
-            org.mockito.Mockito.verify(collector, org.mockito.Mockito.times(1)).collectResources();
+            verify(collector, times(1)).collectFunctions();
+            verify(collector, times(1)).collectResources();
             settings.patch(Map.of("maxNeighbors", 2));
             exchange.settingsChanged();
             assertThat(exchange.local().functions().status()).isEqualTo(NodeInformation.Status.AVAILABLE);
@@ -43,10 +48,10 @@ class NodeInformationExchangeTest {
 
     @Test void localInspectionAppliesTheSameCategoryLimitsAsTheWire() {
         var settings = new P2pSettings(null, null, new P2pSettings.Sharing(true, false, false));
-        var collector = org.mockito.Mockito.mock(NodeInformationCollector.class);
+        var collector = mock(NodeInformationCollector.class);
         var functions = java.util.stream.IntStream.range(0, 100)
                 .mapToObj(i -> new NodeInformation.FunctionInfo("fn" + i, "EXTERNAL", "x".repeat(4000), null)).toList();
-        org.mockito.Mockito.when(collector.collectFunctions()).thenReturn(new NodeInformation.Category<>(
+        when(collector.collectFunctions()).thenReturn(new NodeInformation.Category<>(
                 NodeInformation.Status.AVAILABLE, Instant.now(), "catalog", "node", null, functions, 0));
         var wire = new PeerMessaging.Wire() {
             public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
@@ -143,7 +148,7 @@ class NodeInformationExchangeTest {
             assertThat(functions.data()).isNull();
         }
     }
-    @Test void disabledImagesNeverCallBackendAndTimedOutCallsCannotOverlapOrPublishLate() throws Exception {
+    @Test void disabledImagesNeverCallBackendAndTimedOutCallsCannotOverlapOrPublishLate() {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var release = new java.util.concurrent.CountDownLatch(1);
         var settings = new P2pSettings(4, 1000.0);
@@ -153,7 +158,7 @@ class NodeInformationExchangeTest {
             boolean done = false;
             while (!done) {
                 try { release.await(); done = true; }
-                catch (InterruptedException ignored) { /* simulates an uninterruptible backend */ }
+                catch (InterruptedException _) { /* simulates an uninterruptible backend */ }
             }
             return new it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory("test", "test",
                     Instant.now(), it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory.Status.AVAILABLE,

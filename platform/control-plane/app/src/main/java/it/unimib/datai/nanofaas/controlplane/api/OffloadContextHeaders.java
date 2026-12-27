@@ -27,7 +27,7 @@ final class OffloadContextHeaders {
             var epoch=single(nativeHeaders,"epoch");if(!epoch.matches("[0-9]{1,19}")) throw new IllegalArgumentException();
             long id=Long.parseLong(epoch);var assignment=single(nativeHeaders,"assignment");if(assignment.isBlank() || assignment.length()>256) throw new IllegalArgumentException();
             return new OffloadContext(true,parent,state,new OffloadContext.Metadata(origin.substring(0,split),origin.substring(split+1),id,assignment),false);
-        } catch(RuntimeException invalid) { return new OffloadContext(true,parent,state,null,true); }
+        } catch(RuntimeException _) { return new OffloadContext(true,parent,state,null,true); }
     }
     private static String single(Map<String,List<String>> headers,String name) { var values=headers.get("x-nanofaas-offload-"+name);if(values==null || values.size()!=1 || values.getFirst()==null) throw new IllegalArgumentException();return values.getFirst(); }
 }

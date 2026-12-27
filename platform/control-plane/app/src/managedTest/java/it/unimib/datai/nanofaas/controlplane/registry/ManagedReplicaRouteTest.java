@@ -54,7 +54,7 @@ class ManagedReplicaRouteTest {
                         throw new IllegalStateException("test did not release the provider response");
                     }
                     return new ReplicaStatus(9, 0);
-                } catch (InterruptedException ignored) {
+                } catch (InterruptedException _) {
                     // Finish the provider request even when the owner cancels its task.
                 }
             }

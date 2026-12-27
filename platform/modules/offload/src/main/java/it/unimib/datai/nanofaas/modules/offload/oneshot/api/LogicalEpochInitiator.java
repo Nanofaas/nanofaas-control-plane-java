@@ -157,7 +157,7 @@ public final class LogicalEpochInitiator {
                 }
             }
             return new byte[]{(byte)(claim(sessionToken,received.epoch(),received.activationDelay(),false)?1:0)};
-        } catch(RuntimeException invalid) {return new byte[]{0};}
+        } catch(RuntimeException _) {return new byte[]{0};}
     }
     private void requestStatus(long token,String sender,Message proposal) {
         var selected=settings;

@@ -53,7 +53,7 @@ public final class RetryBackoff {
         Instant local;
         try {
             local = observedAt.plus(delay);
-        } catch (DateTimeException | ArithmeticException overflow) {
+        } catch (DateTimeException | ArithmeticException _) {
             local = Instant.MAX;
         }
         return upstreamHint != null && upstreamHint.isAfter(local) ? upstreamHint : local;

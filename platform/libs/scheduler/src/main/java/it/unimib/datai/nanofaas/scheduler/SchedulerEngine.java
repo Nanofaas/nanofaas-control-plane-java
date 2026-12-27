@@ -820,7 +820,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
         Instant safetyEnd;
         try {
             safetyEnd = now.plusMillis(safetyMs);
-        } catch (java.time.DateTimeException overflow) {
+        } catch (java.time.DateTimeException _) {
             safetyEnd = Instant.MAX;
         }
         if (!event.isBefore(safetyEnd)) {

@@ -117,7 +117,7 @@ class SyncQueueMetricsTest {
                 insideRegistration.countDown();
                 try {
                     release.await(5, java.util.concurrent.TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }

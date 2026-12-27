@@ -42,7 +42,7 @@ class DefaultPeerTransportTest {
         public Mono<Void> send(String a,String t,byte[] p) {return Mono.empty();}
         public Mono<byte[]> request(String a,String t,byte[] p,Duration d) {return Mono.empty();}
         public void handle(String topic,PeerCluster.Handler handler) {if(handlers.putIfAbsent(topic,handler)!=null) throw new IllegalStateException("handler already registered");}
-        public void unhandle(String topic,PeerCluster.Handler handler) {handlers.remove(topic,handler);}
+        @Override public void unhandle(String topic,PeerCluster.Handler handler) {handlers.remove(topic,handler);}
     }
     @Test void subscriptionBeforeFirstPollBindsEachPhysicalTopicOnlyOnce() {
         var strict=new StrictWire();var session=new DefaultPeerTransport.Session("self","run",new PeerMessaging(strict,table));

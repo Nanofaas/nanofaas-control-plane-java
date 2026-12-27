@@ -56,7 +56,7 @@ final class FileModuleRecordStore implements ModuleRecordStore {
                 throw new IOException("Oversized record " + file);
             }
             return Optional.of(bytes);
-        } catch (NoSuchFileException removed) {
+        } catch (NoSuchFileException _) {
             return Optional.empty();
         }
     }
@@ -96,7 +96,7 @@ final class FileModuleRecordStore implements ModuleRecordStore {
                 throw new IOException("Expected a regular record file " + file);
             }
             return true;
-        } catch (NoSuchFileException missing) {
+        } catch (NoSuchFileException _) {
             return false;
         }
     }
@@ -114,7 +114,7 @@ final class FileModuleRecordStore implements ModuleRecordStore {
                     keys.add(key);
                 }
             }
-        } catch (NoSuchFileException missing) {
+        } catch (NoSuchFileException _) {
             return List.of();
         } catch (DirectoryIteratorException failure) {
             throw failure.getCause();

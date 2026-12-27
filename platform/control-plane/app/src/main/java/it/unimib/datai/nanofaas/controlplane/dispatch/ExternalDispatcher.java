@@ -198,7 +198,7 @@ public class ExternalDispatcher implements Dispatcher {
                 code = runtimeCode;
                 message = error.path("message").asText();
             }
-        } catch (JacksonException | IllegalArgumentException ignored) {
+        } catch (JacksonException | IllegalArgumentException _) {
             // Non-JSON upstream errors retain their original diagnostic body.
         }
         String retryAfter = headers.getFirst("Retry-After");
@@ -242,7 +242,7 @@ public class ExternalDispatcher implements Dispatcher {
         if (value.chars().allMatch(c -> c >= '0' && c <= '9')) {
             try {
                 return receivedAt.plusSeconds(Long.parseLong(value));
-            } catch (NumberFormatException | DateTimeException | ArithmeticException overflow) {
+            } catch (NumberFormatException | DateTimeException | ArithmeticException _) {
                 return Instant.MAX;
             }
         }
@@ -251,7 +251,7 @@ public class ExternalDispatcher implements Dispatcher {
         try {
             long epochMillis = date.getFirstDate("Retry-After");
             return epochMillis < 0 ? null : Instant.ofEpochMilli(epochMillis);
-        } catch (IllegalArgumentException | DateTimeException invalid) {
+        } catch (IllegalArgumentException | DateTimeException _) {
             return null;
         }
     }

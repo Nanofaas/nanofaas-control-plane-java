@@ -26,6 +26,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Common conformance suite for both scheduling strategies (issue #208, Task 12, spec section
@@ -277,8 +280,8 @@ class SchedulerConformanceTest {
         // block that only a wake would end.
         org.assertj.core.api.Assertions.assertThatThrownBy(f.engine::tick)
                 .isInstanceOf(IllegalStateException.class);
-        org.mockito.Mockito.verify(f.dispatch, org.mockito.Mockito.times(2)).tryAcquire(
-                org.mockito.ArgumentMatchers.argThat(ticket -> ticket.generation().equals(failing)));
+        verify(f.dispatch, times(2)).tryAcquire(
+                argThat(ticket -> ticket.generation().equals(failing)));
     }
 
     /** A throwing generation with nothing else runnable is re-selected in the same pass, exactly

@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.BeforeEach;

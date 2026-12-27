@@ -90,7 +90,7 @@ final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, Function
         ScheduledFuture<?> future;
         try {
             future = timer.schedule(() -> timerFired(job, version), delay, TimeUnit.NANOSECONDS);
-        } catch (RuntimeException | Error failure) { // Resource cleanup also applies to executor Errors.
+        } catch (RuntimeException | Error _) { // Resource cleanup also applies to executor Errors.
             boolean owned = retire(job, !initial);
             return !owned;
         }
@@ -117,7 +117,7 @@ final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, Function
         }
         try {
             executor.execute(() -> run(job));
-        } catch (RuntimeException | Error failure) {
+        } catch (RuntimeException | Error _) {
             retire(job, true);
         } finally {
             synchronized (lock) {
@@ -165,7 +165,7 @@ final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, Function
         }
         try {
             dispatch.dispatch(task.withDispatchLease(lease));
-        } catch (RuntimeException | Error failure) {
+        } catch (RuntimeException | Error _) {
             lease.release();
             rejectOrRelease(task, rejected);
         }

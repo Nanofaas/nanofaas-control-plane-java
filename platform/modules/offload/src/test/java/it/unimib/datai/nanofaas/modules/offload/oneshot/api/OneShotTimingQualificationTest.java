@@ -293,7 +293,7 @@ class OneShotTimingQualificationTest {
             var update=executor.submit(()->{
                 barrier.await();
                 try { f.operations.configure(2,changed);return true; }
-                catch(IllegalStateException conflict) { return false; }
+                catch(IllegalStateException _) { return false; }
             });
             var tick=executor.submit(()->{barrier.await();f.operations.tick();return true;});
             boolean accepted=update.get(2,java.util.concurrent.TimeUnit.SECONDS);

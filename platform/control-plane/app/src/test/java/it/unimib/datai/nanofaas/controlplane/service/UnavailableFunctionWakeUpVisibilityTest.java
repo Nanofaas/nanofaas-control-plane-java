@@ -14,11 +14,9 @@ import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentWakeUpProperti
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalog;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionCatalogProperties;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionDefaults;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
-import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import it.unimib.datai.nanofaas.controlplane.registry.ManagedDeploymentCoordinator;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;

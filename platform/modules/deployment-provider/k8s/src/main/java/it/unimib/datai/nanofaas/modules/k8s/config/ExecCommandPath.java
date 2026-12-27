@@ -97,7 +97,7 @@ final class ExecCommandPath {
                 if (credential == null || !Objects.equals(exec.getApiVersion(), credential.apiVersion)
                         || credential.status == null) return null;
                 return credential.status.token;
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return null;
             } catch (IOException | RuntimeException e) {

@@ -18,7 +18,7 @@ public final class EwmaForecastSource extends WindowedForecastSource<EwmaForecas
     }
     // Decay zero-only gaps analytically instead of iterating them.
     @Override protected void addZeros(Mean mean, long count) {
-        mean.value = mean.value == null ? 0 : mean.value * Math.pow(1 - alpha, (double) count);
+        mean.value = mean.value == null ? 0 : mean.value * Math.pow(1 - alpha, count);
     }
     @Override public ForecastSnapshot forecast(ForecastQuery query) {
         return forecast(query, "ewma", mean -> mean.value, (rate, next) -> rate);

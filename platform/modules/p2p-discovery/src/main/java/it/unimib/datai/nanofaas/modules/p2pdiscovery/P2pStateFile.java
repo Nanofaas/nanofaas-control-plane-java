@@ -48,7 +48,7 @@ public final class P2pStateFile implements P2pStateStore {
                 if (bytes.length > MAX_BYTES) throw new IOException("P2P state exceeds 4 MiB");
                 return bytes;
             }
-        } catch (NoSuchFileException missing) {
+        } catch (NoSuchFileException _) {
             return new byte[0];
         }
     }

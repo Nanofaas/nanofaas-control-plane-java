@@ -45,7 +45,7 @@ class RuntimeHttpArtifactE2eTest {
                 exchange.getResponseHeaders().set("X-NanoFaaS-Function-Status", "true");
                 exchange.sendResponseHeaders(202, body.length);
                 exchange.getResponseBody().write(body);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             } finally {
                 exchange.close();

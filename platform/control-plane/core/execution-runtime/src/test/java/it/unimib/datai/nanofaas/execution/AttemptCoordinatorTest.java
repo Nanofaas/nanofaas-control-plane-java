@@ -4,6 +4,10 @@ import it.unimib.datai.nanofaas.controlplane.execution.ExecutionFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -12,7 +16,6 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
-import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.executionruntimeapi.RetryScheduler;
@@ -214,11 +217,11 @@ class AttemptCoordinatorTest {
         fixture.refusal.get().run();
         fixture.refusal.get().run();
         assertThat(fixture.record.completion().join().error().code()).isEqualTo("EXTERNAL_ERROR");
-        org.mockito.Mockito.verify(fixture.observer).retried(org.mockito.ArgumentMatchers.any());
-        org.mockito.Mockito.verify(fixture.observer).completed(org.mockito.ArgumentMatchers.any(),
-                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(AttemptObserver.NO_ATTEMPT),
-                org.mockito.ArgumentMatchers.eq(AttemptObserver.NO_ATTEMPT));
-        org.mockito.Mockito.verifyNoInteractions(fixture.transport);
+        verify(fixture.observer).retried(any());
+        verify(fixture.observer).completed(any(),
+                any(), eq(AttemptObserver.NO_ATTEMPT),
+                eq(AttemptObserver.NO_ATTEMPT));
+        verifyNoInteractions(fixture.transport);
         assertThat(fixture.draws).hasValue(1);
     }
 
@@ -244,7 +247,7 @@ class AttemptCoordinatorTest {
         var lease = fixture.capacity.tryAcquireLease("fn", 1);
         var outcome = new CompletableFuture<DispatchResult>();
         var drained = new CompletableFuture<Void>();
-        when(fixture.transport.submit(org.mockito.ArgumentMatchers.any()))
+        when(fixture.transport.submit(any()))
                 .thenReturn(new AttemptHandle(outcome, drained, mock(Future.class)));
         fixture.coordinator.dispatch(fixture.record.task().withDispatchLease(lease));
         // Callback completion may arrive independently of the still-running transport.

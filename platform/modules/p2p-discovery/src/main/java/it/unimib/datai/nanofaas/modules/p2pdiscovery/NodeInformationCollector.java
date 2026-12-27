@@ -68,7 +68,7 @@ public final class NodeInformationCollector {
             if (m.totalBytes() >= 0 && m.freeBytes() >= 0 && m.freeBytes() <= m.totalBytes()) {
                 total = m.totalBytes(); used = m.totalBytes() - m.freeBytes();
             }
-        } catch (RuntimeException ignored) { /* unsupported observation, not a synthetic zero */ }
+        } catch (RuntimeException _) { /* unsupported observation, not a synthetic zero */ }
         List<FunctionLoad> load = List.of();
         boolean loadAvailable = catalog != null && workloads != null;
         if (loadAvailable) {
@@ -94,7 +94,7 @@ public final class NodeInformationCollector {
             if (gauge == null) return null;
             double value = gauge.value();
             return Double.isFinite(value) && value >= 0 && value <= 1 ? value : null;
-        } catch (RuntimeException ignored) { return null; }
+        } catch (RuntimeException _) { return null; }
     }
 
     private Long heap(String name) {
@@ -108,6 +108,6 @@ public final class NodeInformationCollector {
                 sum += value;
             }
             return sum <= Long.MAX_VALUE ? (long) sum : null;
-        } catch (RuntimeException ignored) { return null; }
+        } catch (RuntimeException _) { return null; }
     }
 }

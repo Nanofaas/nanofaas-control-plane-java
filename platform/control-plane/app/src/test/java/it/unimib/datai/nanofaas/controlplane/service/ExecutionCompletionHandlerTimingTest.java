@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.execution.MutableClock;
 import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;

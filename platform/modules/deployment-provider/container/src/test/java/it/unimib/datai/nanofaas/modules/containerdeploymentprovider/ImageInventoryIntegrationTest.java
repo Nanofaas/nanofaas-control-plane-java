@@ -17,7 +17,7 @@ class ImageInventoryIntegrationTest {
         try (var client = ContainerDeploymentProviderConfiguration.createDockerClient()) {
             boolean available;
             try { client.pingCmd().exec(); available = true; }
-            catch (RuntimeException e) { available = false; }
+            catch (RuntimeException _) { available = false; }
             assumeTrue(available, "Docker engine unavailable");
             var images = client.listImagesCmd().withShowAll(true).exec();
             assumeTrue(!images.isEmpty(), "Needs an existing image to create a test-owned alias");

@@ -35,7 +35,7 @@ final class KubernetesImageInventorySource implements ImageInventorySource {
             } while (next != null && !next.isBlank());
             return new ImageInventory("k8s", "kubernetes-node-status", Instant.now(),
                     ImageInventory.Status.PARTIAL, "SOURCE_AGE_UNKNOWN", entries);
-        } catch (RuntimeException e) { return unavailable("BACKEND_ERROR"); }
+        } catch (RuntimeException _) { return unavailable("BACKEND_ERROR"); }
     }
     private static ImageInventory unavailable(String reason) {
         return new ImageInventory("k8s", "kubernetes-node-status", Instant.now(),

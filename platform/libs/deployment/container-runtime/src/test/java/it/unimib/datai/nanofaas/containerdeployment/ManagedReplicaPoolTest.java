@@ -40,7 +40,7 @@ class ManagedReplicaPoolTest {
         }
     }
 
-    @Test void aReleaseThatNeverComesIsNotWaitedForPastTheGrace() throws Exception {
+    @Test void aReleaseThatNeverComesIsNotWaitedForPastTheGrace() {
         var runtime = new LaggingRelease();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, runtime)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
@@ -125,7 +125,7 @@ class ManagedReplicaPoolTest {
         }
     }
 
-    @Test void theReleaseProofIsPickedUpQuicklyWhenItLagsTheResponseByAFewProbes() throws Exception {
+    @Test void theReleaseProofIsPickedUpQuicklyWhenItLagsTheResponseByAFewProbes() {
         var runtime = new LaggingRelease();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, runtime)) {
             pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
@@ -422,7 +422,7 @@ class ManagedReplicaPoolTest {
         }
     }
 
-    @Test void anOrdinaryDrainTimesOutWhileTheLeaseIsStillHeld() throws Exception {
+    @Test void anOrdinaryDrainTimesOutWhileTheLeaseIsStillHeld() {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, new Probe())) {
             pool.updateBackends(List.of("http://a"));
             var lease = pool.acquire("work", "1");
@@ -437,11 +437,11 @@ class ManagedReplicaPoolTest {
     }
 
     /** #313: a receipt that arrives after the budget is a timeout, though the late one may still release the lease. */
-    @Test void drainAndQuiesceRespectTheirDeadlineWhileAReceiptIsInFlight() throws Exception {
+    @Test void drainAndQuiesceRespectTheirDeadlineWhileAReceiptIsInFlight() {
         for (boolean quiesce : new boolean[]{false, true}) {
             var probe = new Probe() {
                 @Override public ExecutionObservation observe(URI backend, String id) {
-                    try { Thread.sleep(150); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                    try { Thread.sleep(150); } catch (InterruptedException _) { Thread.currentThread().interrupt(); }
                     return new ExecutionObservation("RELEASED", "run", "work", "1", true);
                 }
             };

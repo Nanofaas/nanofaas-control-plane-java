@@ -330,7 +330,7 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
             pods.backends = Math.min(pods.backends, backends.size());
             pods.pool.updateBackends(backends);
             // In long, as the local provider does (#314): two pods at 2^30 each wrapped negative (#301).
-            int global = (int) Math.clamp((long) backends.size() * perPod, 1, Integer.MAX_VALUE);
+            int global = Math.clamp((long) backends.size() * perPod, 1, Integer.MAX_VALUE);
             pods.pool.updateLimits(global, perPod, timeout(pods.spec));
             pods.backends = backends.size();
             return backends;

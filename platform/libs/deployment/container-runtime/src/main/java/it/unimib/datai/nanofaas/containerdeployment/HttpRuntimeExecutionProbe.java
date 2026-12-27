@@ -39,8 +39,8 @@ public final class HttpRuntimeExecutionProbe implements RuntimeExecutionProbe {
             var response=pending.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
             if(response.statusCode()!=200) return null;
             return mapper.readTree(response.body());
-        } catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return null;
-        } catch(java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException failure) { return null;
+        } catch(InterruptedException _) { Thread.currentThread().interrupt(); return null;
+        } catch(java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException _) { return null;
         } finally { if(!pending.isDone()) pending.cancel(true); }
     }
     private static final class BoundedJsonSubscriber implements HttpResponse.BodySubscriber<byte[]> {

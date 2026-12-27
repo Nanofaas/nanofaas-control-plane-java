@@ -56,12 +56,12 @@ final class ReplicaUsageReader implements AutoCloseable {
         for (Future<ReplicaUsage> usage : pending) {
             try {
                 read.add(usage.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS));
-            } catch (TimeoutException late) {
+            } catch (TimeoutException _) {
                 usage.cancel(true);
                 reason = "the container runtime did not answer in " + timeout.toMillis() + " ms";
             } catch (ExecutionException failure) {
                 reason = String.valueOf(failure.getCause().getMessage());
-            } catch (InterruptedException stopped) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return FunctionUsage.unavailable("the control plane is stopping");
             }

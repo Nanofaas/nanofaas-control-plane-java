@@ -19,6 +19,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 /** Real HTTP and core lifecycle; deliberately supplies plans directly to isolate routing from calibration. */
 class OneShotHopGuardE2eTest {
     static final String DIGEST="sha256:"+"b".repeat(64);
@@ -32,14 +36,14 @@ class OneShotHopGuardE2eTest {
     }
     static it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider directProvider(
             String backend, it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory factory) {
-        var adapter = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter.class);
-        org.mockito.Mockito.when(adapter.isAvailable()).thenReturn(true);
-        org.mockito.Mockito.when(adapter.runContainer(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+        var adapter = mock(it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter.class);
+        when(adapter.isAvailable()).thenReturn(true);
+        when(adapter.runContainer(any())).thenAnswer(call -> {
             it.unimib.datai.nanofaas.containerdeployment.ContainerInstanceSpec spec = call.getArgument(0);
             return new it.unimib.datai.nanofaas.containerdeployment.ManagedContainer(spec.containerName(), 1, backend, true);
         });
-        var probe = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
-        org.mockito.Mockito.when(probe.isReady(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        var probe = mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
+        when(probe.isReady(anyString())).thenReturn(true);
         return new it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider("test-direct",
                 new it.unimib.datai.nanofaas.containerdeployment.LocalDeploymentSettings(Duration.ofSeconds(2), Duration.ofMillis(10)),
                 adapter, probe, factory);

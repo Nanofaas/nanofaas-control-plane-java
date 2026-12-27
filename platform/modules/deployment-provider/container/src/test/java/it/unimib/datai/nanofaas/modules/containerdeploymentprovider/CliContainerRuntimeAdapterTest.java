@@ -15,13 +15,17 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CliContainerRuntimeAdapterTest {
 
     @Test
     void failedRemovalKeepsPhysicalReplicaAndRetryRemovesIt() {
         var executor=new RecordingCliCommandExecutor();
-        var proxy=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
+        var proxy=mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
         var provider=provider(executor,proxy);
         var provision=provider.provision(spec());
         String prefix=provision.deploymentObjects().get(it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.CONTAINER_NAME_PREFIX);
@@ -31,7 +35,7 @@ class CliContainerRuntimeAdapterTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(()->provider.setReplicas("echo",1))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("removal denied");
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(2);
-        org.mockito.Mockito.verify(proxy).updateBackends(List.of(backend(executor,prefix+"-r1"),backend(executor,prefix+"-r2")));
+        verify(proxy).updateBackends(List.of(backend(executor,prefix+"-r1"),backend(executor,prefix+"-r2")));
         executor.withResult(ExecutionResult.success("removed r2"));
         provider.setReplicas("echo",1);
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(1);
@@ -44,7 +48,7 @@ class CliContainerRuntimeAdapterTest {
     @Test
     void failedDiscoveryCannotCompleteDeprovisionAndDiscardOwnership() {
         var executor=new RecordingCliCommandExecutor();
-        var proxy=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
+        var proxy=mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
         var provider=provider(executor,proxy);
         provider.provision(spec());
         executor.withResult(ExecutionResult.failure(1,"daemon unavailable"));
@@ -86,10 +90,10 @@ class CliContainerRuntimeAdapterTest {
             it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet proxy) {
         var ports=new java.util.concurrent.atomic.AtomicInteger(18080);
         var adapter=new CliContainerRuntimeAdapter("docker",executor,null,"127.0.0.1",ports::getAndIncrement);
-        var factory=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory.class);
-        org.mockito.Mockito.when(factory.create("echo")).thenReturn(proxy);
-        var probe=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
-        org.mockito.Mockito.when(probe.isReady(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        var factory=mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory.class);
+        when(factory.create("echo")).thenReturn(proxy);
+        var probe=mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
+        when(probe.isReady(anyString())).thenReturn(true);
         return new ContainerLocalDeploymentProvider(adapter,
                 new ContainerLocalProperties("docker","127.0.0.1",java.time.Duration.ofSeconds(1),java.time.Duration.ofMillis(10)),probe,factory);
     }

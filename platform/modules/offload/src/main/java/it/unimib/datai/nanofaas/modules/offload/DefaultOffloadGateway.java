@@ -221,7 +221,7 @@ public final class DefaultOffloadGateway implements OffloadGateway {
                                 return Mono.just(new InvocationResult(false, null, result.error(),
                                         publicStatus, result.headers(), null));
                             }
-                        } catch (tools.jackson.core.JacksonException | IllegalArgumentException ignored) {
+                        } catch (tools.jackson.core.JacksonException | IllegalArgumentException _) {
                             // Admission responses without an execution envelope remain gateway failures.
                         }
                     }

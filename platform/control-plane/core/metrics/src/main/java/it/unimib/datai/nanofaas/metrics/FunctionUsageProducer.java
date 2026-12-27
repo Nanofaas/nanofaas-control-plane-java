@@ -174,11 +174,11 @@ public final class FunctionUsageProducer implements AutoCloseable {
         }
         try {
             return usage.running.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        } catch (TimeoutException late) {
+        } catch (TimeoutException _) {
             return failed("no answer in " + timeout.toMillis() + " ms");
         } catch (ExecutionException failure) {
             return failed(String.valueOf(failure.getCause()));
-        } catch (InterruptedException stopped) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return failed("the control plane is stopping");
         }

@@ -36,7 +36,7 @@ public final class PeerMessaging {
             public Mono<Void> send(String a, String t, byte[] p) { return c.send(a, t, p); }
             public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return c.request(a, t, p, d); }
             public void handle(String t, PeerCluster.Handler h) { c.handle(t, h); }
-            public void unhandle(String t, PeerCluster.Handler h) { c.unhandle(t, h); }
+            @Override public void unhandle(String t, PeerCluster.Handler h) { c.unhandle(t, h); }
         };
     }
 

@@ -46,6 +46,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
     @Override public synchronized void updateReadyBackends(List<String> ready) { readyBackends = Set.copyOf(ready); }
 
 
+    @Override
     public synchronized ManagedInvocationTarget acquire(String executionId, String attempt) {
         if (closed.get() || inFlight >= maxInFlight) return null;
         ReplicaLease physical = null;
@@ -122,6 +123,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
         updateLimits(maxInFlight, maxInFlight, timeout);
     }
 
+    @Override
     public synchronized void updateLimits(int maxInFlight, int perReplicaConcurrency, Duration timeout) {
         if (maxInFlight < 1 || perReplicaConcurrency < 1 || timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("Positive concurrency and timeout required");
@@ -185,7 +187,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
                 if (physical != null && !physical.cancelBeforeDispatch()) {
                     releasing.put(physical, System.nanoTime() + RELEASE_GRACE.toNanos());
                     try { executor.execute(() -> observeUntilReleased(physical)); }
-                    catch (RejectedExecutionException shutdown) {
+                    catch (RejectedExecutionException _) {
                         // Shutdown is not proof of physical release; preserve the lease.
                         releasing.remove(physical);
                     }
@@ -279,7 +281,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
                 // An ordinary lease's close wakes this wait; a physical release is seen by the next probe.
                 // The last wait ends at the deadline, so the state is observed once more there.
                 try { TimeUnit.NANOSECONDS.timedWait(this, Math.min(remaining, DRAIN_POLL.toNanos())); }
-                catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return false; }
+                catch(InterruptedException _) { Thread.currentThread().interrupt(); return false; }
             }
         }
     }
@@ -302,9 +304,9 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
             CompletableFuture.allOf(receipts.toArray(CompletableFuture[]::new))
                     .get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
             return true;
-        } catch (TimeoutException late) {
+        } catch (TimeoutException _) {
             return false;
-        } catch (InterruptedException interrupted) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return false;
         } catch (ExecutionException failed) {
@@ -335,7 +337,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
             if (replicaSlots.quiesced()) return true;
             try {
                 Thread.sleep(50);
-            } catch (InterruptedException interrupted) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return false;
             }
@@ -372,7 +374,7 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
             while(!closed.get() && System.nanoTime()<deadline) {
                 if (!replicaSlots.occupied().contains(lease)) return;
                 if(lease.markReleased(executionProbe.observe(URI.create(lease.backend()),lease.executionId()))) return;
-                try { Thread.sleep(pauseMillis); } catch(InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                try { Thread.sleep(pauseMillis); } catch(InterruptedException _) { Thread.currentThread().interrupt(); return; }
                 pauseMillis = Math.min(100, pauseMillis * 2);
             }
             // Uncertain executions remain quarantined. Retention expiry is not evidence of release.

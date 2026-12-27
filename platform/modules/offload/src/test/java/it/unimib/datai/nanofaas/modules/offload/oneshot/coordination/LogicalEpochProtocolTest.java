@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 class LogicalEpochProtocolTest {
     private static final Instant FROM = Instant.parse("2026-01-01T00:00:00Z");
@@ -163,11 +165,11 @@ class LogicalEpochProtocolTest {
     @Test
     void restartDuringPeerSnapshotCannotInstallRetiredPreparation() {
         var network=new ConcurrentHashMap<String,Link>();
-        var link=org.mockito.Mockito.spy(new Link("a",network));
+        var link=spy(new Link("a",network));
         var restarted=new java.util.concurrent.atomic.AtomicBoolean();
         try(var node=node(link,(epoch,from,until)->EpochProtocolTest.input("a",epoch,from,until),()->FROM,System::nanoTime)) {
             node.start();
-            org.mockito.Mockito.doAnswer(call->{
+            doAnswer(call->{
                 if(restarted.compareAndSet(false,true)) { node.stop();node.start(); }
                 return call.callRealMethod();
             }).when(link).activeNeighbors();

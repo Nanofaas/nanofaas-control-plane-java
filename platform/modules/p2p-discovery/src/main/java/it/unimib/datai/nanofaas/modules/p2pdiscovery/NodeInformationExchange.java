@@ -144,7 +144,7 @@ public final class NodeInformationExchange implements AutoCloseable {
             try {
                 Category<?> result;
                 try { result = codec.bounded(operation.get()); }
-                catch (RuntimeException e) { result = Category.unavailable("COLLECTION_ERROR"); }
+                catch (RuntimeException _) { result = Category.unavailable("COLLECTION_ERROR"); }
                 synchronized (this) {
                     if (active && epoch == version && slot.version == categoryVersion && enabled(index) && !timedOut.get()) {
                         slot.sample = new Sample(result, started);
@@ -221,7 +221,7 @@ public final class NodeInformationExchange implements AutoCloseable {
     private synchronized void accept(String id, long generation, long version, byte[] payload) {
         if (!active || epoch != version || generation < 0 || table.activationGeneration(id) != generation) return;
         try { received.put(id, new Received(codec.decode(payload, id), nanos.getAsLong(), generation)); }
-        catch (RuntimeException ignored) { /* malformed or legacy response does not replace the last valid snapshot */ }
+        catch (RuntimeException _) { /* malformed or legacy response does not replace the last valid snapshot */ }
     }
 
     private void prune() {

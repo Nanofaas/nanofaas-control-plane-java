@@ -55,7 +55,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         try {
             java.net.InetAddress.ofLiteral(host); // validates; the configured form is kept
             return host;
-        } catch (IllegalArgumentException notAnAddress) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

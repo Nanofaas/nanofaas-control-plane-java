@@ -101,7 +101,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         for (int s = 0; s < path.length; s++) {
             long lo = s == 0 ? from : Math.max(from, s * window);
             long hi = s == path.length - 1 ? until : Math.min(until, (s + 1) * window);
-            if (hi > lo) total += (double) (hi - lo) * path[s];
+            if (hi > lo) total += (hi - lo) * path[s];
         }
         return total / (until - from);
     }

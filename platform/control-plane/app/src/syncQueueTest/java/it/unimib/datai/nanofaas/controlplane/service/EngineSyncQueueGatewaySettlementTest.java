@@ -30,6 +30,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 
 class EngineSyncQueueGatewaySettlementTest {
 
@@ -117,7 +119,7 @@ class EngineSyncQueueGatewaySettlementTest {
         assertThat(gateway.enqueue(task, NOW.plusMillis(50))).isTrue();
 
         var admitted = org.mockito.ArgumentCaptor.forClass(PendingEntry.class);
-        verify(engine).enqueue(admitted.capture(), org.mockito.ArgumentMatchers.eq(Integer.MAX_VALUE));
+        verify(engine).enqueue(admitted.capture(), eq(Integer.MAX_VALUE));
         assertThat(admitted.getValue().ticket().notBefore()).isEqualTo(NOW.plusMillis(50));
         assertThat(admitted.getValue().ticket().enqueuedAt()).isEqualTo(NOW);
         assertThat(admitted.getValue().ticket().queueDeadline()).isEqualTo(NOW.plusMillis(100));
@@ -141,7 +143,7 @@ class EngineSyncQueueGatewaySettlementTest {
 
             assertThat(gateway.enqueue(task, notBefore)).as("notBefore %s", notBefore).isFalse();
 
-            verify(engine, org.mockito.Mockito.never()).enqueue(any(), anyInt());
+            verify(engine, never()).enqueue(any(), anyInt());
             assertThat(reasons).containsExactly(SyncQueueRejectReason.TIMEOUT);
         }
     }
@@ -214,7 +216,7 @@ class EngineSyncQueueGatewaySettlementTest {
                 NOW, 2, InvocationKind.SYNC);
         gateway.enqueue(task, NOW.plusSeconds(1), old);
         var admitted = org.mockito.ArgumentCaptor.forClass(PendingEntry.class);
-        verify(engine).enqueue(admitted.capture(), org.mockito.ArgumentMatchers.eq(Integer.MAX_VALUE));
+        verify(engine).enqueue(admitted.capture(), eq(Integer.MAX_VALUE));
         assertThat(admitted.getValue().ticket().generation()).isEqualTo(old);
     }
 

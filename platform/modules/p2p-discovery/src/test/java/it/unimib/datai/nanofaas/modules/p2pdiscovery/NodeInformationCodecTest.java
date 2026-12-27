@@ -89,6 +89,6 @@ class NodeInformationCodecTest {
     }
 
     private static boolean accepts(NodeInformationCodec codec, byte[] bytes) {
-        try { codec.decode(bytes, "a"); return true; } catch (IllegalArgumentException e) { return false; }
+        try { codec.decode(bytes, "a"); return true; } catch (IllegalArgumentException _) { return false; }
     }
 }

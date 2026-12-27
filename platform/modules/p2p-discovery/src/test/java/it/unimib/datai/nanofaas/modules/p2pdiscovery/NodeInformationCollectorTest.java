@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static it.unimib.datai.nanofaas.modules.p2pdiscovery.NodeInformation.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class NodeInformationCollectorTest {
     @Test void catalogChangesAndWorkloadUseRealSourcesWithoutExposingEnvironmentOrEndpoints() {
@@ -15,11 +17,11 @@ class NodeInformationCollectorTest {
         var spec = new it.unimib.datai.nanofaas.common.model.FunctionSpec("fn", "example:latest", List.of(),
                 java.util.Map.of("SECRET", "hidden"), null, 1000, 1, 1, 0, null,
                 it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL, null, null, null, null);
-        var workloads = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource.class);
-        org.mockito.Mockito.when(workloads.queueDepth("fn")).thenReturn(7);
-        org.mockito.Mockito.when(workloads.inFlight("fn")).thenReturn(2);
-        org.mockito.Mockito.when(workloads.effectiveConcurrency("fn")).thenReturn(3);
-        org.mockito.Mockito.when(workloads.dispatchableBacklog("fn")).thenReturn(5);
+        var workloads = mock(it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource.class);
+        when(workloads.queueDepth("fn")).thenReturn(7);
+        when(workloads.inFlight("fn")).thenReturn(2);
+        when(workloads.effectiveConcurrency("fn")).thenReturn(3);
+        when(workloads.dispatchableBacklog("fn")).thenReturn(5);
         var c = new NodeInformationCollector(() -> registered, workloads, null, new SimpleMeterRegistry(),
                 Clock.systemUTC(), () -> new NodeInformationCollector.EnvironmentMemory(-1, -1));
         registered.add(it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction.nonManaged(spec));

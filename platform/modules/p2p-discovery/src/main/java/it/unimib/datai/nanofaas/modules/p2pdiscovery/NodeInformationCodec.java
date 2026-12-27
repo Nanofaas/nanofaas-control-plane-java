@@ -50,7 +50,7 @@ public final class NodeInformationCodec {
         try {
             validate(category);
             return category;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return Category.unavailable("LIMIT_EXCEEDED");
         }
     }

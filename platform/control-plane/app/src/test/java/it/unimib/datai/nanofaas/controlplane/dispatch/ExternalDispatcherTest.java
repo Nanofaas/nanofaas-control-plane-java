@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 class ExternalDispatcherTest {
     @org.junit.jupiter.params.ParameterizedTest
@@ -63,15 +66,15 @@ class ExternalDispatcherTest {
         });
         var original=org.springframework.web.reactive.function.client.ClientResponse.create(org.springframework.http.HttpStatus.ACCEPTED)
                 .header("Content-Type","text/plain").header("X-NanoFaaS-Function-Status","true").body(body).build();
-        var response=org.mockito.Mockito.spy(original);
-        org.mockito.Mockito.doAnswer(invocation->original.bodyToMono(byte[].class)
+        var response=spy(original);
+        doAnswer(invocation->original.bodyToMono(byte[].class)
                 .doOnSubscribe(subscription->subscriptions.incrementAndGet())).when(response).bodyToMono(byte[].class);
         var client=WebClient.builder().exchangeFunction(request->reactor.core.publisher.Mono.just(response)).build();
         try(var server=new MockWebServer()) {
             server.start();
             var result=new ExternalDispatcher(client).dispatch(taskFor(server)).get(5,TimeUnit.SECONDS).result();
             assertTrue(result.success());assertEquals("hello",result.output());assertEquals(1,subscriptions.get());
-            org.mockito.Mockito.verify(response).releaseBody();
+            verify(response).releaseBody();
         }
     }
     @org.junit.jupiter.params.ParameterizedTest

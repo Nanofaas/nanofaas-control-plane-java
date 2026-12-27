@@ -34,7 +34,7 @@ class AcceptedDispatchTransitionTest {
             try {
                 release.await();
                 reply(exchange, 200, "{\"result\":1}");
-            } catch (InterruptedException error) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 exchange.close();
             }

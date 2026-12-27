@@ -152,7 +152,7 @@ class WaiterCapacityTest {
                         for (int i = 0; i < 200; i++) {
                             try {
                                 capacity.reserve(generation);
-                            } catch (InvocationQuotaExceededException closed) {
+                            } catch (InvocationQuotaExceededException _) {
                                 return null;
                             }
                         }
@@ -174,7 +174,7 @@ class WaiterCapacityTest {
     private static void awaitQuietly(CountDownLatch latch) {
         try {
             latch.await(5, TimeUnit.SECONDS);
-        } catch (InterruptedException interrupted) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }

@@ -122,7 +122,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle,AutoCloseable {
     }
     private RegisteredFunction function(String name) { return catalog.listRegistered().stream().filter(f->f.name().equals(name)).findFirst().orElseThrow(()->new IllegalStateException("function removed: "+name)); }
     private boolean generation(String name,long id) {
-        try { var gen=control.generationOf(function(name));return gen!=null && gen.id()==id; } catch(IllegalStateException removed) { return false; }
+        try { var gen=control.generationOf(function(name));return gen!=null && gen.id()==id; } catch(IllegalStateException _) { return false; }
     }
     private void check(Preparation p) {
         if(nanos(p)-p.deadline>=0) throw new IllegalStateException("preparation expired or clock unavailable");
@@ -441,13 +441,13 @@ public final class ReplicaPlanActuator implements SmartLifecycle,AutoCloseable {
     private boolean receivedForSeller(Preparation p,String peer) { return p.receivedClosures.contains(peer); }
     private byte[] receive(String sender,byte[] bytes) {
         var p=receiving.get();if(p==null || p.outcome.timing()!=null) return new byte[]{0};
-        AuctionCodec.Batch batch;try { batch=codec.decode(bytes); } catch(IllegalArgumentException invalid) { return new byte[]{0}; }
+        AuctionCodec.Batch batch;try { batch=codec.decode(bytes); } catch(IllegalArgumentException _) { return new byte[]{0}; }
         return receiveBatch(p,sender,batch);
     }
     private byte[] receiveLogical(String sender,byte[] bytes) {
         var p=receiving.get();if(p==null || p.outcome.timing()==null) return new byte[]{0};
         AuctionCodec.LogicalBatch logical;
-        try { logical=codec.decodeLogical(bytes); } catch(IllegalArgumentException invalid) { return new byte[]{0}; }
+        try { logical=codec.decodeLogical(bytes); } catch(IllegalArgumentException _) { return new byte[]{0}; }
         if(!logical.sessionId().equals(p.outcome.timing().sessionId()) || logical.maxRounds()!=p.outcome.rounds()) return new byte[]{0};
         return receiveBatch(p,sender,logical.batch());
     }

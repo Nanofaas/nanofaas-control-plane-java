@@ -149,13 +149,13 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     private byte[] receive(String sender,byte[] payload) {
         if(!running) return new byte[]{0};
         AuctionCodec.Batch batch;
-        try { batch=codec.decode(payload); } catch(IllegalArgumentException invalid) { return new byte[]{0}; }
+        try { batch=codec.decode(payload); } catch(IllegalArgumentException _) { return new byte[]{0}; }
         return receiveBatch(sender,payload,batch,null,0);
     }
     private byte[] receiveLogical(String sender,byte[] payload) {
         if(!running) return new byte[]{0};
         AuctionCodec.LogicalBatch logical;
-        try { logical=codec.decodeLogical(payload); } catch(IllegalArgumentException invalid) { return new byte[]{0}; }
+        try { logical=codec.decodeLogical(payload); } catch(IllegalArgumentException _) { return new byte[]{0}; }
         return receiveBatch(sender,payload,logical.batch(),logical.sessionId(),logical.maxRounds());
     }
     private byte[] receiveBatch(String sender,byte[] payload,AuctionCodec.Batch batch,String sessionId,int maxRounds) {
@@ -248,7 +248,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             var finalized=run.ledger.finalizeAuction(); check(run);
             if(!"FINALIZED".equals(finalized.state().status())) throw new IllegalStateException(finalized.state().status());
             return outcome(run,EpochOutcome.Status.FIXED_ROUNDS_COMPLETED,rounds,"all configured rounds and peer phase closures completed");
-        } catch(Deadline expired) { return outcome(run,EpochOutcome.Status.DEADLINE,rounds,"auction deadline");
+        } catch(Deadline _) { return outcome(run,EpochOutcome.Status.DEADLINE,rounds,"auction deadline");
         } catch(Exception failure) { return outcome(run,nanos.getAsLong()-run.deadline>=0?EpochOutcome.Status.DEADLINE:EpochOutcome.Status.FAILED,rounds,failure.getMessage()); }
     }
     /** Keep bounded local capacity while learning; participate in phases without trading it. */
@@ -304,7 +304,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 try {
                     byte[] reply=request.get(peerTimeout(run).toNanos(),TimeUnit.NANOSECONDS);
                     if(reply!=null && reply.length==1 && reply[0]==1) missing.remove(peer);
-                } catch(java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | java.util.concurrent.CancellationException unavailable) { check(run); }
+                } catch(java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | java.util.concurrent.CancellationException _) { check(run); }
                 finally { run.exchange.compareAndSet(request,null); if(!request.isDone()) request.cancel(true); }
             }
             if(!missing.isEmpty()) Thread.sleep(10);

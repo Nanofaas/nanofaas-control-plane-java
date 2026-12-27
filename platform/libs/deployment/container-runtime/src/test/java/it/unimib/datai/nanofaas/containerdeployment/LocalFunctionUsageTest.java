@@ -115,7 +115,7 @@ class LocalFunctionUsageTest {
                 try {
                     release.await();
                     waiting = false;
-                } catch (InterruptedException ignored) {
+                } catch (InterruptedException _) {
                     // Keeps waiting.
                 }
             }

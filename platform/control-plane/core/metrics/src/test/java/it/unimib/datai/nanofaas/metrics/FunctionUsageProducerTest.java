@@ -185,7 +185,7 @@ class FunctionUsageProducerTest {
             try {
                 together.await(5, TimeUnit.SECONDS);
                 return available(used("x", 1, 1));
-            } catch (Exception alone) {
+            } catch (Exception _) {
                 return FunctionUsage.unavailable("alone");
             }
         }))) {
@@ -270,7 +270,7 @@ class FunctionUsageProducerTest {
             try {
                 latch.await();
                 return;
-            } catch (InterruptedException ignored) {
+            } catch (InterruptedException _) {
                 // A provider stuck in the kernel does not listen either.
             }
         }
