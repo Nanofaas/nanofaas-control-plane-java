@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.api;
 
 import it.unimib.datai.nanofaas.controlplane.config.MetricHistoryProperties;
+import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
 import it.unimib.datai.nanofaas.metrics.MetricHistory;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.http.HttpStatus;
@@ -56,8 +57,11 @@ public class MetricsController {
         });
         Duration period = duration("period", labels.remove("period"), MetricHistory.KEPT);
         Duration step = duration("step", labels.remove("step"), MetricHistory.USAGE_TICK);
-        if (step.isZero() || step.toSeconds() % MetricHistory.TICK.toSeconds() != 0) {
-            throw new ServerWebInputException("step must be a multiple of " + MetricHistory.TICK.toSeconds() + "s");
+        boolean usage = names.stream().anyMatch(FunctionUsageProducer.NAMES::contains);
+        long tick = (usage ? MetricHistory.USAGE_TICK : MetricHistory.TICK).toSeconds();
+        if (step.isZero() || step.toSeconds() % tick != 0) {
+            throw new ServerWebInputException("step must be a multiple of " + tick + "s"
+                    + (usage ? ", how often the usage of functions is read" : ""));
         }
         if (period.compareTo(step) < 0 || period.compareTo(MetricHistory.KEPT) > 0) {
             throw new ServerWebInputException("period must be from one step to " + MetricHistory.KEPT.toMinutes() + "m");

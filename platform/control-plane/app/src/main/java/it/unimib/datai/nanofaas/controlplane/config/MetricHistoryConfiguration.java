@@ -1,40 +1,87 @@
 package it.unimib.datai.nanofaas.controlplane.config;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
+import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
 import it.unimib.datai.nanofaas.metrics.MetricHistory;
 import it.unimib.datai.nanofaas.metrics.MetricHistory.Configuration;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
+import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
 import it.unimib.datai.nanofaas.metrics.MetricSampler;
+import it.unimib.datai.nanofaas.metrics.MetricSelection;
 import it.unimib.datai.nanofaas.metrics.PrometheusExport;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 
 import java.time.InstantSource;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
-import java.util.concurrent.Executors;
+import java.util.Set;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 
-/** The recent past of the metrics named in {@code nanofaas.metrics.keep}. */
+/**
+ * The recent past of the metrics named in {@code nanofaas.metrics.keep}, and the CPU and memory of
+ * the functions, which are read only for someone who sees them.
+ */
 @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
 class MetricHistoryConfiguration {
-    static final String THREAD = "metrics-history";
-
     @Bean
     MetricHistory metricHistory() {
         return new MetricHistory();
     }
 
-    /** Always there, because a native executable fixes its beans when it is built; idle with nothing to keep. */
+    @Bean
+    static MetricProducer functionUsageMetrics() {
+        return FunctionUsageProducer.declarations();
+    }
+
+    @Bean
+    FunctionUsageProducer functionUsageProducer(MeterRegistry registry, FunctionCatalogView functions,
+                                                ObjectProvider<ManagedDeploymentProvider> providers) {
+        var sources = new HashMap<String, FunctionUsageSource>();
+        providers.forEach(provider -> {
+            if (provider instanceof FunctionUsageSource source) {
+                sources.put(provider.backendId(), source);
+            }
+        });
+        return new FunctionUsageProducer(registry, functions, sources);
+    }
+
+    /** Always there, because a native executable fixes its beans when it is built; idle when nobody reads. */
     @Bean
     MetricSampler metricSampler(MetricHistory history, MetricHistoryProperties settings, PrometheusExport metrics,
+                                MetricSelection selection, FunctionUsageProducer usage,
+                                ObjectProvider<ManagedDeploymentProvider> providers,
                                 FunctionCatalogView functions, FunctionCapacityRegistry generations) {
-        var timer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name(THREAD).factory());
+        var kept = new HashSet<>(settings.keep());
+        kept.removeAll(FunctionUsageProducer.NAMES);
+        boolean readUsage = providers.stream().findAny().isPresent() && usageHasReaders(selection, settings.keep());
+        var timer = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name("metrics-history").factory());
         var sampler = new MetricSampler(InstantSource.system(), timer, history,
-                () -> metrics.read(settings.keep()), () -> configurations(functions, generations));
-        if (!settings.keep().isEmpty()) {
+                () -> kept.isEmpty() ? Map.of() : metrics.read(kept),
+                () -> readUsage ? keptUsage(usage, settings.keep()) : Map.of(),
+                () -> configurations(functions, generations));
+        if (!kept.isEmpty() || readUsage) {
             sampler.start();
         }
         return sampler;
+    }
+
+    /** Each reading costs a call to the backend for every function. */
+    static boolean usageHasReaders(MetricSelection selection, Set<String> keep) {
+        return FunctionUsageProducer.NAMES.stream().anyMatch(name -> keep.contains(name) || selection.shown(name, true));
+    }
+
+    private static Map<Series, Sample> keptUsage(FunctionUsageProducer usage, Set<String> keep) {
+        var samples = usage.read();
+        samples.keySet().removeIf(series -> !keep.contains(series.name()));
+        return samples;
     }
 
     /** Takes no function lock: one is held for as long as a deployment takes. */

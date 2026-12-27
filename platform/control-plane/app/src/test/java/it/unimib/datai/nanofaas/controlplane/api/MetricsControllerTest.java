@@ -24,7 +24,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @WebFluxTest(controllers = MetricsController.class,
-        properties = "nanofaas.metrics.keep=function_success_total,function_dispatch_total,queue_depth")
+        properties = "nanofaas.metrics.keep=function_success_total,function_dispatch_total,queue_depth,function_cpu_seconds_total")
 @Import({GlobalExceptionHandler.class, RateLimiter.class, MetricHistory.class})
 @EnableConfigurationProperties(MetricHistoryProperties.class)
 class MetricsControllerTest {
@@ -70,6 +70,7 @@ class MetricsControllerTest {
             "name=function_success_total&step=0s                 | step",
             "name=function_success_total&step=1h                 | step",
             "name=function_success_total&step=99999999999999s    | step",
+            "name=function_cpu_seconds_total&step=5s             | 15s",
             "name=function_success_total&step=5s&step=10s        | step",
             "name=function_success_total&period=11m              | period",
             "name=function_success_total&period=10s              | period",

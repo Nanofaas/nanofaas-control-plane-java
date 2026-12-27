@@ -24,6 +24,7 @@ class MetricSamplerTest {
     private final MetricHistory history = new MetricHistory();
     private final AtomicInteger calls = new AtomicInteger();
     private final Hand timer = new Hand();
+    private final List<Instant> usageReadAt = new ArrayList<>();
     private Instant now = T.plusMillis(1300);
     private RuntimeException failure;
     private final MetricSampler sampler = new MetricSampler(() -> now, timer, history, () -> {
@@ -31,6 +32,9 @@ class MetricSamplerTest {
             throw failure;
         }
         return Map.of(new Series("calls_total", Map.of()), new Sample(calls.addAndGet(10), true));
+    }, () -> {
+        usageReadAt.add(now);
+        return Map.of(new Series("memory", Map.of()), new Sample(7, false));
     }, Map::of);
 
     @Test
@@ -86,6 +90,17 @@ class MetricSamplerTest {
         fire(T.plusSeconds(10));
         fire(T.plusSeconds(15));
         assertThat(rows()).containsExactly(10.0);
+    }
+
+    @Test
+    void whatFunctionsUseIsReadEveryFifteenSeconds() {
+        sampler.start();
+        for (int seconds = 5; seconds <= 35; seconds += 5) {
+            fire(T.plusSeconds(seconds));
+        }
+        assertThat(usageReadAt).containsExactly(T.plusSeconds(15), T.plusSeconds(30));
+        assertThat(history.rows(List.of("memory", "calls_total"), Map.of(), ofMinutes(10), ofSeconds(15)))
+                .singleElement().satisfies(row -> assertThat(row.values()).containsExactly(7.0, 30.0));
     }
 
     @Test
