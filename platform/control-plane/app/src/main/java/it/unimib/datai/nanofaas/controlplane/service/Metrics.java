@@ -1,6 +1,5 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
-import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.routing.OffloadMeters;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
@@ -24,7 +23,7 @@ import java.util.HashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Component
-public class Metrics implements InvocationObservations, OffloadMeters {
+public class Metrics implements OffloadMeters {
     private static final String FUNCTION_TAG = "function";
     private static final String SUCCESS = "success";
     private static final String ERROR = "error";
@@ -185,23 +184,6 @@ public class Metrics implements InvocationObservations, OffloadMeters {
             return removedFunctionTimers;
         }
         return metersFor.timers();
-    }
-
-    @Override
-    public Snapshot snapshot(String function) {
-        synchronized (functionStateMonitor) {
-            FunctionMeters current = meters.get(function);
-            OffloadMeterOwner owner = activeOffloadOwners.get(function);
-            if (current == null || owner == null) return Snapshot.absent();
-            if (!owner.generation().equals(capacityRegistry.activeGeneration(function))) {
-                return Snapshot.absent();
-            }
-            FunctionTimers timers = current.timers();
-            return new Snapshot(owner.generation(),
-                    new DurationTotals(timers.latency().count(), timers.latency().totalTime(java.util.concurrent.TimeUnit.MILLISECONDS)),
-                    new DurationTotals(timers.e2eLatency().count(), timers.e2eLatency().totalTime(java.util.concurrent.TimeUnit.MILLISECONDS)),
-                    current.dispatch().count());
-        }
     }
 
     public void registerFunction(String function) {

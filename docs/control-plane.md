@@ -218,8 +218,8 @@ static MetricProducer runtimeConfigLevels() {
 }
 
 @Bean
-static MetricReader concurrencyControlReads() {
-    return () -> Set.of("function_latency_ms", "function_e2e_latency_ms");
+static MetricReader scalingReads() {
+    return () -> Set.of("function_dispatch_total");
 }
 ```
 
@@ -227,14 +227,33 @@ static MetricReader concurrencyControlReads() {
   `MetricDeclaration.timer` also says from which profile the timer has a
   histogram, and `MetricDeclaration.perFunction` gives the series of single
   functions a different level from the total.
-- `MetricReader` names the metrics the module reads from the registry. They are
-  recorded even when Prometheus is not shown them.
+- `MetricReader` names the metrics the module reads. They are recorded even when
+  Prometheus is not shown them, or when its export is switched off.
 
-Names are the ones used to register the metric, and a dotted name covers its
-group. The methods are `static` because Spring reads them before the registry
-exists. Two different declarations of the same metric stop the startup.
-`DeclaredMetricsTest` fails when a metric present after a call has no level.
+A producer uses the names the metrics are registered with, and a dotted name
+covers its group. A reader uses the names Prometheus shows, such as
+`function_latency_ms_seconds_count` or `jvm_memory_used_bytes`, like
+`nanofaas.metrics.keep`. The methods are `static` because Spring reads them
+before the registry exists. Two different declarations of the same metric stop
+the startup. `DeclaredMetricsTest` fails when a metric present after a call has no level.
 See [observability](observability.md) for the profiles and the settings.
+
+A module reads through the `MetricReadings` bean, once in each of its cycles, and
+compares the reading with its previous one:
+
+```java
+MetricReading latest = readings.now(READS);
+OptionalDouble perSecond = latest.since(earlier, "word-stats").perSecond("function_dispatch_total");
+OptionalDouble seconds = latest.since(earlier, "word-stats").mean("function_latency_ms_seconds");
+```
+
+Empty means that nobody knows, and is not zero: it is so for the first reading,
+for another version of the function, for a counter that went down and for a metric
+that is missing. The mean is empty also when nothing ended in between, while the
+rate is then zero. A module that cannot decide without the value leaves things as
+they are: the autoscaler removes no replica, `concurrency-control` keeps the
+limit, `p2p-discovery` leaves the field out. Queue depth and requests in flight
+are not read this way, see [Workload metrics](#workload-metrics).
 
 A deployment provider that can measure its replicas implements
 `FunctionUsageSource` of `:deployment-provider-api` next to

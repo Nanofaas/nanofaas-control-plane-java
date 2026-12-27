@@ -19,7 +19,6 @@ dependencies {
     implementation project(':common')
     implementation project(':control-plane-api')
     implementation project(':metrics-api')
-    implementation project(':execution-runtime-api')
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-api')
 
