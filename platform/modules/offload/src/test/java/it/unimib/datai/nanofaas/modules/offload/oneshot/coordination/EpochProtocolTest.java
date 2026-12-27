@@ -12,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 class EpochProtocolTest {
     private record BatchKey(String sender, String incarnation, long epoch, int round,
                             AuctionCodec.Phase phase, String target) {}
@@ -243,6 +246,21 @@ class EpochProtocolTest {
         }
     }
 
+    @Test void anInterruptedEpochSaysItStoppedAndLeavesItsThreadInterrupted() {
+        var network=new ConcurrentHashMap<String,Fake>();
+        new Fake("b",network);
+        var transport=spy(new Fake("a",network));
+        doAnswer(call->{Thread.currentThread().interrupt();return Mono.just(new byte[]{0});}).when(transport).request(any(),any(),any(),any());
+        try(var node=new EpochCoordinator(transport,(epoch,from,until)->input("a",from,until),settings(10),health())) {
+            node.start();
+            var interrupted=new java.util.concurrent.atomic.AtomicBoolean();
+            var from=Instant.now().plusSeconds(30);
+            var outcome=node.prepare(1,from,from.plusSeconds(300)).doOnNext(_->interrupted.set(Thread.currentThread().isInterrupted())).block();
+            assertThat(outcome.status()).isEqualTo(EpochOutcome.Status.FAILED);
+            assertThat(outcome.reason()).isEqualTo("epoch stopped");
+            assertThat(interrupted).isTrue();
+        }
+    }
     @Test void sharedFractionalGridConvergesButMismatchedPeerUnitsFailClosed() {
         for(boolean mixed:List.of(false,true)) {
             var network=new ConcurrentHashMap<String,Fake>();

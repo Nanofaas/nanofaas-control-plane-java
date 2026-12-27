@@ -573,6 +573,9 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                     "all configured rounds and peer phase closures completed");
         } catch (Deadline _) {
             return outcome(run, EpochOutcome.Status.DEADLINE, rounds, "auction deadline");
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return outcome(run, EpochOutcome.Status.FAILED, rounds, "epoch stopped");
         } catch (Exception failure) {
             return outcome(
                     run,
