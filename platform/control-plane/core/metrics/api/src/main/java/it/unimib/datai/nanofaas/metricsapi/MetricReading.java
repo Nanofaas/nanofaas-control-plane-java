@@ -39,7 +39,10 @@ public final class MetricReading {
         return generations.get(function);
     }
 
-    /** The series of this name with these labels, added up. Empty when there is none, or one is not a number. */
+    /**
+     * The series of this name with these labels, added up. Empty when there is none, or one is not a
+     * measure: a gauge that fails is not a number, and the JVM says -1 for what it does not know.
+     */
     public OptionalDouble sum(String name, Map<String, String> labels) {
         var values = samples.entrySet().stream()
                 .filter(sample -> sample.getKey().name().equals(name)
@@ -47,7 +50,7 @@ public final class MetricReading {
                 .mapToDouble(sample -> sample.getValue().value()).toArray();
         double sum = 0;
         for (double value : values) {
-            sum += value;
+            sum += value >= 0 ? value : Double.NaN;
         }
         return values.length > 0 && Double.isFinite(sum) ? OptionalDouble.of(sum) : OptionalDouble.empty();
     }

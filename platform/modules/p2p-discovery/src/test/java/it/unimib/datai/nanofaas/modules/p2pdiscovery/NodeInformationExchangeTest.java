@@ -147,7 +147,7 @@ class NodeInformationExchangeTest {
             return new it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory("test", "test",
                     Instant.now(), it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory.Status.AVAILABLE,
                     null, java.util.List.of());
-        }, new SimpleMeterRegistry(), Clock.systemUTC(),
+        }, names -> it.unimib.datai.nanofaas.metricsapi.MetricReading.NONE, Clock.systemUTC(),
                 () -> new NodeInformationCollector.EnvironmentMemory(-1, -1));
         var wire = new PeerMessagingTest.SilentWire();
         try (var exchange = new NodeInformationExchange("local", settings, table, collector, System::nanoTime)) {
@@ -238,7 +238,7 @@ class NodeInformationExchangeTest {
                 NodeInformation.Category.disabled(), NodeInformation.Category.disabled());
     }
     static NodeInformationCollector collector() {
-        return new NodeInformationCollector(null, null, null, new SimpleMeterRegistry(),
+        return new NodeInformationCollector(null, null, null, names -> it.unimib.datai.nanofaas.metricsapi.MetricReading.NONE,
                 Clock.systemUTC(), () -> new NodeInformationCollector.EnvironmentMemory(-1, -1));
     }
 }

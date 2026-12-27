@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
+import it.unimib.datai.nanofaas.metricsapi.MetricReading;
 import it.unimib.datai.nanofaas.modules.p2pdiscovery.P2pFile.KnownPeer;
 import it.unimib.datai.nanofaas.modules.p2pdiscovery.P2pFile.PeerEntry;
 import it.unimib.datai.nanofaas.modules.p2pdiscovery.Vivaldi.Coord;
@@ -82,7 +83,7 @@ public class P2pService implements SmartLifecycle {
     P2pService(P2pProperties props, PeerTable table, P2pSettings settings, MeterRegistry meters,
                Duration persistEvery, Duration hintTtl) {
         this(props, table, settings, meters, persistEvery, hintTtl,
-                new NodeInformationCollector(null, null, null, meters, java.time.Clock.systemUTC(),
+                new NodeInformationCollector(null, null, null, names -> MetricReading.NONE, java.time.Clock.systemUTC(),
                         NodeInformationCollector::visibleMemory));
     }
 

@@ -75,8 +75,11 @@ class MetricReadingTest {
         pools.put(new Series("memory_bytes", Map.of("area", "nonheap", "id", "code")), new Sample(9, false));
         assertThat(reading(0, 1L, pools).sum("memory_bytes", Map.of("area", "heap"))).hasValue(7);
         assertThat(reading(0, 1L, pools).sum("memory_bytes", Map.of("area", "disk"))).isEmpty();
-        pools.put(new Series("memory_bytes", Map.of("area", "heap", "id", "old")), new Sample(Double.NaN, false));
-        assertThat(reading(0, 1L, pools).sum("memory_bytes", Map.of("area", "heap"))).isEmpty();
+        // A gauge that fails is not a number, and the JVM says -1 for what it does not know.
+        for (double unknown : new double[] {Double.NaN, -1}) {
+            pools.put(new Series("memory_bytes", Map.of("area", "heap", "id", "old")), new Sample(unknown, false));
+            assertThat(reading(0, 1L, pools).sum("memory_bytes", Map.of("area", "heap"))).isEmpty();
+        }
     }
 
     /** Spring adds the labels of {@code management.metrics.tags} to every metric. */

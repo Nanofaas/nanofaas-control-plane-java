@@ -4,13 +4,14 @@ import io.micrometer.core.instrument.MeterRegistry;
 import it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.metricsapi.MetricReader;
+import it.unimib.datai.nanofaas.metricsapi.MetricReading;
+import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 
-import java.util.Set;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
@@ -37,7 +38,7 @@ public class P2pConfiguration {
     /** What a node tells its peers about its own load. */
     @Bean
     static MetricReader nodeInformationReads() {
-        return () -> Set.of("system_cpu_usage", "process_cpu_usage", "jvm_memory_used_bytes", "jvm_memory_max_bytes");
+        return () -> NodeInformationCollector.READS;
     }
 
     @Bean
@@ -45,12 +46,14 @@ public class P2pConfiguration {
                           @Value("${nanofaas.p2p.state-record:}") String key,
                           ObjectProvider<ModuleRecordStore> records,
                           ObjectProvider<MeterRegistry> meters,
+                          ObjectProvider<MetricReadings> readings,
                           ObjectProvider<it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView> catalog,
                           ObjectProvider<it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource> workloads,
                           ObjectProvider<it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource> images) {
         MeterRegistry registry = meters.getIfAvailable(io.micrometer.core.instrument.simple.SimpleMeterRegistry::new);
         var collector = new NodeInformationCollector(catalog.getIfAvailable(), workloads.getIfAvailable(),
-                images.getIfAvailable(), registry, java.time.Clock.systemUTC(), NodeInformationCollector::visibleMemory);
+                images.getIfAvailable(), readings.getIfAvailable(() -> names -> MetricReading.NONE),
+                java.time.Clock.systemUTC(), NodeInformationCollector::visibleMemory);
         if (props.enabled() && !key.isBlank()) {
             if (props.stateFile() != null && !props.stateFile().isBlank()) {
                 throw new IllegalArgumentException("Choose either nanofaas.p2p.state-file or nanofaas.p2p.state-record");

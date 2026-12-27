@@ -43,7 +43,7 @@ class NodeInformationThreeNodeTest {
                         (timeout, max) -> new ImageInventory("test-engine", "local-engine", Instant.now(),
                                 ImageInventory.Status.AVAILABLE, null,
                                 List.of(new ImageInventory.Entry(null, List.of("actual:" + id), null, "sha256:" + id))),
-                        meters, Clock.systemUTC(), () -> new NodeInformationCollector.EnvironmentMemory(100, 40));
+                        names -> it.unimib.datai.nanofaas.metricsapi.MetricReading.NONE, Clock.systemUTC(), () -> new NodeInformationCollector.EnvironmentMemory(100, 40));
                 var node = new P2pService(props, table, config, meters, collector);
                 services.add(node); settings.add(config); node.start();
             }
