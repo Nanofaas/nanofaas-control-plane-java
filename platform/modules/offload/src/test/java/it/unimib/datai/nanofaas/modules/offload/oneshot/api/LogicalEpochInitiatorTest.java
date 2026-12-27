@@ -39,7 +39,7 @@ class LogicalEpochInitiatorTest {
         }
         void arm(long epoch) { initiator.arm(LogicalOperationsTest.logical(OneShotConfigurationTest.config(),true),epoch,Duration.ofSeconds(20)); }
         PeerEndpoint endpoint() { return new PeerEndpoint(id,id+"-run",URI.create("http://"+id+":8080")); }
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(endpoint()); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(endpoint()); }
         public List<PeerEndpoint> activeNeighbors() { return neighbors.stream().map(network::get).filter(Objects::nonNull).map(Node::endpoint).toList(); }
         public PeerSubscription subscribe(String topic,PeerReceiver receiver) { receivers.put(topic,receiver);return ()->receivers.remove(topic,receiver); }
         public Mono<byte[]> request(String peer,String topic,byte[] payload,Duration timeout) {

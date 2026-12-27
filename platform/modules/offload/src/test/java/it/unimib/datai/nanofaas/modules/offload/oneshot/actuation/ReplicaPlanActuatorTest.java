@@ -20,7 +20,6 @@ import java.util.*;
 import java.util.concurrent.atomic.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 class ReplicaPlanActuatorTest {
     @Test void fractionalContiguousPlansPrepareWithoutOverlap() {
         var now=new AtomicReference<>(Instant.parse("2026-10-04T10:00:00.000123456Z"));
@@ -82,7 +81,7 @@ class ReplicaPlanActuatorTest {
     }
     static PeerTransport peers(String node) {
         return new PeerTransport() {
-            public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint(node,node+"-run",URI.create("http://"+node+":8080"))); }
+            @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint(node,node+"-run",URI.create("http://"+node+":8080"))); }
             public List<PeerEndpoint> activeNeighbors() { return List.of(); }
             public Mono<byte[]> request(String peer,String topic,byte[] bytes,Duration timeout) { return Mono.error(new IllegalStateException("no neighbor")); }
             public PeerSubscription subscribe(String topic,PeerReceiver receiver) { return ()->{}; }
@@ -107,7 +106,7 @@ class ReplicaPlanActuatorTest {
     }    static final class Wire implements PeerTransport {
         final String node;final Map<String,Wire> network; final Map<String,PeerReceiver> topics=new java.util.concurrent.ConcurrentHashMap<>();
         Wire(String node,Map<String,Wire> network) { this.node=node;this.network=network;network.put(node,this); }
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint(node,node+"-run",URI.create("http://"+node+":8080"))); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint(node,node+"-run",URI.create("http://"+node+":8080"))); }
         public List<PeerEndpoint> activeNeighbors() { return network.values().stream().filter(w->w!=this).map(w->w.localEndpoint().orElseThrow()).toList(); }
         public Mono<byte[]> request(String peer,String topic,byte[] bytes,Duration timeout) { return Mono.defer(()->{var receiver=network.get(peer).topics.get(topic);return receiver==null?Mono.just(new byte[]{0}):receiver.onMessage(node,bytes);}); }
         public PeerSubscription subscribe(String topic,PeerReceiver receiver) { topics.put(topic,receiver);return ()->topics.remove(topic,receiver); }

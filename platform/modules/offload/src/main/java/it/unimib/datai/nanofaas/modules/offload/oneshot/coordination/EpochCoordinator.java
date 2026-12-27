@@ -3,7 +3,6 @@ package it.unimib.datai.nanofaas.modules.offload.oneshot.coordination;
 import it.unimib.datai.nanofaas.p2papi.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.solver.*;
-import it.unimib.datai.nanofaas.forecastingapi.ForecastSnapshot;
 import reactor.core.publisher.*;
 import reactor.core.scheduler.*;
 import org.springframework.context.SmartLifecycle;

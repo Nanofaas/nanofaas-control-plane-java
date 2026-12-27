@@ -51,7 +51,7 @@ class LegacyAuctionDeadlineTest {
     }
 
     private static final class LocalTransport implements PeerTransport {
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint("edge", "edge-run", URI.create("http://edge:8080"))); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint("edge", "edge-run", URI.create("http://edge:8080"))); }
         public List<PeerEndpoint> activeNeighbors() { return List.of(); }
         public Mono<byte[]> request(String peerId, String topic, byte[] payload, Duration timeout) { return Mono.error(new AssertionError("no peers")); }
         public PeerSubscription subscribe(String topic, PeerReceiver receiver) { return () -> {}; }

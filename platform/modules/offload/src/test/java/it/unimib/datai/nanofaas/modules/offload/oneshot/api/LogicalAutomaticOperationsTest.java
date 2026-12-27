@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 
 class LogicalAutomaticOperationsTest {
     @Test void catchUpOwnsTheOperationalGateUntilPhysicalDrainIsProven() throws Exception {
@@ -32,12 +31,12 @@ class LogicalAutomaticOperationsTest {
             var proposal=new LogicalEpochInitiator.Message(2,"PROPOSE","session","neighbor","neighbor-run",22,from,from.plus(f.settings.period()),Duration.ofSeconds(20));
             receiver.getValue().onMessage("neighbor",mapper.writeValueAsBytes(proposal)).block();
             LogicalEpochInitiatorTest.await(entered::get);
-            assertThat(f.operations.status().get("busy")).isEqualTo(true);
+            assertThat(f.operations.status()).containsEntry("busy", true);
             drain.tryEmitValue(false);
             LogicalEpochInitiatorTest.await(()->!((Boolean)f.operations.status().get("busy")));
             verify(f.inputs,never()).pin(eq(22L),any(),any(),any());
             verify(f.coordinator,never()).prepareLogical(eq(22L),any(EpochTiming.class));
-            assertThat(f.operations.status().get("state")).isEqualTo("FAILED");
+            assertThat(f.operations.status()).containsEntry("state", "FAILED");
         }
     }
 
@@ -66,7 +65,7 @@ class LogicalAutomaticOperationsTest {
             LogicalEpochInitiatorTest.await(()-> {f.operations.tick();return f.operations.status().get("state").equals("PREPARED");});
             verify(f.actuator,times(1)).activate("session",20);
             f.operations.configure(2,LogicalOperationsTest.logical(f.settings,false));
-            assertThat(f.operations.status().get("automaticArmed")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("automaticArmed", false);
         }
     }
 }

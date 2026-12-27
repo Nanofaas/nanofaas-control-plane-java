@@ -1,5 +1,4 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;

@@ -126,7 +126,7 @@ class LogicalOperationsTest {
                     .expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("PREPARED");
             verify(f.actuator,times(1)).activate("session",0);
             verify(f.inputs).unpin(0);
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
             var complete=f.events.page(0,0,100).stream().filter(e->e.event().status().equals("PREPARED")).toList();
             assertThat(complete).hasSize(1);
             assertThat(complete.getFirst().operationalNanos()).isEqualTo(Duration.ofSeconds(1).toNanos());
@@ -158,7 +158,7 @@ class LogicalOperationsTest {
             var next = new OneShotOperations.LogicalWindow(from, from.plus(f.settings.period()), f.settings.leadTime());
             assertThatThrownBy(() -> f.operations.prepareLogical("session", 1, next).block())
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("forecast temporarily unavailable");
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
 
             assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
             assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
@@ -205,7 +205,7 @@ class LogicalOperationsTest {
             assertThatThrownBy(()->f.operations.prepareLogical("session",0,f.window()).block()).isInstanceOf(IllegalStateException.class);
             verify(f.coordinator,never()).prepareLogical(anyLong(),any(EpochTiming.class));
             verify(f.inputs).unpin(0);
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
         }
     }
 

@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 class OneShotTimingQualificationTest {
     static final class Fixture implements AutoCloseable {
         final OneShotConfigurationStore store=new OneShotConfigurationStore();
@@ -235,13 +234,13 @@ class OneShotTimingQualificationTest {
                 try {
                     assertThat(entered.await(2,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
                     f.operations.stop();if(restart) f.operations.start();
-                    assertThat(f.operations.status().get("busy")).isEqualTo(true);
+                    assertThat(f.operations.status()).containsEntry("busy", true);
                 } finally { release.countDown(); }
                 tick.get(2,java.util.concurrent.TimeUnit.SECONDS);
                 verify(f.coordinator,never()).prepare(anyLong(),any(),any());
                 verify(f.actuator,never()).prepare(any(),any());
                 verify(f.inputs).unpin(1);
-                assertThat(f.operations.status().get("busy")).isEqualTo(false);
+                assertThat(f.operations.status()).containsEntry("busy", false);
                 if(restart) {
                     clock.now=Instant.EPOCH.plusSeconds(580);f.operations.tick();
                     verify(f.coordinator).prepare(2,Instant.EPOCH.plusSeconds(600),Instant.EPOCH.plusSeconds(900));
@@ -257,12 +256,12 @@ class OneShotTimingQualificationTest {
             when(f.coordinator.prepare(anyLong(),any(),any())).thenReturn(Mono.<EpochOutcome>never().doOnCancel(()->cancelled.set(true)));
             clearInvocations(f.inputs,f.actuator);
             clock.now=Instant.EPOCH.plusSeconds(280);f.operations.tick();
-            assertThat(f.operations.status().get("busy")).isEqualTo(true);
+            assertThat(f.operations.status()).containsEntry("busy", true);
             f.operations.stop();
             assertThat(cancelled).isTrue();
             verify(f.inputs).unpin(1);
             verify(f.actuator,never()).prepare(any(),any());
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
         }
     }
     @Test void frozenGridReturnsHttp409WithoutConsumingRevision() throws Exception {

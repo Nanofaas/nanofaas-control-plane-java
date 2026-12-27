@@ -16,7 +16,7 @@ class OneShotPeerIntegrationTest {
         var table=new PeerTable(settings::effective);
         var service=new P2pService(properties,table,settings,new SimpleMeterRegistry()); service.start();
         var transport=new DefaultPeerTransport(table,service::transportSession,URI.create("http://"+id+":8080"),4); transport.start();
-        var coordinator=new EpochCoordinator(transport,(epoch,from,until)->EpochProtocolTest.input(id,epoch,from,until),EpochProtocolTest.settings(10),EpochProtocolTest.health()); coordinator.start();
+        var coordinator=new EpochCoordinator(transport,(epoch,from,until)->EpochProtocolTest.input(id, from,until),EpochProtocolTest.settings(10),EpochProtocolTest.health()); coordinator.start();
         return new Node(service,transport,coordinator);
     }
     @Test void threeRealP2pServicesExchangeVersionedAuctionBatches() {
@@ -43,7 +43,7 @@ class OneShotPeerIntegrationTest {
         var transport = new DefaultPeerTransport(table, service::transportSession, URI.create("http://" + id + ":8080"), 4);
         transport.start();
         var coordinator = new EpochCoordinator(transport, (epoch, from, until) -> {
-            var base = EpochProtocolTest.input(id, epoch, from, until);
+            var base = EpochProtocolTest.input(id, from, until);
             var functions = base.problem().functions().stream().map(f ->
                     new it.unimib.datai.nanofaas.modules.offload.oneshot.solver.LocalProblem.Function(
                             f.id(), f.load(), demand, f.utilization(), f.memoryMiB(),

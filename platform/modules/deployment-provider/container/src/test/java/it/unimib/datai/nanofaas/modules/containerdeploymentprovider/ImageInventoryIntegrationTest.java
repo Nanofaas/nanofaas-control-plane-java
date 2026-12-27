@@ -43,7 +43,7 @@ class ImageInventoryIntegrationTest {
                 .isEqualTo(ImageInventory.Status.AVAILABLE);
         // Keep unrelated local images out of assertion failures.
         var match = inventory.entries().stream().filter(entry -> entry.references().contains(alias)).findFirst();
-        assertThat(match.isPresent()).as("%s inventory missing test alias %s", source, alias).isTrue();
+        assertThat(match).as("%s inventory missing test alias %s", source, alias).isPresent();
         assertThat(match.orElseThrow().imageId()).as("%s image ID for %s", source, alias).isEqualTo(id);
     }
 

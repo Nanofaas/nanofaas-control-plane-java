@@ -46,7 +46,7 @@ class LogicalEpochProtocolTest {
         try (var node = node(link, (epoch, from, until) -> {
             freezes.incrementAndGet();
             nano.addAndGet(Duration.ofSeconds(3).toNanos());
-            return EpochProtocolTest.input("a", epoch, from, until);
+            return EpochProtocolTest.input("a", from, until);
         }, () -> FROM.minusSeconds(30), nano::get)) {
             node.start();
             var outcome = node.prepareLogical("session", 0, FROM, FROM.plusSeconds(60), Duration.ofSeconds(5)).block(Duration.ofSeconds(5));
@@ -63,7 +63,7 @@ class LogicalEpochProtocolTest {
         var freezes = new AtomicInteger();
         try (var node = node(link, (epoch, from, until) -> {
             freezes.incrementAndGet();
-            return EpochProtocolTest.input("a", epoch, from, until);
+            return EpochProtocolTest.input("a", from, until);
         }, () -> FROM.plusSeconds(30), System::nanoTime)) {
             node.start();
             assertThat(node.prepareLogical("session", 0, FROM, FROM.plusSeconds(60), Duration.ofSeconds(5)).block(Duration.ofSeconds(5)).status())
@@ -93,7 +93,7 @@ class LogicalEpochProtocolTest {
             entered.countDown();
             try { if (!release.await(3, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("freeze timed out"); }
             catch (InterruptedException interrupted) { throw new IllegalStateException(interrupted); }
-            return EpochProtocolTest.input("a", epoch, from, until);
+            return EpochProtocolTest.input("a", from, until);
         }, () -> FROM, System::nanoTime)) {
             node.start();
             var result = node.prepareLogical("session", 0, FROM, FROM.plusSeconds(60), Duration.ofSeconds(5))
@@ -113,7 +113,7 @@ class LogicalEpochProtocolTest {
         var nano = new AtomicLong(Long.MAX_VALUE - 10);
         try (var node = node(new Link("a", network), (epoch, from, until) -> {
             nano.addAndGet(20);
-            return EpochProtocolTest.input("a", epoch, from, until);
+            return EpochProtocolTest.input("a", from, until);
         }, () -> { throw new AssertionError("logical epoch read UTC"); }, nano::get)) {
             node.start();
             var outcome = node.prepareLogical("session", 0, FROM, FROM.plusSeconds(60), Duration.ofSeconds(5)).block();
@@ -135,7 +135,7 @@ class LogicalEpochProtocolTest {
         List<Link> links = List.of(a, b);
         var nodes = java.util.stream.IntStream.range(0, 2).mapToObj(i -> {
             links.get(i).onDelivery = () -> walls.get(i).updateAndGet(t -> t.plusSeconds(shifted ? (i == 0 ? 3600 : -3600) : 0));
-            return node(links.get(i), (epoch, from, until) -> EpochProtocolTest.input(links.get(i).id, epoch, from, until),
+            return node(links.get(i), (epoch, from, until) -> EpochProtocolTest.input(links.get(i).id, from, until),
                     () -> { wallReads.incrementAndGet(); return walls.get(i).get(); }, System::nanoTime);
         }).toList();
         try {
@@ -153,7 +153,7 @@ class LogicalEpochProtocolTest {
     @Test
     void completedResultAllowsImmediatePreparationOfTheNextEpoch() {
         var network=new ConcurrentHashMap<String,Link>();
-        try(var node=node(new Link("a",network),(epoch,from,until)->EpochProtocolTest.input("a",epoch,from,until),()->FROM,System::nanoTime)) {
+        try(var node=node(new Link("a",network),(epoch,from,until)->EpochProtocolTest.input("a", from,until),()->FROM,System::nanoTime)) {
             node.start();
             var result=node.prepareLogical("session",0,FROM,FROM.plusSeconds(60),Duration.ofSeconds(5))
                     .flatMap(first->node.prepareLogical("session",1,FROM.plusSeconds(60),FROM.plusSeconds(120),Duration.ofSeconds(5)))
@@ -167,7 +167,7 @@ class LogicalEpochProtocolTest {
         var network=new ConcurrentHashMap<String,Link>();
         var link=spy(new Link("a",network));
         var restarted=new java.util.concurrent.atomic.AtomicBoolean();
-        try(var node=node(link,(epoch,from,until)->EpochProtocolTest.input("a",epoch,from,until),()->FROM,System::nanoTime)) {
+        try(var node=node(link,(epoch,from,until)->EpochProtocolTest.input("a", from,until),()->FROM,System::nanoTime)) {
             node.start();
             doAnswer(call->{
                 if(restarted.compareAndSet(false,true)) { node.stop();node.start(); }

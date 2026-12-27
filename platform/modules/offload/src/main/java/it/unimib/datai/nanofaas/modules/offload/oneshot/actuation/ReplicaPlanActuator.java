@@ -616,7 +616,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                 if (!control.setReplicas(leases.get(row.id()), targets.get(row.id()), target))
                     throw new IllegalStateException("leased downscale rejected");
                 int actual = observation(p, targets.get(row.id())).status().desiredReplicas();
-                used -= Math.multiplyExact(count - actual, row.memoryMiB());
+                used -= Math.multiplyExact((long) count - actual, row.memoryMiB());
                 current.put(row.id(), actual);
             }
             desired.put(row.id(), target);

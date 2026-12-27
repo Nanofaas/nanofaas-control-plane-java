@@ -1,6 +1,5 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
 import org.junit.jupiter.api.Test;
-import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 class ServiceProfileStoreTest {
     static byte[] fixture() throws Exception { try(var in=ServiceProfileStoreTest.class.getResourceAsStream("/oneshot/profile.json")) {return in.readAllBytes();} }

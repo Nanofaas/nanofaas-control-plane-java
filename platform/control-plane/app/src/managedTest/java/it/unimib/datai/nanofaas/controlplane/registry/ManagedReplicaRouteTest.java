@@ -120,7 +120,7 @@ class ManagedReplicaRouteTest {
                     .expectStatus().isEqualTo(409)
                     .expectBody().jsonPath("$.error").isEqualTo("REPLICA_CONTROL_OWNED");
             assertThat(Files.readAllBytes(path)).isEqualTo(original);
-            verify(provider, never()).setReplicas(eq("fn"), eq(1));
+            verify(provider, never()).setReplicas("fn", 1);
             verify(provider, never()).updateSpec(any());
         }
     }

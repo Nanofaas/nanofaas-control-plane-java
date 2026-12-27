@@ -28,7 +28,7 @@ class OneShotClusterFixtureTest {
     }
     @Test void exactSerializedSyntheticClusterProfileCanBeInstalled() {
         var fixture=new OneShotLocalClusterE2eTest();fixture.image="sha256:"+"a".repeat(64);
-        var bytes=OneShotLocalClusterE2eTest.JSON.writeValueAsBytes(fixture.profile(null));
+        var bytes=OneShotLocalClusterE2eTest.JSON.writeValueAsBytes(fixture.profile());
         var httpStore=new ServiceProfileStore();
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(java.time.Duration.ofMillis(100),java.time.Duration.ofSeconds(10),java.time.Instant::now);
         var controller=new it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotController(mock(it.unimib.datai.nanofaas.modules.offload.oneshot.api.OneShotOperations.class),httpStore,new it.unimib.datai.nanofaas.modules.offload.oneshot.api.EpochEventStore(2),clock);
