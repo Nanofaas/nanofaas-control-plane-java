@@ -124,7 +124,12 @@ public final class OneShotAuctionEngine {
                 throw new IllegalArgumentException("bid count limit");
             var bid =
                     new AuctionMessage.Bid(
-                            function, version, generation, options.unitBids() ? 1 : quantity, price, false);
+                            function,
+                            version,
+                            generation,
+                            options.unitBids() ? 1 : quantity,
+                            price,
+                            false);
             for (long n = 0; n < count; n++) bids.add(new BidProposal(offer.sellerId(), bid));
             assigned += quantity;
         }
@@ -162,9 +167,7 @@ public final class OneShotAuctionEngine {
                             - f.fixedLocal()
                             - inbound;
             long capacity =
-                    sending
-                            ? 0
-                            : (long) Math.clamp(Math.floor(spare), 0, 9007199254740991L);
+                    sending ? 0 : (long) Math.clamp(Math.floor(spare), 0, 9007199254740991L);
             result.add(
                     new AuctionMessage.Offer(
                             state.nodeId(),
@@ -280,8 +283,7 @@ public final class OneShotAuctionEngine {
                 || a.epoch() != state.epoch()
                 || !a.sellerId().equals(e.senderId())
                 || !a.sellerIncarnation().equals(e.incarnation())
-                || !Objects.equals(
-                                state.peerIncarnations().get(a.buyerId()), a.buyerIncarnation())
+                || !Objects.equals(state.peerIncarnations().get(a.buyerId()), a.buyerIncarnation())
                         && !a.buyerId().equals(state.nodeId())) return unchanged(state);
         Assignment prior = state.assignments().get(a.id());
         boolean granted = message.kind() == AuctionMessage.Kind.GRANT;

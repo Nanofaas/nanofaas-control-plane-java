@@ -259,12 +259,6 @@
         <Or><Method name="start"/><Method name="stop"/></Or>
         <Bug pattern="VO_VOLATILE_INCREMENT"/>
     </Match>
-    <!-- RAM divided by per-replica RAM intentionally floors physical integer capacity before curve bounds. -->
-    <Match>
-        <Class name="it.unimib.datai.nanofaas.modules.offload.oneshot.solver.LocalReplicaSolver"/>
-        <Method name="solve"/>
-        <Bug pattern="ICAST_IDIV_CAST_TO_DOUBLE"/>
-    </Match>
     <!-- Live runtime/registry collaborators must remain shared, not copied as value objects. -->
     <Match>
         <Class name="it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider"/>

@@ -59,6 +59,9 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         return new ScheduledWindow(epoch, new Window(from, from.plus(settings.period())));
     }
 
+    private static final String FAILED = "FAILED";
+    private static final String MISSING = "configuration missing";
+
     private final OneShotConfigurationStore configs;
     private final ServiceProfileStore profiles;
     private final ProfileEpochInputFactory inputs;
@@ -103,7 +106,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                                 ignored ->
                                                         actuator.activate(timing.sessionId(), epoch)
                                                                 .doOnNext(result ->
-                                                                        recordLogical(
+                                                                        recordResult(
                                                                                 epoch,
                                                                                 result,
                                                                                 identity,
@@ -113,7 +116,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                                                                         - start,
                                                                                 true))
                                                                 .doOnError(error ->
-                                                                        recordLogicalFailure(
+                                                                        recordFailure(
                                                                                 epoch,
                                                                                 negotiationNanos
                                                                                         + nanos
@@ -281,7 +284,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                         .map(result ->
                                                 result.status() == PlanActivation.Status.NEGOTIATED)
                                         .doOnError(error ->
-                                                recordLogicalFailure(
+                                                recordFailure(
                                                         epoch,
                                                         nanos.getAsLong() - timing.startedNanos()));
                             }
@@ -298,6 +301,18 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         var current = configs.snapshot();
         if (expected != current.map(OneShotConfigurationStore.Snapshot::revision).orElse(0L))
             throw new OneShotConfigurationStore.RevisionConflict();
+        requireCompatible(current, settings);
+        inputs.validate(settings);
+        requireBudget(settings);
+        if (settings.scheduled()) requireSchedulable(current, settings);
+        var result = configs.replace(expected, settings);
+        if (!settings.scheduled()) initiator.disarm();
+        return result;
+    }
+
+    /** What this process has already claimed cannot change under it. */
+    private void requireCompatible(
+            Optional<OneShotConfigurationStore.Snapshot> current, OneShotSettings settings) {
         if (claimedSession != null
                 && (settings.schemaVersion() != 2 || !claimedSession.equals(settings.sessionId())))
             throw new IllegalStateException("logical session is frozen for this process");
@@ -314,7 +329,9 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         if (!actuator.ownedFunctions().isEmpty()
                 && !actuator.ownedFunctions().equals(settings.functions().keySet()))
             throw new IllegalStateException("drain owned function scope before changing selection");
-        inputs.validate(settings);
+    }
+
+    private static void requireBudget(OneShotSettings settings) {
         long budget =
                 settings.negotiation().auctionBudget().plus(settings.preparationBudget()).toNanos();
         // Logical epochs change their allocation only once activated, so their lead covers the
@@ -327,27 +344,26 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                 || beforeActivation > settings.leadTime().toNanos())
             throw new IllegalArgumentException(
                     "full operational budget must fit lead time and a small period fraction");
-        if (settings.scheduled() && !qualified(settings))
+    }
+
+    private void requireSchedulable(
+            Optional<OneShotConfigurationStore.Snapshot> current, OneShotSettings settings) {
+        if (!qualified(settings))
             throw new IllegalArgumentException(
                     "scheduled mode requires at least 20 complete timing samples with p99 and"
                             + " margin");
-        if (settings.scheduled()) {
-            if (current.map(s -> !s.settings().scheduled()).orElse(true) && busy.get())
+        if (current.map(s -> !s.settings().scheduled()).orElse(true) && busy.get())
+            throw new IllegalStateException(
+                    "manual preparation must finish before enabling scheduling");
+        if (settings.schemaVersion() == 1) {
+            var now = clock.instant();
+            var candidate =
+                    nextWindow(settings, now).orElseGet(() -> firstFutureWindow(settings, now));
+            long fence = coordinator.lastPreparedEpoch();
+            if (fence > lastScheduled.get() && candidate.epoch() <= fence)
                 throw new IllegalStateException(
-                        "manual preparation must finish before enabling scheduling");
-            if (settings.schemaVersion() == 1) {
-                var now = clock.instant();
-                var candidate =
-                        nextWindow(settings, now).orElseGet(() -> firstFutureWindow(settings, now));
-                long fence = coordinator.lastPreparedEpoch();
-                if (fence > lastScheduled.get() && candidate.epoch() <= fence)
-                    throw new IllegalStateException(
-                            "scheduled epoch must advance beyond the last manual epoch");
-            }
+                        "scheduled epoch must advance beyond the last manual epoch");
         }
-        var result = configs.replace(expected, settings);
-        if (!settings.scheduled()) initiator.disarm();
-        return result;
     }
 
     public Mono<Boolean> drainAndRelease() {
@@ -415,10 +431,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         return Mono.defer(() -> {
             OneShotConfigurationStore.Snapshot frozen;
             synchronized (this) {
-                frozen =
-                        configs.snapshot()
-                                .orElseThrow(
-                                        () -> new IllegalStateException("configuration missing"));
+                frozen = configs.snapshot().orElseThrow(() -> new IllegalStateException(MISSING));
                 if (frozen.settings().schemaVersion() != 1)
                     return Mono.error(
                             new IllegalStateException("logical session endpoint required"));
@@ -449,52 +462,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
             EpochTiming acceptedTiming,
             boolean catchUp) {
         return Mono.defer(() -> {
-            OneShotConfigurationStore.Snapshot frozen;
-            EpochTiming timing;
-            long token;
-            synchronized (this) {
-                frozen =
-                        configs.snapshot()
-                                .orElseThrow(
-                                        () -> new IllegalStateException("configuration missing"));
-                var settings = frozen.settings();
-                if (!running
-                        || settings.schemaVersion() != 2
-                        || !Objects.equals(sessionId, settings.sessionId())
-                        || settings.scheduled() != automatic)
-                    return Mono.error(
-                            new IllegalStateException("logical session or trigger mode conflict"));
-                if (automatic && !qualified(settings))
-                    return Mono.error(new IllegalStateException("timing qualification expired"));
-                if (epoch < 0 || window == null)
-                    throw new IllegalArgumentException("invalid logical epoch");
-                var canonical = windowAt(settings, epoch).window();
-                if (!canonical.startsAt().equals(window.startsAt())
-                        || !canonical.endsAt().equals(window.endsAt()))
-                    throw new IllegalArgumentException(
-                            "canonical epoch labels differ from configuration");
-                timing =
-                        acceptedTiming == null
-                                ? EpochTiming.capture(
-                                        sessionId,
-                                        window.startsAt(),
-                                        window.endsAt(),
-                                        window.activationDelay(),
-                                        nanos)
-                                : acceptedTiming;
-                // Preparation starts at activation; only the auction must end before it.
-                if (window.activationDelay().compareTo(settings.negotiation().auctionBudget()) < 0)
-                    throw new IllegalArgumentException(
-                            "activation delay is smaller than the auction budget");
-                if (logicalPreparation != null && epoch <= logicalPreparation.epoch
-                        || !busy.compareAndSet(false, true))
-                    return Mono.error(
-                            new IllegalStateException(
-                                    "epoch is not monotonic or preparation active"));
-                claimedSession = sessionId;
-                claimedGrid = new Grid(settings.anchor(), settings.period());
-                token = lifecycle;
-            }
+            var claim = claim(sessionId, epoch, window, automatic, acceptedTiming);
             return Mono.using(
                             () -> epoch,
                             ignored ->
@@ -505,100 +473,8 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                                             new IllegalStateException(
                                                                     "catch-up awaits physical"
                                                                             + " drain"));
-                                                if (catchUp)
-                                                    events.record(
-                                                            epoch,
-                                                            "CATCH_UP_SKIPPED_"
-                                                                    + Math.max(
-                                                                            0,
-                                                                            epoch
-                                                                                    - coordinator
-                                                                                            .lastPreparedEpoch()
-                                                                                    - 1),
-                                                            true,
-                                                            0,
-                                                            clock.instant());
-                                                var input =
-                                                        inputs.pin(
-                                                                epoch,
-                                                                window.startsAt(),
-                                                                window.endsAt(),
-                                                                frozen);
-                                                String identity =
-                                                        key(frozen.settings(), input.profileHash());
-                                                synchronized (this) {
-                                                    if (!running || token != lifecycle)
-                                                        return Mono.error(
-                                                                new IllegalStateException(
-                                                                        "preparation retired"));
-                                                }
-                                                return coordinator
-                                                        .prepareLogical(epoch, timing)
-                                                        .flatMap(outcome -> {
-                                                            meters.timer(
-                                                                            "nanofaas_oneshot_solver_seconds")
-                                                                    .record(
-                                                                            outcome.solverNanos(),
-                                                                            TimeUnit.NANOSECONDS);
-                                                            meters.timer(
-                                                                            "nanofaas_oneshot_auction_seconds",
-                                                                            "status",
-                                                                            outcome.status().name())
-                                                                    .record(
-                                                                            outcome.auctionNanos(),
-                                                                            TimeUnit.NANOSECONDS);
-                                                            if (outcome.status()
-                                                                    != EpochOutcome.Status
-                                                                            .FIXED_ROUNDS_COMPLETED)
-                                                                return Mono.just(
-                                                                        new PlanActivation(
-                                                                                PlanActivation
-                                                                                        .Status
-                                                                                        .FAILED,
-                                                                                null,
-                                                                                Map.of(),
-                                                                                Map.of(),
-                                                                                outcome.reason(),
-                                                                                clock.instant()));
-                                                            return actuator.prepare(
-                                                                    outcome,
-                                                                    frozen.settings()
-                                                                            .preparationBudget(),
-                                                                    frozen.settings()
-                                                                            .negotiation()
-                                                                            .peerTimeout());
-                                                        })
-                                                        .doOnNext(result -> {
-                                                            long elapsed =
-                                                                    nanos.getAsLong()
-                                                                            - timing.startedNanos();
-                                                            synchronized (this) {
-                                                                if (!running || token != lifecycle)
-                                                                    throw new IllegalStateException(
-                                                                            "preparation retired");
-                                                                if (result.status()
-                                                                        == PlanActivation.Status
-                                                                                .NEGOTIATED) {
-                                                                    preparedSettings.put(
-                                                                            frozen.revision(),
-                                                                            frozen.settings());
-                                                                    while (preparedSettings.size()
-                                                                            > 4)
-                                                                        preparedSettings.remove(
-                                                                                Collections.min(
-                                                                                        preparedSettings
-                                                                                                .keySet()));
-                                                                    logicalPreparation =
-                                                                            new LogicalPreparation(
-                                                                                    epoch, timing,
-                                                                                    identity,
-                                                                                    elapsed, token);
-                                                                }
-                                                            }
-                                                            recordLogical(
-                                                                    epoch, result, identity,
-                                                                    elapsed, false);
-                                                        });
+                                                if (catchUp) recordCatchUp(epoch);
+                                                return negotiate(epoch, window, claim);
                                             }),
                             ignored -> {
                                 inputs.unpin(epoch);
@@ -607,16 +483,117 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                             true)
                     .doOnError(error -> {
                         if (!automatic)
-                            recordLogicalFailure(epoch, nanos.getAsLong() - timing.startedNanos());
+                            recordFailure(epoch, nanos.getAsLong() - claim.timing().startedNanos());
                     });
         });
     }
 
+    private record LogicalClaim(
+            OneShotConfigurationStore.Snapshot frozen, EpochTiming timing, long token) {}
+
+    /** Takes the epoch for one preparation, which must clear {@link #busy} when it ends. */
+    private synchronized LogicalClaim claim(
+            String sessionId,
+            long epoch,
+            LogicalWindow window,
+            boolean automatic,
+            EpochTiming acceptedTiming) {
+        var frozen = configs.snapshot().orElseThrow(() -> new IllegalStateException(MISSING));
+        var settings = frozen.settings();
+        if (!running
+                || settings.schemaVersion() != 2
+                || !Objects.equals(sessionId, settings.sessionId())
+                || settings.scheduled() != automatic)
+            throw new IllegalStateException("logical session or trigger mode conflict");
+        if (automatic && !qualified(settings))
+            throw new IllegalStateException("timing qualification expired");
+        if (epoch < 0 || window == null)
+            throw new IllegalArgumentException("invalid logical epoch");
+        var canonical = windowAt(settings, epoch).window();
+        if (!canonical.startsAt().equals(window.startsAt())
+                || !canonical.endsAt().equals(window.endsAt()))
+            throw new IllegalArgumentException("canonical epoch labels differ from configuration");
+        var timing =
+                acceptedTiming == null
+                        ? EpochTiming.capture(
+                                sessionId,
+                                window.startsAt(),
+                                window.endsAt(),
+                                window.activationDelay(),
+                                nanos)
+                        : acceptedTiming;
+        // Preparation starts at activation; only the auction must end before it.
+        if (window.activationDelay().compareTo(settings.negotiation().auctionBudget()) < 0)
+            throw new IllegalArgumentException(
+                    "activation delay is smaller than the auction budget");
+        if (logicalPreparation != null && epoch <= logicalPreparation.epoch
+                || !busy.compareAndSet(false, true))
+            throw new IllegalStateException("epoch is not monotonic or preparation active");
+        claimedSession = sessionId;
+        claimedGrid = new Grid(settings.anchor(), settings.period());
+        return new LogicalClaim(frozen, timing, lifecycle);
+    }
+
+    private void recordCatchUp(long epoch) {
+        long skipped = Math.max(0, epoch - coordinator.lastPreparedEpoch() - 1);
+        events.record(epoch, "CATCH_UP_SKIPPED_" + skipped, true, 0, clock.instant());
+    }
+
+    private Mono<PlanActivation> negotiate(long epoch, LogicalWindow window, LogicalClaim claim) {
+        var input = inputs.pin(epoch, window.startsAt(), window.endsAt(), claim.frozen());
+        String identity = key(claim.frozen().settings(), input.profileHash());
+        if (retired(claim)) return Mono.error(new IllegalStateException("preparation retired"));
+        return coordinator
+                .prepareLogical(epoch, claim.timing())
+                .flatMap(outcome -> actuate(outcome, claim.frozen().settings()))
+                .doOnNext(result -> {
+                    long elapsed = nanos.getAsLong() - claim.timing().startedNanos();
+                    install(epoch, claim, result, identity, elapsed);
+                    recordResult(epoch, result, identity, elapsed, false);
+                });
+    }
+
+    private synchronized boolean retired(LogicalClaim claim) {
+        return !running || claim.token() != lifecycle;
+    }
+
+    private synchronized void install(
+            long epoch, LogicalClaim claim, PlanActivation result, String identity, long elapsed) {
+        if (retired(claim)) throw new IllegalStateException("preparation retired");
+        if (result.status() != PlanActivation.Status.NEGOTIATED) return;
+        remember(claim.frozen().revision(), claim.frozen().settings());
+        logicalPreparation =
+                new LogicalPreparation(epoch, claim.timing(), identity, elapsed, claim.token());
+    }
+
+    /** Keeps the settings of the last plans, which still route after a new configuration. */
+    private void remember(long revision, OneShotSettings settings) {
+        preparedSettings.put(revision, settings);
+        while (preparedSettings.size() > 4)
+            preparedSettings.remove(Collections.min(preparedSettings.keySet()));
+    }
+
+    private Mono<PlanActivation> actuate(EpochOutcome outcome, OneShotSettings settings) {
+        meters.timer("nanofaas_oneshot_solver_seconds")
+                .record(outcome.solverNanos(), TimeUnit.NANOSECONDS);
+        meters.timer("nanofaas_oneshot_auction_seconds", "status", outcome.status().name())
+                .record(outcome.auctionNanos(), TimeUnit.NANOSECONDS);
+        if (outcome.status() != EpochOutcome.Status.FIXED_ROUNDS_COMPLETED)
+            return Mono.just(
+                    new PlanActivation(
+                            PlanActivation.Status.FAILED,
+                            null,
+                            Map.of(),
+                            Map.of(),
+                            outcome.reason(),
+                            clock.instant()));
+        return actuator.prepare(
+                outcome, settings.preparationBudget(), settings.negotiation().peerTimeout());
+    }
+
     public synchronized Map<String, Object> startSession(String sessionId, SessionStart start) {
         var selected =
-                configs.snapshot()
-                        .orElseThrow(() -> new IllegalStateException("configuration missing"))
-                        .settings();
+                configs.snapshot().orElseThrow(() -> new IllegalStateException(MISSING)).settings();
         if (!running
                 || selected.schemaVersion() != 2
                 || !selected.scheduled()
@@ -664,12 +641,12 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         });
     }
 
-    private void recordLogicalFailure(long epoch, long elapsed) {
-        lastState = "FAILED";
+    private void recordFailure(long epoch, long elapsed) {
+        lastState = FAILED;
         events.record(epoch, lastState, true, elapsed, clock.instant());
     }
 
-    private void recordLogical(
+    private void recordResult(
             long epoch, PlanActivation result, String identity, long elapsed, boolean activated) {
         lastState = result.status().name();
         boolean censored = !activated || result.status() != PlanActivation.Status.PREPARED;
@@ -723,80 +700,22 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                         ? Mono.empty()
                                         : coordinator.prepare(
                                                 epoch, window.startsAt(), window.endsAt()))
-                        .flatMap(outcome -> {
-                            meters.timer("nanofaas_oneshot_solver_seconds")
-                                    .record(outcome.solverNanos(), TimeUnit.NANOSECONDS);
-                            meters.timer(
-                                            "nanofaas_oneshot_auction_seconds",
-                                            "status",
-                                            outcome.status().name())
-                                    .record(outcome.auctionNanos(), TimeUnit.NANOSECONDS);
-                            if (outcome.status() != EpochOutcome.Status.FIXED_ROUNDS_COMPLETED)
-                                return Mono.just(
-                                        new PlanActivation(
-                                                PlanActivation.Status.FAILED,
-                                                null,
-                                                Map.of(),
-                                                Map.of(),
-                                                outcome.reason(),
-                                                Instant.now()));
-                            return actuator.prepare(
-                                    outcome,
-                                    settings.preparationBudget(),
-                                    settings.negotiation().peerTimeout());
-                        })
+                        .flatMap(outcome -> actuate(outcome, settings))
                         .doOnNext(result -> {
                             recorded.set(true);
-                            long elapsed = System.nanoTime() - start;
-                            boolean censored = result.status() != PlanActivation.Status.PREPARED;
-                            lastState = result.status().name();
-                            var local = peers.localEndpoint().orElseThrow();
-                            events.record(
-                                    local.peerId(),
-                                    local.incarnation(),
-                                    epoch,
-                                    0,
-                                    lastState,
-                                    censored,
-                                    elapsed,
-                                    Instant.now());
-                            meters.counter("nanofaas_oneshot_epochs_total", "status", lastState)
-                                    .increment();
-                            if (!censored) {
-                                synchronized (this) {
-                                    if (!identity.equals(qualificationKey)) {
-                                        qualified.clear();
-                                        qualificationKey = identity;
-                                    }
-                                    qualified.addLast(elapsed);
-                                    while (qualified.size() > 128) qualified.removeFirst();
-                                }
-                                meters.timer("nanofaas_oneshot_operational_seconds")
-                                        .record(elapsed, TimeUnit.NANOSECONDS);
-                            }
-                            if (result.plan() != null) {
-                                preparedSettings.put(result.plan().revision(), settings);
-                                while (preparedSettings.size() > 4)
-                                    preparedSettings.remove(
-                                            Collections.min(preparedSettings.keySet()));
-                            }
+                            recordResult(epoch, result, identity, System.nanoTime() - start, true);
+                            if (result.plan() != null) remember(result.plan().revision(), settings);
                         })
                         .doOnError(error -> {
                             recorded.set(true);
-                            lastState = "FAILED";
-                            events.record(
-                                    epoch,
-                                    lastState,
-                                    true,
-                                    System.nanoTime() - start,
-                                    Instant.now());
+                            recordFailure(epoch, System.nanoTime() - start);
                         });
         // The stop signal is registered with the claim, before input pinning can block.
         // Subscribe to it before starting coordinator work, even after a stop/start cycle.
         if (run != null) preparation = preparation.takeUntilOther(run.cancelled.asMono());
         return preparation.doFinally(signal -> {
             if (recorded.compareAndSet(false, true))
-                events.record(epoch, "CANCELLED", true, System.nanoTime() - start, Instant.now());
+                events.record(epoch, "CANCELLED", true, System.nanoTime() - start, clock.instant());
             inputs.unpin(epoch);
             busy.set(false);
         });
@@ -863,10 +782,10 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
             }
             var preparation = prepareFrozen(epoch, window, frozen, true, run);
             synchronized (run) {
-                preparation.subscribe(result -> {}, error -> lastState = "FAILED");
+                preparation.subscribe(result -> {}, error -> lastState = FAILED);
             }
         } catch (RuntimeException _) {
-            lastState = "FAILED";
+            lastState = FAILED;
         }
     }
 

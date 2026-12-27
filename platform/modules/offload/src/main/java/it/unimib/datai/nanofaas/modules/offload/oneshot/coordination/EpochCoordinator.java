@@ -261,26 +261,8 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         synchronized (initiation) {
             long started = timing == null ? nanos.getAsLong() : timing.startedNanos();
             long token = lifecycle;
-            if (active.get() != null || epoch <= lastEpoch.get())
-                return Mono.just(
-                        failure(epoch, started, "negotiation active or epoch is not monotonic"));
-            if ((timing == null && logicalSession != null)
-                    || (timing != null
-                            && (logicalSession != null && !logicalSession.equals(timing.sessionId())
-                                    || logicalSession == null && lastEpoch.get() >= 0)))
-                return Mono.just(
-                        failure(
-                                epoch,
-                                started,
-                                "session or protocol cannot change within a coordinator lifetime"));
-            if (!running
-                    || epoch < 0
-                    || startsAt == null
-                    || endsAt == null
-                    || !startsAt.isBefore(endsAt)
-                    || timing == null && !clockHealth.healthy())
-                return Mono.just(
-                        failure(epoch, started, "inactive coordinator, window or clock invalid"));
+            String refusal = refusal(epoch, startsAt, endsAt, timing);
+            if (refusal != null) return Mono.just(failure(epoch, started, refusal));
             var local = transport.localEndpoint().orElse(null);
             if (local == null)
                 return Mono.just(failure(epoch, started, "local P2P endpoint unavailable"));
@@ -297,11 +279,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 return Mono.just(
                         failure(epoch, started, "coordinator stopped during input freeze"));
             var selected = frozen.negotiation() == null ? settings : frozen.negotiation();
-            var period = Duration.between(startsAt, endsAt);
-            if (period.compareTo(Duration.ofDays(1)) > 0
-                    || timing == null && startsAt.isAfter(now.get().plus(Duration.ofDays(1)))
-                    || selected.auctionBudget().toNanos()
-                            > period.toNanos() * selected.maxAuctionFraction())
+            if (!affordable(selected, startsAt, endsAt, timing))
                 return Mono.just(failure(epoch, started, "auction budget too large for period"));
             long afterFreeze = nanos.getAsLong();
             long untilStart =
@@ -318,12 +296,8 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                                 0,
                                 0,
                                 "epoch started during input freeze"));
-            var peers = new LinkedHashMap<String, PeerEndpoint>();
-            for (var peer : transport.activeNeighbors())
-                if (!peer.peerId().equals(local.peerId())) {
-                    if (peers.put(peer.peerId(), peer) != null)
-                        return Mono.just(failure(epoch, started, "duplicate peer identity"));
-                }
+            var peers = neighborsOf(local);
+            if (peers == null) return Mono.just(failure(epoch, started, "duplicate peer identity"));
             if (peers.size() > selected.maxPeers())
                 return Mono.just(failure(epoch, started, "peer bound exceeded"));
             // V1: the time left until the start is measured after the freeze, so it counts from
@@ -345,15 +319,8 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             run.input = frozen;
             run.settings = selected;
             run.timing = timing;
-            synchronized (this) {
-                if (!running || token != lifecycle)
-                    return Mono.just(
-                            failure(epoch, started, "coordinator stopped during preparation"));
-                if (!active.compareAndSet(null, run))
-                    return Mono.just(failure(epoch, started, "negotiation already active"));
-                if (timing != null) logicalSession = timing.sessionId();
-                lastEpoch.set(epoch);
-            }
+            String conflict = install(run, token);
+            if (conflict != null) return Mono.just(failure(epoch, started, conflict));
             return Mono.using(
                     () -> run,
                     current -> Mono.fromCallable(() -> execute(current)).subscribeOn(scheduler),
@@ -365,6 +332,52 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                     },
                     true);
         }
+    }
+
+    /** Why the epoch cannot begin, before anything of it is read; null when it can. */
+    private String refusal(long epoch, Instant startsAt, Instant endsAt, EpochTiming timing) {
+        if (active.get() != null || epoch <= lastEpoch.get())
+            return "negotiation active or epoch is not monotonic";
+        String session = timing == null ? null : timing.sessionId();
+        // A session begins only on a coordinator that has not run any epoch.
+        boolean opensSession = logicalSession == null && lastEpoch.get() < 0;
+        if (!Objects.equals(logicalSession, session) && !opensSession)
+            return "session or protocol cannot change within a coordinator lifetime";
+        if (!running
+                || epoch < 0
+                || startsAt == null
+                || endsAt == null
+                || !startsAt.isBefore(endsAt)
+                || timing == null && !clockHealth.healthy())
+            return "inactive coordinator, window or clock invalid";
+        return null;
+    }
+
+    private boolean affordable(
+            EpochSettings selected, Instant startsAt, Instant endsAt, EpochTiming timing) {
+        var period = Duration.between(startsAt, endsAt);
+        return period.compareTo(Duration.ofDays(1)) <= 0
+                && (timing != null || !startsAt.isAfter(now.get().plus(Duration.ofDays(1))))
+                && selected.auctionBudget().toNanos()
+                        <= period.toNanos() * selected.maxAuctionFraction();
+    }
+
+    /** The active neighbors by id, or null when two of them have the same one. */
+    private Map<String, PeerEndpoint> neighborsOf(PeerEndpoint local) {
+        var peers = new LinkedHashMap<String, PeerEndpoint>();
+        for (var peer : transport.activeNeighbors())
+            if (!peer.peerId().equals(local.peerId()) && peers.put(peer.peerId(), peer) != null)
+                return null;
+        return peers;
+    }
+
+    /** Makes the run the active one. Returns why it could not, or null. */
+    private synchronized String install(Run run, long token) {
+        if (!running || token != lifecycle) return "coordinator stopped during preparation";
+        if (!active.compareAndSet(null, run)) return "negotiation already active";
+        if (run.timing != null) logicalSession = run.timing.sessionId();
+        lastEpoch.set(run.epoch);
+        return null;
     }
 
     private EpochOutcome failure(long epoch, long started, String reason) {
@@ -435,17 +448,17 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             if (batch.phase() == AuctionCodec.Phase.HELLO) return new byte[] {1};
             previous = run.accepted.putIfAbsent(key, fingerprint);
             if (previous != null) return new byte[] {(byte) (previous.equals(fingerprint) ? 1 : 0)};
-            if (!run.pending.tryAcquire()) {
-                run.accepted.remove(key, fingerprint);
-                return new byte[] {0};
-            }
-            if (!run.inbox.offer(batch)) {
-                run.pending.release();
-                run.accepted.remove(key, fingerprint);
-                return new byte[] {0};
-            }
-            return new byte[] {1};
+            if (enqueue(run, batch)) return new byte[] {1};
+            run.accepted.remove(key, fingerprint);
+            return new byte[] {0};
         }
+    }
+
+    private static boolean enqueue(Run run, AuctionCodec.Batch batch) {
+        if (!run.pending.tryAcquire()) return false;
+        if (run.inbox.offer(batch)) return true;
+        run.pending.release();
+        return false;
     }
 
     private static byte[] digest(byte[] bytes) {
@@ -500,8 +513,9 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 run.input.maxSolverStates(),
                 run.input.maxSolverBytes(),
                 nanos.getAsLong()
-                        + Math.min(
-                                Math.max(0, run.deadline - nanos.getAsLong()),
+                        + Math.clamp(
+                                run.deadline - nanos.getAsLong(),
+                                0,
                                 run.settings.solverBudget().toNanos()));
     }
 
@@ -544,76 +558,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             for (int round = 0; round < run.settings.maxRounds(); round++) {
                 run.round = round;
                 check(run);
-                var before = run.ledger.snapshot();
-                var offers = engine.localOffers(before);
-                exchange(
-                        run,
-                        AuctionCodec.Phase.OFFERS,
-                        peer ->
-                                offers.stream()
-                                        .map(o ->
-                                                new AuctionMessage(
-                                                        envelope(run),
-                                                        AuctionMessage.Kind.OFFER,
-                                                        peer,
-                                                        o,
-                                                        null,
-                                                        null))
-                                        .toList(),
-                        false);
-                await(run, AuctionCodec.Phase.OFFERS)
-                        .forEach(b -> b.messages().forEach(run.ledger::apply));
-                var state = run.ledger.snapshot();
-                var bids = new HashMap<String, List<AuctionMessage>>();
-                for (var f : state.baseProblem().functions()) {
-                    long committed =
-                            state.assignments().values().stream()
-                                    .filter(a ->
-                                            a.buyerId().equals(run.local.peerId())
-                                                    && a.function().equals(f.id()))
-                                    .mapToLong(Assignment::quantity)
-                                    .sum();
-                    long wanted = Math.max(0, (long) f.fixedOffload() - committed);
-                    var id = state.identities().get(f.id());
-                    for (var bid :
-                            engine.defineBids(
-                                    f.id(),
-                                    id.version(),
-                                    id.generation(),
-                                    wanted,
-                                    f.gamma(),
-                                    new ArrayList<>(state.offers().values())))
-                        bids.computeIfAbsent(bid.target(), ignored -> new ArrayList<>())
-                                .add(AuctionMessage.bid(envelope(run), bid.target(), bid.bid()));
-                }
-                exchange(
-                        run,
-                        AuctionCodec.Phase.BIDS,
-                        peer -> bids.getOrDefault(peer, List.of()),
-                        false);
-                await(run, AuctionCodec.Phase.BIDS)
-                        .forEach(b -> b.messages().forEach(run.ledger::apply));
-                var closed =
-                        run.ledger.apply(AuctionMessage.close(envelope(run), run.local.peerId()));
-                if (closed.state().status().startsWith("SOLVER_"))
-                    throw new IllegalStateException(closed.state().status());
-                exchange(
-                        run,
-                        AuctionCodec.Phase.GRANTS,
-                        peer ->
-                                closed.emit().stream()
-                                        .filter(m -> m.target().equals(peer))
-                                        .toList(),
-                        false);
-                await(run, AuctionCodec.Phase.GRANTS)
-                        .forEach(b -> b.messages().forEach(run.ledger::apply));
-                state = run.ledger.snapshot();
-                boolean changed =
-                        !state.assignments().equals(before.assignments())
-                                || !state.desiredReplicas().equals(before.desiredReplicas())
-                                || !state.prices().equals(before.prices());
-                exchange(run, AuctionCodec.Phase.CHECK, peer -> List.of(), changed);
-                await(run, AuctionCodec.Phase.CHECK);
+                negotiate(run, engine);
                 rounds++;
                 run.accepted.keySet().removeIf(key -> key.round() < run.round);
                 if (round + 1 < run.settings.maxRounds()) run.ledger.nextRound();
@@ -640,29 +585,82 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         }
     }
 
+    /** One round: offers, bids, grants, and the check that every peer closed it. */
+    private void negotiate(Run run, OneShotAuctionEngine engine) throws Exception {
+        var before = run.ledger.snapshot();
+        var offers = engine.localOffers(before);
+        exchange(
+                run,
+                AuctionCodec.Phase.OFFERS,
+                peer ->
+                        offers.stream()
+                                .map(o ->
+                                        new AuctionMessage(
+                                                envelope(run),
+                                                AuctionMessage.Kind.OFFER,
+                                                peer,
+                                                o,
+                                                null,
+                                                null))
+                                .toList(),
+                false);
+        await(run, AuctionCodec.Phase.OFFERS).forEach(b -> b.messages().forEach(run.ledger::apply));
+        var state = run.ledger.snapshot();
+        var bids = bids(run, engine, state);
+        exchange(run, AuctionCodec.Phase.BIDS, peer -> bids.getOrDefault(peer, List.of()), false);
+        await(run, AuctionCodec.Phase.BIDS).forEach(b -> b.messages().forEach(run.ledger::apply));
+        var closed = run.ledger.apply(AuctionMessage.close(envelope(run), run.local.peerId()));
+        if (closed.state().status().startsWith("SOLVER_"))
+            throw new IllegalStateException(closed.state().status());
+        exchange(
+                run,
+                AuctionCodec.Phase.GRANTS,
+                peer -> closed.emit().stream().filter(m -> m.target().equals(peer)).toList(),
+                false);
+        await(run, AuctionCodec.Phase.GRANTS).forEach(b -> b.messages().forEach(run.ledger::apply));
+        state = run.ledger.snapshot();
+        boolean changed =
+                !state.assignments().equals(before.assignments())
+                        || !state.desiredReplicas().equals(before.desiredReplicas())
+                        || !state.prices().equals(before.prices());
+        exchange(run, AuctionCodec.Phase.CHECK, peer -> List.of(), changed);
+        await(run, AuctionCodec.Phase.CHECK);
+    }
+
+    /** What to ask of every peer for the flow that is still without a place. */
+    private Map<String, List<AuctionMessage>> bids(
+            Run run, OneShotAuctionEngine engine, AuctionSnapshot state) {
+        var bids = new HashMap<String, List<AuctionMessage>>();
+        for (var f : state.baseProblem().functions()) {
+            long committed =
+                    state.assignments().values().stream()
+                            .filter(a ->
+                                    a.buyerId().equals(run.local.peerId())
+                                            && a.function().equals(f.id()))
+                            .mapToLong(Assignment::quantity)
+                            .sum();
+            long wanted = Math.max(0, (long) f.fixedOffload() - committed);
+            var id = state.identities().get(f.id());
+            for (var bid :
+                    engine.defineBids(
+                            f.id(),
+                            id.version(),
+                            id.generation(),
+                            wanted,
+                            f.gamma(),
+                            new ArrayList<>(state.offers().values())))
+                bids.computeIfAbsent(bid.target(), ignored -> new ArrayList<>())
+                        .add(AuctionMessage.bid(envelope(run), bid.target(), bid.bid()));
+        }
+        return bids;
+    }
+
     /** Keep bounded local capacity while learning; participate in phases without trading it. */
     private EpochOutcome localFallback(Run run) throws Exception {
         var problem = run.input.problem();
-        var replicas = new LinkedHashMap<String, Integer>();
+        var replicas = evenReplicas(problem);
         var prices = new LinkedHashMap<String, Double>();
-        for (var f : problem.functions()) {
-            replicas.put(f.id(), 0);
-            prices.put(f.id(), 0.0);
-        }
-        long remaining = problem.memoryCapacityMiB();
-        while (remaining > 0) {
-            long roundMemory = 0;
-            for (var f : problem.functions())
-                if (f.memoryMiB() <= remaining)
-                    roundMemory = Math.addExact(roundMemory, f.memoryMiB());
-            if (roundMemory == 0) break;
-            long rounds = Math.max(1, remaining / roundMemory);
-            for (var f : problem.functions())
-                if (f.memoryMiB() <= remaining / rounds) {
-                    replicas.put(f.id(), Math.toIntExact(replicas.get(f.id()) + rounds));
-                    remaining -= rounds * f.memoryMiB();
-                }
-        }
+        for (var f : problem.functions()) prices.put(f.id(), 0.0);
         var peers = new LinkedHashMap<String, String>();
         run.peers.forEach((id, p) -> peers.put(id, p.incarnation()));
         hello(run);
@@ -707,6 +705,27 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 "forecast unavailable: local admission with cloud overflow");
     }
 
+    /** Fills the memory with the same number of replicas for every function that still fits. */
+    private static Map<String, Integer> evenReplicas(LocalProblem problem) {
+        var replicas = new LinkedHashMap<String, Integer>();
+        for (var f : problem.functions()) replicas.put(f.id(), 0);
+        long remaining = problem.memoryCapacityMiB();
+        while (remaining > 0) {
+            long roundMemory = 0;
+            for (var f : problem.functions())
+                if (f.memoryMiB() <= remaining)
+                    roundMemory = Math.addExact(roundMemory, f.memoryMiB());
+            if (roundMemory == 0) break;
+            long rounds = Math.max(1, remaining / roundMemory);
+            for (var f : problem.functions())
+                if (f.memoryMiB() <= remaining / rounds) {
+                    replicas.put(f.id(), Math.toIntExact(replicas.get(f.id()) + rounds));
+                    remaining -= rounds * f.memoryMiB();
+                }
+        }
+        return replicas;
+    }
+
     private void validateInput(Run run, EpochInput input) {
         if (input.problem().functions().size() > 1000
                 || input.problem().model() != LocalProblem.Model.LSP)
@@ -730,12 +749,12 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         if (running && active.get() == run && !run.cancelled) lastClosed.set(run);
         run.inbox.clear();
         run.waiting.clear();
+        var snapshot = run.fallbackSnapshot;
+        if (snapshot == null && run.ledger != null) snapshot = run.ledger.snapshot();
         return new EpochOutcome(
                 run.epoch,
                 status,
-                run.fallbackSnapshot != null
-                        ? run.fallbackSnapshot
-                        : run.ledger == null ? null : run.ledger.snapshot(),
+                snapshot,
                 nanos.getAsLong() - run.started,
                 run.solverNanos.get(),
                 rounds,
@@ -798,11 +817,8 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
 
     private Duration peerTimeout(Run run) {
         return Duration.ofNanos(
-                Math.max(
-                        1,
-                        Math.min(
-                                run.settings.peerTimeout().toNanos(),
-                                run.deadline - nanos.getAsLong())));
+                Math.clamp(
+                        run.deadline - nanos.getAsLong(), 1, run.settings.peerTimeout().toNanos()));
     }
 
     private void exchange(

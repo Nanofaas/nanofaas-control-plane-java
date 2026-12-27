@@ -72,10 +72,9 @@ public final class LocalReplicaSolver {
         for (int i = 0; i < nf; i++) {
             work.checkDeadline();
             var f = problem.functions().get(i);
-            double hi =
-                    Math.min(
-                            problem.memoryCapacityMiB() / f.memoryMiB(),
-                            Math.ceil(f.load() / capacity(f)) + 1);
+            // Only whole replicas count.
+            long fitting = problem.memoryCapacityMiB() / f.memoryMiB();
+            double hi = Math.min(fitting, Math.ceil(f.load() / capacity(f)) + 1);
             if (hi >= Integer.MAX_VALUE) return failure(SIZE_LIMIT, started, work);
             levels[i] = (int) hi + 1;
             sumLevels = Math.addExact(sumLevels, levels[i]);
@@ -98,8 +97,7 @@ public final class LocalReplicaSolver {
             costs[i] = curves[i].cost();
             memory[i] = problem.functions().get(i).memoryMiB();
         }
-        var optimum =
-                ReplicaCostDp.minimize(costs, memory, problem.memoryCapacityMiB(), gcd, work);
+        var optimum = ReplicaCostDp.minimize(costs, memory, problem.memoryCapacityMiB(), gcd, work);
         if (optimum == null) return failure(INFEASIBLE, started, work);
         double[] x = new double[nf];
         double[] omega = new double[nf];

@@ -243,9 +243,10 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         if (logicalEpoch.get() != null) return Optional.empty();
         var next = pending.get();
         var time = now.get();
-        if (next != null && next.validAt(time) && validOwnership(next)) {
-            if (pending.compareAndSet(next, null)) active.set(next);
-        }
+        if (next != null
+                && next.validAt(time)
+                && validOwnership(next)
+                && pending.compareAndSet(next, null)) active.set(next);
         var plan = active.get();
         return plan != null && plan.validAt(time) && validOwnership(plan)
                 ? Optional.of(plan)
@@ -332,53 +333,52 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
 
     public Mono<PlanActivation> prepare(
             EpochOutcome outcome, Duration budget, Duration peerTimeout) {
-        if (peerTimeout != null
-                && (peerTimeout.isZero()
-                        || peerTimeout.isNegative()
-                        || peerTimeout.compareTo(Duration.ofHours(1)) > 0))
+        if (peerTimeout != null && !positiveWithinAnHour(peerTimeout))
             throw new IllegalArgumentException("invalid peer timeout");
-        if (budget == null
-                || budget.isZero()
-                || budget.isNegative()
-                || budget.compareTo(Duration.ofHours(1)) > 0)
+        if (budget == null || !positiveWithinAnHour(budget))
             throw new IllegalArgumentException("invalid preparation budget");
-        return Mono.defer(() -> {
-            if (outcome.status() != EpochOutcome.Status.FIXED_ROUNDS_COMPLETED
-                    || outcome.snapshot() == null
-                    || outcome.input() == null)
-                return Mono.just(
-                        failed(
-                                "only a completed fixed-round auction with frozen input can"
-                                        + " prepare"));
-            if (outcome.timing() != null)
-                return Mono.just(stageLogical(outcome, budget, peerTimeout));
-            if (logicalEpoch.get() != null)
-                return Mono.just(failed("cannot mix logical and legacy preparation"));
-            activePlan();
-            var current = active.get();
-            if ((current != null && outcome.snapshot().validFrom().isBefore(current.endsAt()))
-                    || outcome.snapshot().validFrom().isBefore(reservedUntil.get()))
-                return Mono.just(failed("epoch windows overlap reserved commitments"));
-            var waiting = pending.get();
-            if (waiting != null && now.get().isBefore(waiting.endsAt()))
-                return Mono.just(failed("a prepared plan already exists"));
-            long until = Duration.between(now.get(), outcome.snapshot().validFrom()).toNanos();
-            var p =
-                    new Preparation(
-                            outcome,
-                            System.nanoTime() + Math.min(budget.toNanos(), Math.max(0, until)),
-                            peerTimeout);
-            p.lifecycle = lifecycle;
-            if (!preparing.compareAndSet(null, p))
-                return Mono.just(failed("preparation already active"));
-            receiving.set(p);
-            return Mono.using(
-                    () -> p,
-                    preparation ->
-                            Mono.fromCallable(() -> apply(preparation)).subscribeOn(scheduler),
-                    preparation -> preparing.compareAndSet(preparation, null),
-                    true);
-        });
+        return Mono.defer(() -> begin(outcome, budget, peerTimeout));
+    }
+
+    private static boolean positiveWithinAnHour(Duration duration) {
+        return duration.isPositive() && duration.compareTo(Duration.ofHours(1)) <= 0;
+    }
+
+    private Mono<PlanActivation> begin(
+            EpochOutcome outcome, Duration budget, Duration peerTimeout) {
+        if (outcome.status() != EpochOutcome.Status.FIXED_ROUNDS_COMPLETED
+                || outcome.snapshot() == null
+                || outcome.input() == null)
+            return Mono.just(
+                    failed(
+                            "only a completed fixed-round auction with frozen input can"
+                                    + " prepare"));
+        if (outcome.timing() != null) return Mono.just(stageLogical(outcome, budget, peerTimeout));
+        if (logicalEpoch.get() != null)
+            return Mono.just(failed("cannot mix logical and legacy preparation"));
+        activePlan();
+        var current = active.get();
+        if ((current != null && outcome.snapshot().validFrom().isBefore(current.endsAt()))
+                || outcome.snapshot().validFrom().isBefore(reservedUntil.get()))
+            return Mono.just(failed("epoch windows overlap reserved commitments"));
+        var waiting = pending.get();
+        if (waiting != null && now.get().isBefore(waiting.endsAt()))
+            return Mono.just(failed("a prepared plan already exists"));
+        long until = Duration.between(now.get(), outcome.snapshot().validFrom()).toNanos();
+        var p =
+                new Preparation(
+                        outcome,
+                        System.nanoTime() + Math.clamp(until, 0, budget.toNanos()),
+                        peerTimeout);
+        p.lifecycle = lifecycle;
+        if (!preparing.compareAndSet(null, p))
+            return Mono.just(failed("preparation already active"));
+        receiving.set(p);
+        return Mono.using(
+                () -> p,
+                preparation -> Mono.fromCallable(() -> apply(preparation)).subscribeOn(scheduler),
+                preparation -> preparing.compareAndSet(preparation, null),
+                true);
     }
 
     private synchronized PlanActivation stageLogical(
@@ -605,27 +605,10 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         for (var row : rows) {
             int requested = p.snapshot.desiredReplicas().get(row.id());
             int count = current.get(row.id());
-            int minimum = 0;
-            if (protectedOld && old != null && now.get().isBefore(old.endsAt())) {
-                var prior = old.functions().get(row.id());
-                if (prior != null) {
-                    double rate =
-                            prior.localRate()
-                                    + prior.inbound().stream().mapToLong(Assignment::quantity).sum()
-                                            * old.flowQuantum();
-                    minimum =
-                            rate == 0
-                                    ? 0
-                                    : (int)
-                                            Math.max(
-                                                    1,
-                                                    Math.ceil(
-                                                            rate
-                                                                            * prior.demandSeconds()
-                                                                            / prior.utilization()
-                                                                    - 1e-9));
-                }
-            }
+            int minimum =
+                    protectedOld && old != null && now.get().isBefore(old.endsAt())
+                            ? promisedReplicas(old, row.id())
+                            : 0;
             if (p.outcome.timing() == null && now.get().isBefore(reservedUntil.get()))
                 minimum = Math.max(minimum, count);
             int target = Math.max(minimum, requested);
@@ -640,16 +623,44 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         }
         if (used > budget)
             throw new IllegalStateException("physical overlap memory exceeds budget");
-        for (var row : rows) {
+        growReplicas(p, targets, current, desired, budget - used);
+    }
+
+    /** What the rate that a live plan serves here, for itself and for its neighbors, needs. */
+    private static int promisedReplicas(ActiveRoutingPlan plan, String function) {
+        var prior = plan.functions().get(function);
+        if (prior == null) return 0;
+        double rate =
+                prior.localRate()
+                        + prior.inbound().stream().mapToLong(Assignment::quantity).sum()
+                                * plan.flowQuantum();
+        return rate == 0
+                ? 0
+                : (int)
+                        Math.max(
+                                1,
+                                Math.ceil(
+                                        rate * prior.demandSeconds() / prior.utilization() - 1e-9));
+    }
+
+    private void growReplicas(
+            Preparation p,
+            Map<String, ManagedDeploymentTarget> targets,
+            Map<String, Integer> current,
+            Map<String, Integer> desired,
+            long freeMemory) {
+        for (var row : p.snapshot.baseProblem().functions()) {
             int count = current.get(row.id());
-            int target = desired.get(row.id());
             int growth =
-                    (int) Math.min(Math.max(0, target - count), (budget - used) / row.memoryMiB());
-            target = count + growth;
+                    (int)
+                            Math.min(
+                                    Math.max(0, desired.get(row.id()) - count),
+                                    freeMemory / row.memoryMiB());
+            int target = count + growth;
             if (target != count
                     && !control.setReplicas(leases.get(row.id()), targets.get(row.id()), target))
                 throw new IllegalStateException("leased upscale rejected");
-            used += growth * row.memoryMiB();
+            freeMemory -= growth * row.memoryMiB();
             desired.put(row.id(), target);
         }
     }
@@ -793,22 +804,6 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                     boolean buyer = a.buyerId().equals(p.snapshot.nodeId());
                     var confirmed =
                             buyer ? p.acknowledged.get(a.id()) : p.committedInbound.get(a.id());
-                    var reason =
-                            confirmed != null
-                                    ? (confirmed.quantity() == a.quantity()
-                                            ? PlanActivation.ConfirmationReason.CONFIRMED
-                                            : PlanActivation.ConfirmationReason.PARTIAL_READY)
-                                    : buyer
-                                            ? (p.received.containsKey(a.id())
-                                                    ? p.sendResults.getOrDefault(
-                                                            a.sellerId()
-                                                                    + ":"
-                                                                    + AuctionCodec.Phase.READY_ACK,
-                                                            PlanActivation.ConfirmationReason
-                                                                    .NOT_ATTEMPTED_TIME_WINDOW)
-                                                    : PlanActivation.ConfirmationReason
-                                                            .READY_NOT_RECEIVED)
-                                            : PlanActivation.ConfirmationReason.ACK_NOT_RECEIVED;
                     return new PlanActivation.AssignmentDiagnostic(
                             now.get(),
                             Math.max(0, nanos(p) - p.started) / 1e9,
@@ -831,10 +826,24 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                             p.ackSent.contains(a.id()),
                             p.committedInbound.containsKey(a.id()),
                             p.acknowledged.containsKey(a.id()),
-                            reason,
+                            confirmationReason(p, a, buyer, confirmed),
                             plan.functions().get(a.function()).cloudRate());
                 })
                 .toList();
+    }
+
+    private static PlanActivation.ConfirmationReason confirmationReason(
+            Preparation p, Assignment a, boolean buyer, Assignment confirmed) {
+        if (confirmed != null)
+            return confirmed.quantity() == a.quantity()
+                    ? PlanActivation.ConfirmationReason.CONFIRMED
+                    : PlanActivation.ConfirmationReason.PARTIAL_READY;
+        if (!buyer) return PlanActivation.ConfirmationReason.ACK_NOT_RECEIVED;
+        if (!p.received.containsKey(a.id()))
+            return PlanActivation.ConfirmationReason.READY_NOT_RECEIVED;
+        return p.sendResults.getOrDefault(
+                a.sellerId() + ":" + AuctionCodec.Phase.READY_ACK,
+                PlanActivation.ConfirmationReason.NOT_ATTEMPTED_TIME_WINDOW);
     }
 
     private synchronized void publishLogical(Preparation p, ActiveRoutingPlan plan) {
@@ -926,6 +935,8 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         return receiveBatch(p, sender, logical.batch());
     }
 
+    // S2445: the preparation IS the lock object of its own confirmations.
+    @SuppressWarnings("java:S2445")
     private byte[] receiveBatch(Preparation p, String sender, AuctionCodec.Batch batch) {
         if (!Objects.equals(p.snapshot.peerIncarnations().get(sender), batch.incarnation())
                 || !sender.equals(batch.senderId())
@@ -937,46 +948,49 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                 || !windowOpen(p)
                 || p.failed
                 || p.lifecycle != lifecycle) return new byte[] {0};
+        boolean ready = batch.phase() == AuctionCodec.Phase.READY;
+        if (!ready && batch.phase() != AuctionCodec.Phase.READY_ACK) return new byte[] {0};
         synchronized (p) {
             // Staged from this batch: a second READY for the same grant must match the first, as
             // across batches (#325).
             var staged = new HashMap<String, Assignment>();
             for (var message : batch.messages()) {
+                if (!confirmsGrant(p, message)) return new byte[] {0};
                 var a = message.assignment();
-                if (a == null
-                        || !a.readyConfirmed()
-                        || !message.target().equals(p.snapshot.nodeId())) return new byte[] {0};
                 var sameBatch = staged.putIfAbsent(a.id(), a);
-                if (sameBatch != null && !sameBatch.equals(a)) return new byte[] {0};
-                var original = p.snapshot.assignments().get(a.id());
-                if (original == null
-                        || a.quantity() > original.quantity()
-                        || !original.confirm(a.quantity()).equals(a)
-                        || !generation(
-                                a.function(),
-                                p.snapshot.identities().get(a.function()).generation()))
+                if (sameBatch != null && !sameBatch.equals(a)
+                        || !(ready ? acceptsReady(p, sender, a) : acceptsAck(p, sender, a)))
                     return new byte[] {0};
-                if (batch.phase() == AuctionCodec.Phase.READY) {
-                    if (p.closed && !a.equals(p.received.get(a.id()))) return new byte[] {0};
-                    if (!a.sellerId().equals(sender) || !a.buyerId().equals(p.snapshot.nodeId()))
-                        return new byte[] {0};
-                    var prior = p.received.get(a.id());
-                    if (prior != null && !prior.equals(a)) return new byte[] {0};
-                } else if (batch.phase() == AuctionCodec.Phase.READY_ACK) {
-                    if (!a.buyerId().equals(sender)
-                            || !a.sellerId().equals(p.snapshot.nodeId())
-                            || !a.equals(p.localReady.get(a.id()))) return new byte[] {0};
-                } else return new byte[] {0};
             }
-            if (batch.phase() == AuctionCodec.Phase.READY) {
-                batch.messages().forEach(m -> p.received.put(m.assignment().id(), m.assignment()));
-                p.receivedClosures.add(sender);
-            } else if (batch.phase() == AuctionCodec.Phase.READY_ACK)
-                batch.messages()
-                        .forEach(m -> p.committedInbound.put(m.assignment().id(), m.assignment()));
-            else return new byte[] {0};
+            (ready ? p.received : p.committedInbound).putAll(staged);
+            if (ready) p.receivedClosures.add(sender);
         }
         return new byte[] {1};
+    }
+
+    /** Whether the message confirms a grant of this auction, or a part of one. */
+    private boolean confirmsGrant(Preparation p, AuctionMessage message) {
+        var a = message.assignment();
+        if (a == null || !a.readyConfirmed() || !message.target().equals(p.snapshot.nodeId()))
+            return false;
+        var original = p.snapshot.assignments().get(a.id());
+        return original != null
+                && a.quantity() <= original.quantity()
+                && original.confirm(a.quantity()).equals(a)
+                && generation(a.function(), p.snapshot.identities().get(a.function()).generation());
+    }
+
+    private static boolean acceptsReady(Preparation p, String sender, Assignment a) {
+        var prior = p.received.get(a.id());
+        return a.sellerId().equals(sender)
+                && a.buyerId().equals(p.snapshot.nodeId())
+                && (prior == null ? !p.closed : prior.equals(a));
+    }
+
+    private static boolean acceptsAck(Preparation p, String sender, Assignment a) {
+        return a.buyerId().equals(sender)
+                && a.sellerId().equals(p.snapshot.nodeId())
+                && a.equals(p.localReady.get(a.id()));
     }
 
     private boolean send(
@@ -984,6 +998,45 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
             throws InterruptedException {
         String key = peer + ":" + phase;
         p.sendResults.put(key, PlanActivation.ConfirmationReason.NOT_ATTEMPTED_TIME_WINDOW);
+        byte[] bytes = encodeReadiness(p, peer, phase, assignments);
+        long started = nanos(p);
+        long remaining = Math.max(0, p.deadline - started);
+        long allowance = allowance(p, remaining);
+        p.remainingSends = Math.max(0, p.remainingSends - 1);
+        long sendDeadline = started + allowance;
+        long attempt = (p.peerTimeout == null ? Duration.ofMillis(200) : p.peerTimeout).toNanos();
+        while (nanos(p) - sendDeadline < 0 && windowOpen(p)) {
+            if (p.outcome.timing() == null) check(p);
+            else checkOwnershipAndWindow(p);
+            var timeout = Duration.ofNanos(Math.clamp(sendDeadline - nanos(p), 1, attempt));
+            if (phase == AuctionCodec.Phase.READY_ACK)
+                assignments.forEach(a -> p.ackSent.add(a.id()));
+            try {
+                var reply =
+                        peers.request(
+                                        peer,
+                                        p.outcome.timing() == null
+                                                ? READY_TOPIC
+                                                : LOGICAL_READY_TOPIC,
+                                        bytes,
+                                        timeout)
+                                .block(timeout);
+                if (reply != null && reply.length == 1 && reply[0] == 1) {
+                    p.sendResults.put(key, PlanActivation.ConfirmationReason.CONFIRMED);
+                    return true;
+                }
+                p.sendResults.put(key, PlanActivation.ConfirmationReason.PEER_REFUSED);
+            } catch (RuntimeException unavailable) {
+                p.sendResults.put(key, confirmationFailure(unavailable));
+                if (!running) return false;
+            }
+            Thread.sleep(20);
+        }
+        return false;
+    }
+
+    private byte[] encodeReadiness(
+            Preparation p, String peer, AuctionCodec.Phase phase, List<Assignment> assignments) {
         var messages =
                 assignments.stream()
                         .map(a ->
@@ -1017,63 +1070,18 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                         false,
                         messages,
                         p.outcome.input().flowQuantum());
-        byte[] bytes =
-                p.outcome.timing() == null
-                        ? codec.encode(batch)
-                        : codec.encodeLogical(
-                                p.outcome.timing().sessionId(), p.outcome.rounds(), batch);
-        long started = nanos(p);
-        long remaining = Math.max(0, p.deadline - started);
-        long allowance =
-                p.peerTimeout == null
-                        ? Math.min(
-                                Math.max(
-                                        0,
-                                        remaining
-                                                - Math.min(
-                                                        Duration.ofMillis(100).toNanos(),
-                                                        preparationBudget.toNanos() / 10)),
-                                Duration.ofMillis(500).toNanos())
-                        : Math.min(
-                                p.peerTimeout.toNanos(), remaining / Math.max(1, p.remainingSends));
-        p.remainingSends = Math.max(0, p.remainingSends - 1);
-        long sendDeadline = started + allowance;
-        while (nanos(p) - sendDeadline < 0 && windowOpen(p)) {
-            if (p.outcome.timing() == null) check(p);
-            else checkOwnershipAndWindow(p);
-            var timeout =
-                    Duration.ofNanos(
-                            Math.max(
-                                    1,
-                                    Math.min(
-                                            p.peerTimeout == null
-                                                    ? Duration.ofMillis(200).toNanos()
-                                                    : p.peerTimeout.toNanos(),
-                                            sendDeadline - nanos(p))));
-            if (phase == AuctionCodec.Phase.READY_ACK)
-                assignments.forEach(a -> p.ackSent.add(a.id()));
-            try {
-                var reply =
-                        peers.request(
-                                        peer,
-                                        p.outcome.timing() == null
-                                                ? READY_TOPIC
-                                                : LOGICAL_READY_TOPIC,
-                                        bytes,
-                                        timeout)
-                                .block(timeout);
-                if (reply != null && reply.length == 1 && reply[0] == 1) {
-                    p.sendResults.put(key, PlanActivation.ConfirmationReason.CONFIRMED);
-                    return true;
-                }
-                p.sendResults.put(key, PlanActivation.ConfirmationReason.PEER_REFUSED);
-            } catch (RuntimeException unavailable) {
-                p.sendResults.put(key, confirmationFailure(unavailable));
-                if (!running) return false;
-            }
-            Thread.sleep(20);
-        }
-        return false;
+        return p.outcome.timing() == null
+                ? codec.encode(batch)
+                : codec.encodeLogical(p.outcome.timing().sessionId(), p.outcome.rounds(), batch);
+    }
+
+    /** How long to keep sending: a peer that does not answer must leave time for the others. */
+    private long allowance(Preparation p, long remaining) {
+        if (p.peerTimeout != null)
+            return Math.min(p.peerTimeout.toNanos(), remaining / Math.max(1, p.remainingSends));
+        long reserved =
+                Math.min(Duration.ofMillis(100).toNanos(), preparationBudget.toNanos() / 10);
+        return Math.clamp(remaining - reserved, 0, Duration.ofMillis(500).toNanos());
     }
 
     private static PlanActivation.ConfirmationReason confirmationFailure(Throwable error) {
@@ -1089,24 +1097,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
     public Mono<Boolean> drainAndRelease() {
         return Mono.fromCallable(
                         () -> {
-                            if (preparing.get() != null) return false;
-                            var logical = logicalReady.get();
-                            if (logical != null
-                                    && !logical.timing().expired(logical.timing().expiryDeadline()))
-                                return false;
-                            if (now.get().isBefore(reservedUntil.get())) return false;
-                            var plan = active.get();
-                            if (plan != null && now.get().isBefore(plan.endsAt())) return false;
-                            if (pending.get() != null && now.get().isBefore(pending.get().endsAt()))
-                                return false;
-                            for (var entry : List.copyOf(leases.entrySet())) {
-                                var target = leaseTargets.get(entry.getKey());
-                                if (target == null) return false;
-                                if (!control.drainAndReleaseReplicaLease(entry.getValue(), target))
-                                    return false;
-                                leases.remove(entry.getKey(), entry.getValue());
-                                leaseTargets.remove(entry.getKey());
-                            }
+                            if (!retired() || !releaseLeases()) return false;
                             active.set(null);
                             pending.set(null);
                             logicalReady.set(null);
@@ -1114,5 +1105,31 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                             return true;
                         })
                 .subscribeOn(scheduler);
+    }
+
+    /** Whether no preparation runs and every published plan is over. */
+    private boolean retired() {
+        if (preparing.get() != null) return false;
+        var logical = logicalReady.get();
+        if (logical != null && !logical.timing().expired(logical.timing().expiryDeadline()))
+            return false;
+        return !now.get().isBefore(reservedUntil.get())
+                && over(active.get())
+                && over(pending.get());
+    }
+
+    private boolean over(ActiveRoutingPlan plan) {
+        return plan == null || !now.get().isBefore(plan.endsAt());
+    }
+
+    private boolean releaseLeases() {
+        for (var entry : List.copyOf(leases.entrySet())) {
+            var target = leaseTargets.get(entry.getKey());
+            if (target == null || !control.drainAndReleaseReplicaLease(entry.getValue(), target))
+                return false;
+            leases.remove(entry.getKey(), entry.getValue());
+            leaseTargets.remove(entry.getKey());
+        }
+        return true;
     }
 }

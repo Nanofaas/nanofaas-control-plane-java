@@ -93,8 +93,7 @@ public final class ProfileEpochInputFactory implements EpochInput.Factory {
         var forecast = forecasts.forecast(query);
         if (forecast == null
                 || !query.equals(forecast.query())
-                || (fromOracle(forecast)
-                        && forecast.status() != ForecastSnapshot.Status.AVAILABLE))
+                || (fromOracle(forecast) && forecast.status() != ForecastSnapshot.Status.AVAILABLE))
             throw new IllegalArgumentException(
                     "forecast missing/stale or incompatible: " + query.function());
         return forecast;
