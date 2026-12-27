@@ -3,6 +3,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Locale;
 import static org.assertj.core.api.Assertions.*;
 class ReferenceSolverParityTest {
     @Test void frozenPythonFixturesMatchObjectiveAndEveryDecisionIncludingTies() throws Exception {
@@ -19,7 +20,7 @@ class ReferenceSolverParityTest {
                     f.get("memoryMiB").asLong(), f.get("alpha").asDouble(), f.get("delta").asDouble(),
                     f.get("gamma").asDouble(), f.get("price").asDouble(), f.get("fixedLocal").asDouble(),
                     f.get("fixedOffload").asDouble(), f.get("inbound").asDouble()));
-            var problem = new LocalProblem(LocalProblem.Model.valueOf(input.get("model").asText()), input.get("memoryCapacityMiB").asLong(), rows);
+            var problem = new LocalProblem(LocalProblem.Model.valueOf(input.get("model").asText().toUpperCase(Locale.ROOT)), input.get("memoryCapacityMiB").asLong(), rows);
             var result = solver.solve(problem, SolveLimits.forDuration(Duration.ofSeconds(2)));
             var expected = fixture.get("expected");
             assertThat(result.status().name()).as(input.get("id").asText()).isEqualTo(expected.get("status").asText());

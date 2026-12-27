@@ -28,7 +28,7 @@ class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
     @Test
-    void handleFunctionRemovalPending_returnsConflictNamingWhatIsLeft() {
+    void handleFunctionRemovalPendingReturnsConflictNamingWhatIsLeft() {
         FunctionRemovalPendingException ex =
                 new FunctionRemovalPendingException("fn", List.of("nanofaas-fn-r2"));
 
@@ -40,7 +40,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleValidationErrors_returnsBadRequest() {
+    void handleValidationErrorsReturnsBadRequest() {
         BindingResult bindingResult = mock(BindingResult.class);
         when(bindingResult.getFieldErrors()).thenReturn(List.of(
                 new FieldError("obj", "name", "must not be blank")
@@ -73,7 +73,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleWebExchangeBindException_returnsBadRequest() {
+    void handleWebExchangeBindExceptionReturnsBadRequest() {
         BindingResult bindingResult = mock(BindingResult.class);
         when(bindingResult.getFieldErrors()).thenReturn(List.of(
                 new FieldError("obj", "image", "must not be blank")
@@ -88,7 +88,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleConstraintViolation_returnsBadRequest() {
+    void handleConstraintViolationReturnsBadRequest() {
         ConstraintViolation<?> violation = mock(ConstraintViolation.class);
         Path path = mock(Path.class);
         when(path.toString()).thenReturn("invokeSync.name");
@@ -106,7 +106,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleServerWebInputException_returnsBadRequest() {
+    void handleServerWebInputExceptionReturnsBadRequest() {
         ServerWebInputException ex = new ServerWebInputException("Bad body");
 
         ResponseEntity<Map<String, Object>> response = handler.handleServerWebInputException(ex);
@@ -116,7 +116,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleResponseStatusException_returnsCorrectStatus() {
+    void handleResponseStatusExceptionReturnsCorrectStatus() {
         ResponseStatusException ex = new ResponseStatusException(HttpStatus.NOT_FOUND, "Not found");
 
         ResponseEntity<Map<String, Object>> response = handler.handleResponseStatusException(ex);
@@ -131,7 +131,7 @@ class GlobalExceptionHandlerTest {
      * wrong method) reach the API through this handler.
      */
     @Test
-    void handleResponseStatusException_codeIsTheStatusName() {
+    void handleResponseStatusExceptionCodeIsTheStatusName() {
         var known = handler.handleResponseStatusException(
                 new ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED));
         var unnamed = handler.handleResponseStatusException(
@@ -143,7 +143,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleGenericException_returns500() {
+    void handleGenericExceptionReturns500() {
         Exception ex = new RuntimeException("unexpected");
 
         ResponseEntity<Map<String, Object>> response = handler.handleGenericException(ex);
@@ -153,7 +153,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleImageValidationNotFound_returns422() {
+    void handleImageValidationNotFoundReturns422() {
         ImageValidationException ex = ImageValidationException.notFound("ghcr.io/example/missing:v1");
 
         ResponseEntity<Map<String, Object>> response = handler.handleImageValidationException(ex);
@@ -163,7 +163,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleImageValidationAuth_returns424() {
+    void handleImageValidationAuthReturns424() {
         ImageValidationException ex = ImageValidationException.authRequired("ghcr.io/example/private:v1");
 
         ResponseEntity<Map<String, Object>> response = handler.handleImageValidationException(ex);

@@ -101,7 +101,7 @@ class InternalScalerDesiredVsReadyRegressionTest {
     }
 
     @Test
-    void ongoingRolloutWithStablePressure_shouldNeverReduceTheAlreadyCommandedTarget() throws Exception {
+    void ongoingRolloutWithStablePressureShouldNeverReduceTheAlreadyCommandedTarget() throws Exception {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 20,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction fn = functionSpec("echo", scaling);

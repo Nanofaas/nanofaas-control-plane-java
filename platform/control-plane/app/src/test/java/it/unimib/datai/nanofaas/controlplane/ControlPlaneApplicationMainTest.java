@@ -14,7 +14,7 @@ import static org.mockito.Mockito.mockStatic;
 class ControlPlaneApplicationMainTest {
 
     @Test
-    void main_delegatesToSpringApplicationRun() {
+    void mainDelegatesToSpringApplicationRun() {
         String[] args = {"--spring.main.web-application-type=none"};
         try (MockedStatic<SpringApplication> springApp = mockStatic(SpringApplication.class)) {
             springApp.when(() -> SpringApplication.run(eq(ControlPlaneApplication.class), any(String[].class)))

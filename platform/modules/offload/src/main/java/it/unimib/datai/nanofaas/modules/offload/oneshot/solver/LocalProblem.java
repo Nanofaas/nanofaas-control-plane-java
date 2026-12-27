@@ -6,7 +6,8 @@ import java.util.List;
 public record LocalProblem(Model model, long memoryCapacityMiB, List<Function> functions) {
     public enum Model {
         LSP,
-        LSPr_x
+        /** {@code LSPr_x} in the paper and in the reference cases. */
+        LSPR_X
     }
 
     public record Function(

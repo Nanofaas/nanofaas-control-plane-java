@@ -337,7 +337,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_functionDecidedNon2xx_isNotAnOffloadFailure() {
+    void invokeRemoteFunctionDecidedNon2xxIsNotAnOffloadFailure() {
         server.enqueue(new MockResponse()
                 .setResponseCode(422)
                 .setHeader("Content-Type", "application/json")
@@ -356,7 +356,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_functionDecided404_isNotReportedAsNotRegistered() {
+    void invokeRemoteFunctionDecided404IsNotReportedAsNotRegistered() {
         server.enqueue(new MockResponse()
                 .setResponseCode(404)
                 .setHeader("Content-Type", "application/json")
@@ -375,7 +375,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_2xx_propagatesEnvelopeFields() {
+    void invokeRemote2xxPropagatesEnvelopeFields() {
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
                 .setHeader("Content-Type", "application/json")
@@ -394,7 +394,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_non2xxWithoutMarker_isStillOffloadFailure() {
+    void invokeRemoteNon2xxWithoutMarkerIsStillOffloadFailure() {
         server.enqueue(new MockResponse().setResponseCode(500).setBody("boom"));
         FunctionSpec spec = spec("unmarked500", null, 5000);
 
@@ -407,7 +407,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_404WithoutMarker_stillReportsNotRegistered() {
+    void invokeRemote404WithoutMarkerStillReportsNotRegistered() {
         server.enqueue(new MockResponse().setResponseCode(404));
         FunctionSpec spec = spec("unmarked404", null, 5000);
 
@@ -461,7 +461,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_forwardsApplicationHeadersAsRealHttpHeaders() throws InterruptedException {
+    void invokeRemoteForwardsApplicationHeadersAsRealHttpHeaders() throws InterruptedException {
         server.enqueue(successEnvelope());
         FunctionSpec spec = spec("echo", null, 5000);
 
@@ -476,7 +476,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_contentCodingHeadersDescribeTheEnvelopeAndAreNotForwarded() throws InterruptedException {
+    void invokeRemoteContentCodingHeadersDescribeTheEnvelopeAndAreNotForwarded() throws InterruptedException {
         server.enqueue(successEnvelope());
         FunctionSpec spec = spec("echo", null, 5000);
 
@@ -499,7 +499,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_reservedHeadersCannotOverrideGatewayOwnedHeaders() throws InterruptedException {
+    void invokeRemoteReservedHeadersCannotOverrideGatewayOwnedHeaders() throws InterruptedException {
         server.enqueue(successEnvelope());
         FunctionSpec spec = spec("guarded", null, 5000);
 
@@ -534,7 +534,7 @@ class DefaultOffloadGatewayTest {
     }
 
     @Test
-    void invokeRemote_hopByHopHeadersAreNotForwarded() throws InterruptedException {
+    void invokeRemoteHopByHopHeadersAreNotForwarded() throws InterruptedException {
         server.enqueue(successEnvelope());
         FunctionSpec spec = spec("hop", null, 5000);
 

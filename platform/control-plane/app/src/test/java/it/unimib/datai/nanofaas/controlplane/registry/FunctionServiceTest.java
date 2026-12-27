@@ -59,7 +59,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_returnsRegisteredFunctionContract() throws NoSuchMethodException {
+    void registerReturnsRegisteredFunctionContract() throws NoSuchMethodException {
         ParameterizedType returnType = (ParameterizedType) FunctionService.class
                 .getMethod("register", FunctionSpec.class)
                 .getGenericReturnType();
@@ -69,7 +69,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_deploymentMode_provisionsAndSetsUrl() {
+    void registerDeploymentModeProvisionsAndSetsUrl() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
 
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
@@ -85,7 +85,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_duplicate_returnsEmptyAndDoesNotDeprovision() {
+    void registerDuplicateReturnsEmptyAndDoesNotDeprovision() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
 
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
@@ -101,7 +101,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_externalMode_noProvisioning() {
+    void registerExternalModeNoProvisioning() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
 
@@ -113,7 +113,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_duplicateSkipsImageValidationOnConflict() {
+    void registerDuplicateSkipsImageValidationOnConflict() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null);
@@ -125,7 +125,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_listenerFailure_rollsBackRegistryAndProvisionedResources() {
+    void registerListenerFailureRollsBackRegistryAndProvisionedResources() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         doThrow(new IllegalStateException("listener failure")).when(listener).onRegister(any());
 
@@ -142,7 +142,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_multiListenerFailure_compensatesPreviouslyNotifiedListeners() {
+    void registerMultiListenerFailureCompensatesPreviouslyNotifiedListeners() {
         FunctionRegistrationListener firstListener = mock(FunctionRegistrationListener.class);
         FunctionRegistrationListener secondListener = mock(FunctionRegistrationListener.class);
         FunctionService localService = RegistryFixtures.functionService(
@@ -171,7 +171,7 @@ class FunctionServiceTest {
 
     /** #308, #311, #317: a record the backend's configuration does not address is kept, and nothing is deleted. */
     @Test
-    void remove_refusedByTheBackendsIdentityCheck_keepsTheRecordAndDeletesNothing() {
+    void removeRefusedByTheBackendsIdentityCheckKeepsTheRecordAndDeletesNothing() {
         Map<String, String> objects = Map.of(ProvisionResult.NAMESPACE, "old-ns");
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s", objects));
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
@@ -222,7 +222,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void remove_existing_deprovisions() {
+    void removeExistingDeprovisions() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
 
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
@@ -237,7 +237,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void remove_listenerFailure_keepsRegistryAndResourcesConsistent() {
+    void removeListenerFailureKeepsRegistryAndResourcesConsistent() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         doThrow(new IllegalStateException("listener failure")).when(listener).onRemove("fn");
 
@@ -254,7 +254,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void remove_multiListenerFailure_compensatesPreviouslyNotifiedListeners() {
+    void removeMultiListenerFailureCompensatesPreviouslyNotifiedListeners() {
         FunctionRegistrationListener firstListener = mock(FunctionRegistrationListener.class);
         FunctionRegistrationListener secondListener = mock(FunctionRegistrationListener.class);
         FunctionService localService = RegistryFixtures.functionService(
@@ -297,12 +297,12 @@ class FunctionServiceTest {
     }
 
     @Test
-    void remove_nonexistent_returnsEmpty() {
+    void removeNonexistentReturnsEmpty() {
         assertTrue(service.remove("ghost").isEmpty());
     }
 
     @Test
-    void setReplicas_success() {
+    void setReplicasSuccess() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null);
@@ -317,7 +317,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void setReplicas_nonDeployment_throws() {
+    void setReplicasNonDeploymentThrows() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         service.register(spec);
@@ -326,12 +326,12 @@ class FunctionServiceTest {
     }
 
     @Test
-    void setReplicas_notFound_returnsEmpty() {
+    void setReplicasNotFoundReturnsEmpty() {
         assertTrue(service.setReplicas("ghost", 2).isEmpty());
     }
 
     @Test
-    void setReplicas_returnsEmptyWhenCoordinatorFindsFunctionAlreadyRemoved() {
+    void setReplicasReturnsEmptyWhenCoordinatorFindsFunctionAlreadyRemoved() {
         ManagedDeploymentProvider managedProvider = provider();
         when(managedProvider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         ManagedDeploymentCoordinator coordinator = mock(ManagedDeploymentCoordinator.class);
@@ -356,7 +356,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void list_returnsAllFunctions() {
+    void listReturnsAllFunctions() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         service.register(spec);
@@ -365,7 +365,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void get_existing_returnsSpec() {
+    void getExistingReturnsSpec() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         service.register(spec);
@@ -410,7 +410,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_appliesConcurrencyWithoutRedeployingTheFunction() {
+    void updateAppliesConcurrencyWithoutRedeployingTheFunction() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
                 null, 4, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
@@ -435,7 +435,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_notifiesListenersWithTheNewSpec() {
+    void updateNotifiesListenersWithTheNewSpec() {
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
                 null, 4, null, null, null, ExecutionMode.EXTERNAL, null, null, null));
 
@@ -448,7 +448,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_leavesOmittedFieldsAlone() {
+    void updateLeavesOmittedFieldsAlone() {
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
                 12000, 4, null, 7, null, ExecutionMode.EXTERNAL, null, null, null));
 
@@ -462,7 +462,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_replacesTheConcurrencyControlBlock() {
+    void updateReplacesTheConcurrencyControlBlock() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
                 null, 4, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
@@ -478,7 +478,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_rejectsInvalidBounds() {
+    void updateRejectsInvalidBounds() {
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
         service.register(new FunctionSpec("fn", "img:latest", null, null, null,
                 null, 4, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null));
@@ -494,7 +494,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_unknownFunction_returnsEmpty() {
+    void updateUnknownFunctionReturnsEmpty() {
         assertTrue(service.update("nope", new FunctionUpdateRequest(8, null, null, null)).isEmpty());
     }
 
@@ -515,7 +515,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void register_catalogFailure_rollsBackListenersAndDeprovisions() {
+    void registerCatalogFailureRollsBackListenersAndDeprovisions() {
         ControllableCatalog catalog = new ControllableCatalog(tempDir.resolve("functions.json"));
         catalog.failSaves(true);
         FunctionRegistry realRegistry = new FunctionRegistry(catalog);
@@ -537,7 +537,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void update_catalogFailure_leavesOldValueAndListenersUntouched() {
+    void updateCatalogFailureLeavesOldValueAndListenersUntouched() {
         ControllableCatalog catalog = new ControllableCatalog(tempDir.resolve("functions.json"));
         FunctionRegistry realRegistry = new FunctionRegistry(catalog);
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));
@@ -558,7 +558,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void remove_catalogFailure_restoresReplaysAndReconciles() {
+    void removeCatalogFailureRestoresReplaysAndReconciles() {
         ControllableCatalog catalog = new ControllableCatalog(tempDir.resolve("functions.json"));
         FunctionRegistry realRegistry = new FunctionRegistry(catalog);
         Map<String, String> deploymentObjects = Map.of("deployment", "fn-deploy", "service", "fn-svc");
@@ -585,7 +585,7 @@ class FunctionServiceTest {
     }
 
     @Test
-    void interruptedRegistration_leavesNoCatalogEntryForOrphanBackendResource() {
+    void interruptedRegistrationLeavesNoCatalogEntryForOrphanBackendResource() {
         ControllableCatalog catalog = new ControllableCatalog(tempDir.resolve("functions.json"));
         FunctionRegistry realRegistry = new FunctionRegistry(catalog);
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080", "k8s"));

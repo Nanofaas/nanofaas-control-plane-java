@@ -21,7 +21,7 @@ class LocalReplicaSolverTest {
     @Test void zeroLoadRequiresNoReplicaAndRestrictedInboundCannotExceedRam() {
         assertThat(solver.solve(new LocalProblem(LocalProblem.Model.LSP, 0, List.of(row("f", 0, 1))), limits).replicas()).containsExactly(0);
         var fixed = new LocalProblem.Function("f", 10, 0.1, 1, 128, 2, 1, 0.1, 0, 0, 0, 11);
-        assertThat(solver.solve(new LocalProblem(LocalProblem.Model.LSPr_x, 128, List.of(fixed)), limits).status()).isEqualTo(LocalSolution.Status.INFEASIBLE);
+        assertThat(solver.solve(new LocalProblem(LocalProblem.Model.LSPR_X, 128, List.of(fixed)), limits).status()).isEqualTo(LocalSolution.Status.INFEASIBLE);
     }
     @Test void invalidNumericInputsAndLimitsNeverProduceAnOptimalResult() {
         var valid = new LocalProblem(LocalProblem.Model.LSP, 10, List.of(row("f", 10, 1)));
@@ -108,7 +108,7 @@ class LocalReplicaSolverTest {
                 new LocalProblem.Function("f",1,1,1,1,1,1,0,0,0,.5,0),
                 new LocalProblem.Function("f",1,1,1,1,1,1,0,0,0,0,.5),
                 new LocalProblem.Function("f",1,1,2,1,1,1,0,0,0,0,0))) {
-            var result=solver.solve(new LocalProblem(LocalProblem.Model.LSPr_x,1,List.of(f)),limits);
+            var result=solver.solve(new LocalProblem(LocalProblem.Model.LSPR_X,1,List.of(f)),limits);
             assertThat(result.status()).isEqualTo(LocalSolution.Status.UNSUPPORTED);
             assertThat(result.replicas()).isEmpty();
         }

@@ -68,14 +68,14 @@ class InternalScalerBranchTest {
     }
 
     @Test
-    void scalingLoop_registryFailure_isHandledWithoutThrowing() {
+    void scalingLoopRegistryFailureIsHandledWithoutThrowing() {
         when(registry.listRegistered()).thenThrow(new RuntimeException("registry down"));
 
         assertThatCode(() -> scaler.scalingLoop()).doesNotThrowAnyException();
     }
 
     @Test
-    void scalingLoop_functionFailure_doesNotBlockOtherFunctions() {
+    void scalingLoopFunctionFailureDoesNotBlockOtherFunctions() {
         RegisteredFunction bad = spec("bad", 1, 10, List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction good = spec("good", 1, 10, List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -91,7 +91,7 @@ class InternalScalerBranchTest {
     }
 
     @Test
-    void scalingLoop_scaleUpCooldown_preventsSecondScaleUp() {
+    void scalingLoopScaleUpCooldownPreventsSecondScaleUp() {
         RegisteredFunction spec = spec("echo", 1, 10, List.of(new ScalingMetric("queue_depth", "5", null)));
 
         when(registry.listRegistered()).thenReturn(List.of(spec));
@@ -105,7 +105,7 @@ class InternalScalerBranchTest {
     }
 
     @Test
-    void scalingLoop_scaleDownCooldown_preventsSecondScaleDown() {
+    void scalingLoopScaleDownCooldownPreventsSecondScaleDown() {
         RegisteredFunction spec = spec("echo", 1, 10, List.of(new ScalingMetric("in_flight", "2", null)));
 
         when(registry.listRegistered()).thenReturn(List.of(spec));
@@ -119,7 +119,7 @@ class InternalScalerBranchTest {
     }
 
     @Test
-    void scalingLoop_blankOrInvalidTarget_usesDefaultTarget() {
+    void scalingLoopBlankOrInvalidTargetUsesDefaultTarget() {
         RegisteredFunction blankTarget = spec("blank", 0, 10, List.of(new ScalingMetric("queue_depth", " ", null)));
         RegisteredFunction invalidTarget = spec("invalid", 0, 10, List.of(new ScalingMetric("queue_depth", "abc", null)));
 
@@ -135,7 +135,7 @@ class InternalScalerBranchTest {
     }
 
     @Test
-    void scalingDecisionCalculator_usesMaxMetricRatioAndClampsReplicas() {
+    void scalingDecisionCalculatorUsesMaxMetricRatioAndClampsReplicas() {
         ScalingConfig scaling = new ScalingConfig(
                 ScalingStrategy.INTERNAL,
                 1,
@@ -162,7 +162,7 @@ class InternalScalerBranchTest {
 
     /** #321: reading rps consumes the dispatch sample, so two rps targets must share one observation. */
     @Test
-    void calculator_readsEachMetricOncePerEvaluation() {
+    void calculatorReadsEachMetricOncePerEvaluation() {
         for (List<String> targets : List.of(List.of("1e99", "1"), List.of("1", "1e99"))) {
             List<ScalingMetric> metrics = targets.stream().map(target -> new ScalingMetric("rps", target, null)).toList();
             FunctionSpec spec = spec("echo", 1, 10, metrics).spec();
@@ -177,7 +177,7 @@ class InternalScalerBranchTest {
     }
 
     @Test
-    void cooldownTracker_blocksImmediateRepeatScaleUpUntilReset() {
+    void cooldownTrackerBlocksImmediateRepeatScaleUpUntilReset() {
         ScalingCooldownTracker tracker = new ScalingCooldownTracker();
         Instant now = Instant.parse("2026-03-06T10:00:00Z");
 

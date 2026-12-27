@@ -33,7 +33,7 @@ class ArchitectureTest {
     // through the module's declared testImplementation dependency. Production isolation is what
     // this rule governs, and a new cross-module production dependency still fails it.
     @ArchTest
-    static final ArchRule does_not_depend_on_other_modules =
+    static final ArchRule DOES_NOT_DEPEND_ON_OTHER_MODULES =
                     noClasses()
                     .that().resideInAPackage("..modules.syncqueue..")
                     .should().dependOnClassesThat(
@@ -53,7 +53,7 @@ class ArchitectureTest {
                     + "|controlplane\\.deployment\\.(ReplicaStatusSnapshot|DeploymentWakeUpCoordinator))");
 
     @ArchTest
-    static final ArchRule does_not_depend_on_core_implementations = classes()
+    static final ArchRule DOES_NOT_DEPEND_ON_CORE_IMPLEMENTATIONS = classes()
             .should(new ArchCondition<JavaClass>("consume contracts without application or runtime dependencies") {
                 @Override
                 public void check(JavaClass origin, ConditionEvents events) {

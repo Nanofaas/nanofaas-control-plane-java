@@ -37,7 +37,7 @@ class ValidationTest {
     private InvocationService invocationService;
 
     @Test
-    void register_withBlankName_returns400() {
+    void registerWithBlankNameReturns400() {
         FunctionSpec spec = new FunctionSpec(
                 "",  // blank name
                 "myimage",
@@ -57,7 +57,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withNullImage_returns400() {
+    void registerWithNullImageReturns400() {
         FunctionSpec spec = new FunctionSpec(
                 "myfunc",
                 null,  // null image
@@ -76,7 +76,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withZeroConcurrency_returns400() {
+    void registerWithZeroConcurrencyReturns400() {
         FunctionSpec spec = new FunctionSpec(
                 "myfunc",
                 "myimage",
@@ -98,7 +98,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withNonPositiveResource_returns400() {
+    void registerWithNonPositiveResourceReturns400() {
         webClient.post()
                 .uri("/v1/functions")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -112,7 +112,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withCpuPrecisionAboveMillicores_returns400() {
+    void registerWithCpuPrecisionAboveMillicoresReturns400() {
         webClient.post()
                 .uri("/v1/functions")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -124,7 +124,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withResourceRequestAboveLimit_returns400() {
+    void registerWithResourceRequestAboveLimitReturns400() {
         webClient.post()
                 .uri("/v1/functions")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -145,7 +145,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withLegacyResourceFormat_returns400() {
+    void registerWithLegacyResourceFormatReturns400() {
         webClient.post()
                 .uri("/v1/functions")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -157,7 +157,7 @@ class ValidationTest {
     }
 
     @Test
-    void register_withValidSpec_returns201() {
+    void registerWithValidSpecReturns201() {
         FunctionSpec spec = new FunctionSpec(
                 "myfunc",
                 "myimage",
@@ -187,7 +187,7 @@ class ValidationTest {
     }
 
     @Test
-    void invoke_withTimeoutOverrideOutsideTheDocumentedRange_returns400() {
+    void invokeWithTimeoutOverrideOutsideTheDocumentedRangeReturns400() {
         for (String timeout : new String[]{"0", "-5", "300001"}) {
             webClient.post()
                     .uri("/v1/functions/fn:invoke")
@@ -201,7 +201,7 @@ class ValidationTest {
     }
 
     @Test
-    void invoke_withNullInput_returns400() {
+    void invokeWithNullInputReturns400() {
         InvocationRequest request = new InvocationRequest(null, null);
 
         webClient.post()
@@ -216,7 +216,7 @@ class ValidationTest {
     }
 
     @Test
-    void invoke_withValidRequest_callsService() {
+    void invokeWithValidRequestCallsService() {
         InvocationRequest request = new InvocationRequest("payload", null);
 
         when(invocationService.invokeSyncReactive(any(), any(), any(), any(), any(), any()))
@@ -231,7 +231,7 @@ class ValidationTest {
     }
 
     @Test
-    void validationError_hasCorrectFormat() {
+    void validationErrorHasCorrectFormat() {
         FunctionSpec spec = new FunctionSpec(
                 "",    // blank name
                 "",    // blank image

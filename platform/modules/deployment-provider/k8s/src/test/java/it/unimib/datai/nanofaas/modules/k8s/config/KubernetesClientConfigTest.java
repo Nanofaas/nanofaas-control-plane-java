@@ -58,7 +58,7 @@ class KubernetesClientConfigTest {
 
     /** The JDK client, not Vert.x: no second Netty stack beside reactor-netty, no Vert.x threads. */
     @Test
-    void kubernetesClient_usesTheJdkHttpClient() {
+    void kubernetesClientUsesTheJdkHttpClient() {
         try (KubernetesClient client = new KubernetesClientConfig().kubernetesClient()) {
             assertThat(((KubernetesClientImpl) client).getHttpClient().getClass().getName())
                     .startsWith("io.fabric8.kubernetes.client.jdkhttp.");
@@ -66,7 +66,7 @@ class KubernetesClientConfigTest {
     }
 
     @Test
-    void inCluster_takesTheNamespaceFromTheServiceAccount() throws Exception {
+    void inClusterTakesTheNamespaceFromTheServiceAccount() throws Exception {
         inPodWithServiceAccount("server-ca.crt");
 
         try (KubernetesClient client = new KubernetesClientConfig().kubernetesClient()) {
@@ -77,7 +77,7 @@ class KubernetesClientConfigTest {
 
     /** An API server the service account's CA did not certify never sees the token. */
     @Test
-    void inCluster_refusesAnApiServerTheServiceAccountCaDidNotCertify() throws Exception {
+    void inClusterRefusesAnApiServerTheServiceAccountCaDidNotCertify() throws Exception {
         inPodWithServiceAccount("other-ca.crt");
 
         try (KubernetesClient client = new KubernetesClientConfig().kubernetesClient()) {
@@ -91,7 +91,7 @@ class KubernetesClientConfigTest {
 
     /** The kubelet rotates the projected token; the client must not keep presenting the first one. */
     @Test
-    void inCluster_presentsTheRotatedTokenOnceTheOldOneIsRefused() throws Exception {
+    void inClusterPresentsTheRotatedTokenOnceTheOldOneIsRefused() throws Exception {
         Path token = inPodWithServiceAccount("server-ca.crt");
 
         try (KubernetesClient client = new KubernetesClientConfig().kubernetesClient()) {

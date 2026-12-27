@@ -437,7 +437,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_treatsNon2xxAsSuccess() throws Exception {
+    void dispatchFunctionStatusMarkerPresentTreatsNon2xxAsSuccess() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(404)
@@ -468,7 +468,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_propagatesAllowedHeaders() throws Exception {
+    void dispatchFunctionStatusMarkerPresentPropagatesAllowedHeaders() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
@@ -498,7 +498,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_unrecognizedContentTypeWithJsonBody_survivesIntact() throws Exception {
+    void dispatchFunctionStatusMarkerPresentUnrecognizedContentTypeWithJsonBodySurvivesIntact() throws Exception {
         // Content-Type is a caller-chosen label; the wire body from InvokeController is always
         // JSON regardless of it. A JSON-quoted base64 string is exactly the shape issue #176's
         // binary-payload feature produces.
@@ -533,7 +533,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_unrecognizedContentTypeWithEmptyBody_yieldsNullOutput() throws Exception {
+    void dispatchFunctionStatusMarkerPresentUnrecognizedContentTypeWithEmptyBodyYieldsNullOutput() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
@@ -568,7 +568,7 @@ class ExternalDispatcherTest {
      * re-parsed as JSON. As a failure it was retried, re-running a function that had succeeded.
      */
     @Test
-    void dispatch_noFunctionStatusMarker_unrecognizedContentTypePassesTheBytesThroughAsBase64() throws Exception {
+    void dispatchNoFunctionStatusMarkerUnrecognizedContentTypePassesTheBytesThroughAsBase64() throws Exception {
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, (byte) 0xff};
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
@@ -588,7 +588,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_noFunctionStatusMarker_bodyWithoutContentTypePassesThroughAsBase64() throws Exception {
+    void dispatchNoFunctionStatusMarkerBodyWithoutContentTypePassesThroughAsBase64() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse().setResponseCode(200).setBody("ok").removeHeader("Content-Type"));
         server.start();
@@ -613,7 +613,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_noFunctionStatusMarker_non2xxIsStillExternalError() throws Exception {
+    void dispatchNoFunctionStatusMarkerNon2xxIsStillExternalError() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(500)
@@ -642,7 +642,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerWithTextPlain_decodesBodyAsString() throws Exception {
+    void dispatchFunctionStatusMarkerWithTextPlainDecodesBodyAsString() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
@@ -673,7 +673,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_encodingSurvivesTheHop() throws Exception {
+    void dispatchFunctionStatusMarkerPresentEncodingSurvivesTheHop() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
@@ -706,7 +706,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_noEncodingHeaderYieldsNullEncoding() throws Exception {
+    void dispatchFunctionStatusMarkerPresentNoEncodingHeaderYieldsNullEncoding() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(200)
@@ -737,7 +737,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerPresent_malformedBodyIsExternalErrorNotSilentNull() throws Exception {
+    void dispatchFunctionStatusMarkerPresentMalformedBodyIsExternalErrorNotSilentNull() throws Exception {
         // A marker-bearing response whose body is present but not valid JSON (truncated by a
         // proxy, or a buggy third-party runtime) must surface as a platform error, not
         // success=true/output=null.
@@ -771,7 +771,7 @@ class ExternalDispatcherTest {
     }
 
     @Test
-    void dispatch_functionStatusMarkerWithOutOfRangeStatus_isPlatformErrorNotPassthrough() throws Exception {
+    void dispatchFunctionStatusMarkerWithOutOfRangeStatusIsPlatformErrorNotPassthrough() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setResponseCode(999)

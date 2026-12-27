@@ -44,7 +44,7 @@ class ContainerDeploymentProviderConfigurationTest {
             );
 
     @Test
-    void configuration_registersRuntimeAdapterAndManagedProvider() {
+    void configurationRegistersRuntimeAdapterAndManagedProvider() {
         contextRunner.run(context -> {
             assertThat(context).hasSingleBean(ContainerRuntimeAdapter.class);
             assertThat(context.getBean(ContainerRuntimeAdapter.class))
@@ -69,7 +69,7 @@ class ContainerDeploymentProviderConfigurationTest {
     }
 
     @Test
-    void configuration_selectsDockerJavaRuntimeAdapterExplicitly() {
+    void configurationSelectsDockerJavaRuntimeAdapterExplicitly() {
         new ApplicationContextRunner()
                 .withUserConfiguration(ContainerDeploymentProviderConfiguration.class)
                 .withPropertyValues(
@@ -88,7 +88,7 @@ class ContainerDeploymentProviderConfigurationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"docker", "podman", "nerdctl"})
-    void configuration_rejectsCliNetworkBeforeAllocatingPortsOrRunningCommands(String runtime) {
+    void configurationRejectsCliNetworkBeforeAllocatingPortsOrRunningCommands(String runtime) {
         ContainerLocalProperties properties = new ContainerLocalProperties(
                 runtime, "127.0.0.1", null, null, "nanofaas");
         CliCommandExecutor executor = mock(CliCommandExecutor.class);

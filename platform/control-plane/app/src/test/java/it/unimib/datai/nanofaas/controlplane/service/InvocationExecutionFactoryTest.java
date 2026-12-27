@@ -38,7 +38,7 @@ class InvocationExecutionFactoryTest {
      * only expires after max-lifetime (30 minutes by default).
      */
     @Test
-    void createOrReuseExecution_stopsWaitingOnAClaimThatIsNeverPublished() {
+    void createOrReuseExecutionStopsWaitingOnAClaimThatIsNeverPublished() {
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys();
         InvocationExecutionFactory factory = ServiceFixtures.factory(
                 ExecutionFixtures.store(idempotencyStore), idempotencyStore, new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()),
@@ -61,7 +61,7 @@ class InvocationExecutionFactoryTest {
     }
 
     @Test
-    void createOrReuseExecution_sameKeyWaitsForPendingClaimThenReturnsPublishedExecution() throws Exception {
+    void createOrReuseExecutionSameKeyWaitsForPendingClaimThenReturnsPublishedExecution() throws Exception {
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys();
         BlockingExecutionStore executionStore = new BlockingExecutionStore(idempotencyStore);
         InvocationExecutionFactory factory = ServiceFixtures.factory(executionStore, idempotencyStore,
@@ -97,7 +97,7 @@ class InvocationExecutionFactoryTest {
     }
 
     @Test
-    void createOrReuseExecution_doesNotUseThreadOnSpinWait() throws Exception {
+    void createOrReuseExecutionDoesNotUseThreadOnSpinWait() throws Exception {
         Path sourcePath = Path.of(
                 "src/main/java/it/unimib/datai/nanofaas/controlplane/service/InvocationExecutionFactory.java"
         );
@@ -112,7 +112,7 @@ class InvocationExecutionFactoryTest {
     }
 
     @Test
-    void createOrReuseExecution_whenInterruptedWhileWaitingForPendingClaim_abortsAndPreservesInterrupt() {
+    void createOrReuseExecutionWhenInterruptedWhileWaitingForPendingClaimAbortsAndPreservesInterrupt() {
         IdempotencyStore idempotencyStore = ExecutionFixtures.keys(Duration.ofSeconds(5));
         ExecutionStore executionStore = ExecutionFixtures.store(idempotencyStore);
         InvocationExecutionFactory factory = ServiceFixtures.factory(executionStore, idempotencyStore,

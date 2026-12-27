@@ -48,7 +48,7 @@ public final class LocalReplicaSolver {
             if (!valid(problem)) return failure(UNSUPPORTED, started, work);
             int nf = problem.functions().size();
             if (nf > limits.maxBytes() / 64) return failure(SIZE_LIMIT, started, work);
-            if (problem.model() == LocalProblem.Model.LSPr_x)
+            if (problem.model() == LocalProblem.Model.LSPR_X)
                 return fixed(problem, limits, started, work);
             return optimum(problem, limits, started, work);
         } catch (Deadline _) {

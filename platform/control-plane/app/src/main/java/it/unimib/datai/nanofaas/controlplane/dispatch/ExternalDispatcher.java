@@ -143,7 +143,7 @@ public class ExternalDispatcher implements Dispatcher {
         // trusted: EXTERNAL/DEPLOYMENT endpoints are arbitrary unauthenticated
         // URLs, and HTTP's status-line grammar is 3DIGIT, so a misbehaving upstream
         // can emit one. Covered by
-        // dispatch_functionStatusMarkerWithOutOfRangeStatus_isPlatformErrorNotPassthrough.
+        // dispatchFunctionStatusMarkerWithOutOfRangeStatusIsPlatformErrorNotPassthrough.
         if ("true".equalsIgnoreCase(responseHeaders.getFirst("X-NanoFaaS-Function-Status"))
                 && ResponseHeaderPolicy.isStatusCodeValid(status)) {
             Map<String, String> headers = extractAllowedHeaders(responseHeaders);

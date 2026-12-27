@@ -46,7 +46,7 @@ class HttpEndpointProbeTest {
     }
 
     @Test
-    void isReady_reInterruptsThreadWhenHttpClientSendIsInterrupted() {
+    void isReadyReInterruptsThreadWhenHttpClientSendIsInterrupted() {
         HttpEndpointProbe probe = new HttpEndpointProbe(new InterruptingHttpClient());
 
         try {

@@ -39,7 +39,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void terminalResponse_mapsTimeoutRecordToTimeoutResponse() {
+    void terminalResponseMapsTimeoutRecordToTimeoutResponse() {
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-1", task("exec-1"));
         ExecutionFixtures.timeOut(executionRecord);
 
@@ -50,7 +50,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void terminalResponse_regression_plainOutput_hasNullEnvelope() {
+    void terminalResponseRegressionPlainOutputHasNullEnvelope() {
         // Backward compatibility: a handler that returns a plain value (no envelope)
         // must produce exactly today's response on the replay path.
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-1", task("exec-1"));
@@ -65,7 +65,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void toResponse_propagatesStatusCodeAndHeadersFromResult() {
+    void toResponsePropagatesStatusCodeAndHeadersFromResult() {
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-1", task("exec-1"));
         InvocationResult result = InvocationResult.successWithEnvelope(
                 "body", 404, Map.of("Content-Type", "application/json"), null);
@@ -77,7 +77,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void toResponse_regression_plainResult_hasNullEnvelope() {
+    void toResponseRegressionPlainResultHasNullEnvelope() {
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-1", task("exec-1"));
         InvocationResult result = InvocationResult.success("body");
 
@@ -89,7 +89,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void toStatus_statusStringIsIndependentOfTheDefaultLocale() {
+    void toStatusStatusStringIsIndependentOfTheDefaultLocale() {
         Locale original = Locale.getDefault();
         try {
             // RUNNING and TIMEOUT both contain 'I', which Turkish folds to dotless 'ı'.
@@ -106,7 +106,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void toStatus_propagatesStatusCodeAndHeadersFromSnapshot() {
+    void toStatusPropagatesStatusCodeAndHeadersFromSnapshot() {
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-1", task("exec-1"));
         executionRecord.markSuccess("body", 201, Map.of("Location", "/x"), "base64");
 
@@ -118,7 +118,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void toStatus_regression_plainSuccess_hasNullEnvelope() {
+    void toStatusRegressionPlainSuccessHasNullEnvelope() {
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec-1", task("exec-1"));
         executionRecord.markSuccess("body");
 
@@ -130,7 +130,7 @@ class InvocationResponseMapperTest {
     }
 
     @Test
-    void terminalResponse_propagatesEncoding() {
+    void terminalResponsePropagatesEncoding() {
         // Guards the field that is easiest to drop: terminalResponse rebuilds an
         // InvocationResult from the snapshot, so encoding must come from the snapshot,
         // not be hardcoded null.

@@ -72,7 +72,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_startsMinReplicasAndReturnsStableProxyEndpoint() {
+    void provisionStartsMinReplicasAndReturnsStableProxyEndpoint() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -96,7 +96,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_pushesFunctionTimeoutAndAdmissionBoundToProxy() {
+    void provisionPushesFunctionTimeoutAndAdmissionBoundToProxy() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -116,7 +116,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void updateSpec_pushesTheNewTimeoutAndConcurrencyToTheProxy() {
+    void updateSpecPushesTheNewTimeoutAndConcurrencyToTheProxy() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -140,7 +140,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void updateSpec_ofAnUnknownFunctionIsIgnored() {
+    void updateSpecOfAnUnknownFunctionIsIgnored() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -159,7 +159,7 @@ class ContainerLocalDeploymentProviderTest {
      * TIMEOUT_MS: both read their environment once, so a new timeout needs new containers.
      */
     @Test
-    void updateSpec_restartsTheReplicasOneByOneWithTheNewTimeout() {
+    void updateSpecRestartsTheReplicasOneByOneWithTheNewTimeout() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -189,7 +189,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void updateSpec_keepsTheReplicasWhenTheirEnvironmentIsUnchanged() {
+    void updateSpecKeepsTheReplicasWhenTheirEnvironmentIsUnchanged() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -209,7 +209,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_givesSdkRuntimesTheFunctionTimeout() {
+    void provisionGivesSdkRuntimesTheFunctionTimeout() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -225,7 +225,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_keepsAHandlerTimeoutTheFunctionSets() {
+    void provisionKeepsAHandlerTimeoutTheFunctionSets() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -246,7 +246,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void setReplicas_refreshesAdmissionBoundAndKeepsFunctionTimeout() {
+    void setReplicasRefreshesAdmissionBoundAndKeepsFunctionTimeout() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -268,7 +268,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_onDockerNetworkUsesContainerDnsWithoutAllocatingHostPorts() {
+    void provisionOnDockerNetworkUsesContainerDnsWithoutAllocatingHostPorts() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -297,7 +297,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_reportsThePrefixTheReplicaContainersAreActuallyNamedWith() {
+    void provisionReportsThePrefixTheReplicaContainersAreActuallyNamedWith() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -319,7 +319,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void setReplicas_scalesUpAndDownAndTracksReadyReplicas() {
+    void setReplicasScalesUpAndDownAndTracksReadyReplicas() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         MutableEndpointProbe probe = new MutableEndpointProbe();
         RecordingProxy proxy = new RecordingProxy();
@@ -359,7 +359,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void replicaStatus_distinguishesDesiredFromReadyReplicas() {
+    void replicaStatusDistinguishesDesiredFromReadyReplicas() {
         MutableEndpointProbe probe = new MutableEndpointProbe();
         ContainerLocalDeploymentProvider provider = provider(
                 new RecordingContainerRuntimeAdapter(),
@@ -380,7 +380,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provisionWithZeroMinReplicas_scalesToOneAndReportsReadyStatus() {
+    void provisionWithZeroMinReplicasScalesToOneAndReportsReadyStatus() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         MutableEndpointProbe probe = new MutableEndpointProbe();
         RecordingProxy proxy = new RecordingProxy();
@@ -408,7 +408,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_passesResourcesToEveryReplica() {
+    void provisionPassesResourcesToEveryReplica() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -429,7 +429,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void supports_rejectsImagePullSecretsInFirstMilestone() {
+    void supportsRejectsImagePullSecretsInFirstMilestone() {
         ContainerLocalDeploymentProvider provider = provider(
                 new RecordingContainerRuntimeAdapter(),
                 new ContainerLocalProperties("docker", "127.0.0.1", Duration.ofSeconds(5), Duration.ofMillis(10)),
@@ -460,7 +460,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_startFailure_closesFailedProxyAndAllowsRetry() {
+    void provisionStartFailureClosesFailedProxyAndAllowsRetry() {
         FailOnceContainerRuntimeAdapter adapter = new FailOnceContainerRuntimeAdapter();
         RecordingProxy firstProxy = new RecordingProxy();
         RecordingProxy secondProxy = new RecordingProxy();
@@ -484,7 +484,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_startFailureAfterCreation_removesContainer() {
+    void provisionStartFailureAfterCreationRemovesContainer() {
         FailAfterStartContainerRuntimeAdapter adapter = new FailAfterStartContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -505,7 +505,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_readinessFailure_removesContainerAndClosesProxy() {
+    void provisionReadinessFailureRemovesContainerAndClosesProxy() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy proxy = new RecordingProxy();
         ContainerLocalDeploymentProvider provider = provider(
@@ -526,7 +526,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_secondReplicaFailure_removesAllStartedContainersAndAllowsRetry() {
+    void provisionSecondReplicaFailureRemovesAllStartedContainersAndAllowsRetry() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         RecordingProxy firstProxy = new RecordingProxy();
         RecordingProxy secondProxy = new RecordingProxy();
@@ -553,7 +553,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_failedReplicaCleanup_preservesProvisioningFailure() {
+    void provisionFailedReplicaCleanupPreservesProvisioningFailure() {
         FailingRemoveContainerRuntimeAdapter adapter = new FailingRemoveContainerRuntimeAdapter();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -574,7 +574,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void provision_neverInjectsCallbackUrl() {
+    void provisionNeverInjectsCallbackUrl() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         ContainerLocalDeploymentProvider provider = provider(
                 adapter,
@@ -598,7 +598,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void reconcile_adoptsHealthyOwnedContainersAndCreatesOnlyMissingReplicas() {
+    void reconcileAdoptsHealthyOwnedContainersAndCreatesOnlyMissingReplicas() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
@@ -626,7 +626,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void reconcile_replacesOnlyUnhealthyOrMissingReplicas() {
+    void reconcileReplacesOnlyUnhealthyOrMissingReplicas() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
@@ -655,7 +655,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void reconcile_removesOnlyReplicasAboveThePersistedTarget() {
+    void reconcileRemovesOnlyReplicasAboveThePersistedTarget() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
@@ -680,7 +680,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void deprovision_removesDiscoveredOwnedContainersWhenRestoreDidNotBuildState() {
+    void deprovisionRemovesDiscoveredOwnedContainersWhenRestoreDidNotBuildState() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
@@ -699,7 +699,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void reconcile_creationFailure_removesOnlyContainersCreatedDuringReconcile() {
+    void reconcileCreationFailureRemovesOnlyContainersCreatedDuringReconcile() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true)));
@@ -723,7 +723,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void reconcile_wrongPersistedPrefix_failsWithoutRemovingAdoptedContainers() {
+    void reconcileWrongPersistedPrefixFailsWithoutRemovingAdoptedContainers() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true)));
@@ -747,7 +747,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void reconcile_duplicateReplicaIndex_failsWithoutRemovingAdoptedContainers() {
+    void reconcileDuplicateReplicaIndexFailsWithoutRemovingAdoptedContainers() {
         RecordingContainerRuntimeAdapter adapter = new RecordingContainerRuntimeAdapter();
         adapter.managedContainers(List.of(
                 new ManagedContainer("nanofaas-echo-092c79e8f80e559e-r1", 1, "http://127.0.0.1:31001", true),
@@ -810,7 +810,7 @@ class ContainerLocalDeploymentProviderTest {
     }
 
     @Test
-    void getReadyReplicas_otherFunction_doesNotBlockDuringSlowProvision() throws Exception {
+    void getReadyReplicasOtherFunctionDoesNotBlockDuringSlowProvision() throws Exception {
         CountDownLatch provisionBlocker = new CountDownLatch(1);
         CountDownLatch provisionStarted = new CountDownLatch(1);
         BlockingEndpointProbe probe = new BlockingEndpointProbe(provisionStarted, provisionBlocker);

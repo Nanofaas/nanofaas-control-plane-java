@@ -127,7 +127,7 @@ class MockK8sDeploymentReplicaSetFlowTest {
     }
 
     @Test
-    void deploymentReplicaSetPodFlow_updatesReadyReplicasAndScaling() {
+    void deploymentReplicaSetPodFlowUpdatesReadyReplicasAndScaling() {
         resourceManager.provision(spec());
 
         Deployment deployment = client.apps().deployments().inNamespace("default").withName("fn-echo").get();
@@ -171,7 +171,7 @@ class MockK8sDeploymentReplicaSetFlowTest {
     }
 
     @Test
-    void deploymentWithZeroMinReplicas_scalesToOneAndReportsReadyStatus() {
+    void deploymentWithZeroMinReplicasScalesToOneAndReportsReadyStatus() {
         resourceManager.provision(spec(0));
 
         Deployment deployment = client.apps().deployments().inNamespace("default").withName("fn-echo").get();

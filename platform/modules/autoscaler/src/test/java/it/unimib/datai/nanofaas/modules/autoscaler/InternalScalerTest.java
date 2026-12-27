@@ -97,7 +97,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_scalesUpWhenMetricExceedsTarget() {
+    void scalingLoopScalesUpWhenMetricExceedsTarget() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -114,7 +114,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_ignoresFunctionsWithHpaStrategy() {
+    void scalingLoopIgnoresFunctionsWithHpaStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("cpu", "80", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -128,7 +128,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_ignoresFunctionsWithNoneStrategy() {
+    void scalingLoopIgnoresFunctionsWithNoneStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.NONE, 2, 10, List.of());
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
 
@@ -140,7 +140,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_ignoresFunctionsWithoutScalingConfig() {
+    void scalingLoopIgnoresFunctionsWithoutScalingConfig() {
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, null);
 
         when(registry.listRegistered()).thenReturn(List.of(spec));
@@ -152,7 +152,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_ignoresNonDeploymentFunctions() {
+    void scalingLoopIgnoresNonDeploymentFunctions() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.EXTERNAL, scaling);
@@ -165,7 +165,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_doesNotScaleWhenMetricMatchesTarget() {
+    void scalingLoopDoesNotScaleWhenMetricMatchesTarget() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -181,7 +181,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_clampsToMaxReplicas() {
+    void scalingLoopClampsToMaxReplicas() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 5,
                 List.of(new ScalingMetric("queue_depth", "1", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -197,7 +197,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_scalesFromZeroWhenLoadPresent() {
+    void scalingLoopScalesFromZeroWhenLoadPresent() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 5,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -214,7 +214,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_scalesToZeroWhenNoLoad() {
+    void scalingLoopScalesToZeroWhenNoLoad() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 5,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -232,7 +232,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_doesNotScaleDownWhileWakeUpProtectionIsActive() {
+    void scalingLoopDoesNotScaleDownWhileWakeUpProtectionIsActive() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 5,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -250,7 +250,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_scalesDownAfterWakeUpProtectionExpires() {
+    void scalingLoopScalesDownAfterWakeUpProtectionExpires() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 5,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -269,7 +269,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void scalingLoop_cannotScaleDownAfterWakeUpScalesToOne() throws Exception {
+    void scalingLoopCannotScaleDownAfterWakeUpScalesToOne() throws Exception {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 5,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         RegisteredFunction function = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);
@@ -322,7 +322,7 @@ class InternalScalerTest {
     }
 
     @Test
-    void removeFunctionState_clearsScaleCooldownsForRecreatedFunction() throws Exception {
+    void removeFunctionStateClearsScaleCooldownsForRecreatedFunction() throws Exception {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction spec = functionSpec("echo", ExecutionMode.DEPLOYMENT, scaling);

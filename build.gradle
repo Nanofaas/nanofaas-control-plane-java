@@ -172,11 +172,32 @@ tasks.named('test') {
     dependsOn gradle.includedBuild('nanofaas-build-tests').task(':test')
 }
 
+// Names need no type resolution, so one task reads every source without compiling it.
+apply plugin: 'pmd'
+pmd {
+    toolVersion = pmdVersion
+    sourceSets = []
+}
+def namingStyle = tasks.register('namingStyle', Pmd) {
+    group = 'verification'
+    description = 'Fail on a Java name that does not follow the naming style.'
+    source = fileTree(rootDir) {
+        include 'clients/**/src/**/*.java', 'platform/**/src/**/*.java', 'shared/**/src/**/*.java', 'tools/**/src/**/*.java'
+        exclude '**/build/**'
+    }
+    pmdClasspath = configurations.pmd
+    ruleSets = []
+    ruleSetFiles = files('config/pmd/naming.xml')
+    consoleOutput = true
+}
+tasks.named('check') { dependsOn namingStyle }
+
 // Static analysis covers the full project graph, including optional modules.
 tasks.register('releaseChecks') {
     group = 'verification'
     description = 'Run mandatory static-analysis checks for the full project graph.'
     dependsOn subprojects.collect { it.tasks.named('spotbugsMain') }
+    dependsOn namingStyle
 }
 
 tasks.register('deadCode') {

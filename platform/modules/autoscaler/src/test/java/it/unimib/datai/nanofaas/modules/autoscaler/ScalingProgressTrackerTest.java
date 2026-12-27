@@ -19,7 +19,7 @@ class ScalingProgressTrackerTest {
     }
 
     @Test
-    void rolloutCaughtUp_isNotStuckAndClearsState() {
+    void rolloutCaughtUpIsNotStuckAndClearsState() {
         assertThat(tracker.isStuck("fn", 10, 10, START)).isFalse();
         // After the rollout completes, a later regression in ready does not reuse stale state.
         assertThat(tracker.isStuck("fn", 10, 2, START.plusMillis(ScalingProgressTracker.PROGRESS_WINDOW_MS + 1)))
@@ -27,7 +27,7 @@ class ScalingProgressTrackerTest {
     }
 
     @Test
-    void readyAdvancing_towardTarget_isNeverStuck() {
+    void readyAdvancingTowardTargetIsNeverStuck() {
         assertThat(tracker.isStuck("fn", 10, 2, START)).isFalse();
         // Ready advanced from 2 to 3: progress, even though still far from 10.
         assertThat(tracker.isStuck("fn", 10, 3, START.plusMillis(ScalingProgressTracker.PROGRESS_WINDOW_MS + 1)))
@@ -35,14 +35,14 @@ class ScalingProgressTrackerTest {
     }
 
     @Test
-    void noProgressWithinWindow_isNotYetStuck() {
+    void noProgressWithinWindowIsNotYetStuck() {
         assertThat(tracker.isStuck("fn", 10, 2, START)).isFalse();
         assertThat(tracker.isStuck("fn", 10, 2, START.plusMillis(ScalingProgressTracker.PROGRESS_WINDOW_MS - 1)))
                 .isFalse();
     }
 
     @Test
-    void noProgressBeyondWindow_isStuck() {
+    void noProgressBeyondWindowIsStuck() {
         assertThat(tracker.isStuck("fn", 10, 2, START)).isFalse();
         assertThat(tracker.isStuck("fn", 10, 2, START.plusMillis(ScalingProgressTracker.PROGRESS_WINDOW_MS)))
                 .isTrue();
@@ -51,7 +51,7 @@ class ScalingProgressTrackerTest {
     }
 
     @Test
-    void newRequestedTarget_resetsTheWindow() {
+    void newRequestedTargetResetsTheWindow() {
         assertThat(tracker.isStuck("fn", 10, 2, START)).isFalse();
         // A new (higher) target is commanded: the observation restarts, so it is not stuck yet.
         assertThat(tracker.isStuck("fn", 12, 2, START.plusMillis(ScalingProgressTracker.PROGRESS_WINDOW_MS + 1)))
@@ -59,7 +59,7 @@ class ScalingProgressTrackerTest {
     }
 
     @Test
-    void clear_removesState() {
+    void clearRemovesState() {
         assertThat(tracker.isStuck("fn", 10, 2, START)).isFalse();
         tracker.clear("fn");
         assertThat(tracker.isStuck("fn", 10, 2, START.plusMillis(ScalingProgressTracker.PROGRESS_WINDOW_MS + 1)))

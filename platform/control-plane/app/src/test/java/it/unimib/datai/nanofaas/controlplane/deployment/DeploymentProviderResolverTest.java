@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 class DeploymentProviderResolverTest {
 
     @Test
-    void explicitHint_selectsMatchingProvider() {
+    void explicitHintSelectsMatchingProvider() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, true);
         ManagedDeploymentProvider local = stubProvider("container-local", true, true);
 
@@ -29,7 +29,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void explicitHint_unavailableProvider_throws() {
+    void explicitHintUnavailableProviderThrows() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", false, true);
 
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
@@ -44,7 +44,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void explicitHint_doesNotSupport_throws() {
+    void explicitHintDoesNotSupportThrows() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, false);
 
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
@@ -59,7 +59,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void defaultBackend_preferred() {
+    void defaultBackendPreferred() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, true);
         ManagedDeploymentProvider local = stubProvider("container-local", true, true);
 
@@ -72,7 +72,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void persistedContainerdBackend_preferred() {
+    void persistedContainerdBackendPreferred() {
         ManagedDeploymentProvider containerd = stubProvider("containerd", true, true);
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, true);
 
@@ -85,7 +85,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void blankExplicitHint_fallsBackToDefaultBackend() {
+    void blankExplicitHintFallsBackToDefaultBackend() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, true);
         ManagedDeploymentProvider local = stubProvider("container-local", true, true);
 
@@ -98,7 +98,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void singleProvider_selectedWhenNoHintOrDefault() {
+    void singleProviderSelectedWhenNoHintOrDefault() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, true);
 
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
@@ -110,7 +110,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void ambiguousProviders_throwExplicitError() {
+    void ambiguousProvidersThrowExplicitError() {
         ManagedDeploymentProvider k8s = stubProvider("k8s", true, true);
         ManagedDeploymentProvider local = stubProvider("container-local", true, true);
 
@@ -126,7 +126,7 @@ class DeploymentProviderResolverTest {
     }
 
     @Test
-    void noProviders_throwExplicitError() {
+    void noProvidersThrowExplicitError() {
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
                 List.of(),
                 new DeploymentProperties(null)

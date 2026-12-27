@@ -12,7 +12,7 @@ class SloDemandEstimatorTest {
     private final SloDemandEstimator estimator = new SloDemandEstimator();
 
     @Test
-    void asks_for_more_while_the_function_is_inside_its_slo() {
+    void asksForMoreWhileTheFunctionIsInsideItsSlo() {
         FunctionSpec function = spec("echo", 64, budgetedControl(100, 1));
 
         // Comfortably inside the SLO, so the gradient is 1 and the ask grows by the headroom
@@ -24,7 +24,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void asks_for_less_once_the_slo_is_actually_being_broken() {
+    void asksForLessOnceTheSloIsActuallyBeingBroken() {
         FunctionSpec function = spec("echo", 64, budgetedControl(100, 1));
         estimator.recordGrant("echo", 40);
 
@@ -35,7 +35,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void one_slow_interval_cannot_collapse_the_limit() {
+    void oneSlowIntervalCannotCollapseTheLimit() {
         // A cold start or a GC pause is not a reason to shut a function down to its floor.
         FunctionSpec function = spec("echo", 64, budgetedControl(100, 1));
         estimator.recordGrant("echo", 40);
@@ -46,7 +46,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void an_interval_with_no_completions_changes_nothing() {
+    void anIntervalWithNoCompletionsChangesNothing() {
         FunctionSpec function = spec("echo", 64, budgetedControl(100, 1));
         estimator.recordGrant("echo", 12);
 
@@ -54,7 +54,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void never_asks_for_more_than_the_function_was_registered_to_allow() {
+    void neverAsksForMoreThanTheFunctionWasRegisteredToAllow() {
         FunctionSpec function = spec("echo", 6, budgetedControl(100, 1));
         estimator.recordGrant("echo", 6);
 
@@ -64,7 +64,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void steps_from_what_it_was_granted_rather_than_what_it_asked_for() {
+    void stepsFromWhatItWasGrantedRatherThanWhatItAskedFor() {
         // A function starved by the budget would otherwise keep asking from an imagined
         // position and lurch when capacity freed up.
         FunctionSpec function = spec("echo", 64, budgetedControl(100, 1));
@@ -75,14 +75,14 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void carries_the_weight_the_function_declared() {
+    void carriesTheWeightTheFunctionDeclared() {
         FunctionSpec function = spec("echo", 64, budgetedControl(100, 3.5));
 
         assertThat(estimator.estimate(function, 20, 1000, 4).weight()).isEqualTo(3.5);
     }
 
     @Test
-    void stops_growing_once_more_concurrency_stops_buying_completions() {
+    void stopsGrowingOnceMoreConcurrencyStopsBuyingCompletions() {
         // Measured motivation: told it could take 10ms, the SLO rule alone grew to four times the
         // concurrency of the gradient mode and delivered 6% fewer requests. Little's law puts a
         // ceiling on the ask that saturating throughput cannot push any higher.
@@ -103,7 +103,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void keeps_growing_while_the_extra_concurrency_is_still_buying_completions() {
+    void keepsGrowingWhileTheExtraConcurrencyIsStillBuyingCompletions() {
         FunctionSpec function = spec("echo", 64, budgetedControl(1000, 1));
         estimator.recordGrant("echo", 4);
 
@@ -115,7 +115,7 @@ class SloDemandEstimatorTest {
     }
 
     @Test
-    void an_slo_breach_shrinks_the_ask_whatever_the_throughput_argument_says() {
+    void anSloBreachShrinksTheAskWhateverTheThroughputArgumentSays() {
         // A broken promise is not negotiable against throughput.
         FunctionSpec function = spec("echo", 64, budgetedControl(10, 1));
         estimator.recordGrant("echo", 40);
@@ -125,7 +125,7 @@ class SloDemandEstimatorTest {
 
     /** #297: a floor above the configured concurrency is bounded by it instead of throwing. */
     @Test
-    void a_floor_above_the_configured_concurrency_is_bounded_by_it() {
+    void aFloorAboveTheConfiguredConcurrencyIsBoundedByIt() {
         var control = new it.unimib.datai.nanofaas.common.model.ConcurrencyControlConfig(
                 it.unimib.datai.nanofaas.common.model.ConcurrencyControlMode.BUDGETED,
                 null, 10, null, null, null, null, null, 250L, 1.0);

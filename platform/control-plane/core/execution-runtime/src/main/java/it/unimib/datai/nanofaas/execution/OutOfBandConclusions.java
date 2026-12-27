@@ -166,7 +166,7 @@ final class OutOfBandConclusions {
         // the failure that once made this listener silently skip its one conclusion. Not
         // executionRecord.snapshot() either: the completion hot path is read-under-lock by
         // individual field, never by the multi-field snapshot copy (see
-        // ExecutionCompletionHandlerTest.completeExecution_withSuccess_readsFieldsUnderLockWithoutSnapshot).
+        // ExecutionCompletionHandlerTest.completeExecutionWithSuccessReadsFieldsUnderLockWithoutSnapshot).
         // This class's own AttemptObserver.terminal() implementation only needs enough of the
         // result to be a well-formed InvocationResult, not the full response envelope (output/
         // statusCode/headers/encoding) a caller already received from the shared completion

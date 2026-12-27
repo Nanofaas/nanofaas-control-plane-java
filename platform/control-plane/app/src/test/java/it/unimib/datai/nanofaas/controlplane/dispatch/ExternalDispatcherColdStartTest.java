@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExternalDispatcherColdStartTest {
 
     @Test
-    void dispatch_extractsColdStartHeaders() throws Exception {
+    void dispatchExtractsColdStartHeaders() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setBody("{\"message\":\"ok\"}")
@@ -39,7 +39,7 @@ class ExternalDispatcherColdStartTest {
     }
 
     @Test
-    void dispatch_warmStart_noColdStartHeaders() throws Exception {
+    void dispatchWarmStartNoColdStartHeaders() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse()
                 .setBody("{\"message\":\"ok\"}")

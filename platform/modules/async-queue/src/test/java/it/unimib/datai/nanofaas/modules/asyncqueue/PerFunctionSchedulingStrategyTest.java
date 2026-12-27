@@ -36,7 +36,7 @@ class PerFunctionSchedulingStrategyTest {
     }
 
     @Test
-    void id_isPerFunction() {
+    void idIsPerFunction() {
         assertThat(new PerFunctionSchedulingStrategy().id()).isEqualTo("per-function");
     }
 

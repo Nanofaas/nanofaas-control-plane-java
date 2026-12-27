@@ -29,7 +29,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_cpuTranslation() {
+    void toMetricSpecsCpuTranslation() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("cpu", "80", null)));
 
@@ -43,7 +43,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_memoryTranslation() {
+    void toMetricSpecsMemoryTranslation() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("memory", "70", null)));
 
@@ -56,7 +56,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_externalQueueDepthTranslation() {
+    void toMetricSpecsExternalQueueDepthTranslation() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -71,7 +71,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_externalRpsTranslation() {
+    void toMetricSpecsExternalRpsTranslation() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("rps", "100", null)));
 
@@ -83,7 +83,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_prometheusTranslation() {
+    void toMetricSpecsPrometheusTranslation() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("prometheus", "10", null)));
 
@@ -95,7 +95,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_unknownTypeIsSkipped() {
+    void toMetricSpecsUnknownTypeIsSkipped() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("unknown_type", "5", null)));
 
@@ -105,7 +105,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_nullMetricsReturnsEmpty() {
+    void toMetricSpecsNullMetricsReturnsEmpty() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10, null);
 
         List<MetricSpec> specs = translator.toMetricSpecs(config, spec());
@@ -114,7 +114,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_multipleMetrics() {
+    void toMetricSpecsMultipleMetrics() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(
                         new ScalingMetric("cpu", "80", null),
@@ -129,7 +129,7 @@ class KubernetesMetricsTranslatorTest {
     }
 
     @Test
-    void toMetricSpecs_invalidTargetDefaultsTo50() {
+    void toMetricSpecsInvalidTargetDefaultsTo50() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("cpu", "not-a-number", null)));
 

@@ -19,7 +19,7 @@ class KubernetesDeploymentProviderConfigurationTest {
             );
 
     @Test
-    void configuration_registersPropertiesAndManagedProvider() {
+    void configurationRegistersPropertiesAndManagedProvider() {
         contextRunner.run(context -> {
             assertThat(context).hasSingleBean(KubernetesProperties.class);
             assertThat(context).hasSingleBean(KubernetesResourceManager.class);

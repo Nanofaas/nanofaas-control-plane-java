@@ -37,7 +37,7 @@ class BudgetedConcurrencyControllerTest {
     }
 
     @Test
-    void the_limits_never_add_up_to_more_than_the_budget() {
+    void theLimitsNeverAddUpToMoreThanTheBudget() {
         FunctionSpec a = spec("a", 64, budgetedControl(100, 1));
         FunctionSpec b = spec("b", 64, budgetedControl(100, 1));
         List<BudgetedConcurrencyController.FunctionObservation> first = List.of(
@@ -59,7 +59,7 @@ class BudgetedConcurrencyControllerTest {
     }
 
     @Test
-    void a_stricter_slo_is_served_before_a_looser_one_when_the_budget_is_short() {
+    void aStricterSloIsServedBeforeALooserOneWhenTheBudgetIsShort() {
         FunctionSpec gold = spec("gold", 64, budgetedControl(50, 4));
         FunctionSpec bulk = spec("bulk", 64, budgetedControl(50, 1));
         controller.apply(List.of(observation(gold, 8, 0, 0), observation(bulk, 8, 0, 0)), 16,
@@ -81,7 +81,7 @@ class BudgetedConcurrencyControllerTest {
     }
 
     @Test
-    void every_function_keeps_a_limit_it_can_serve_with() {
+    void everyFunctionKeepsALimitItCanServeWith() {
         FunctionSpec a = spec("a", 64, budgetedControl(100, 1));
         FunctionSpec b = spec("b", 64, budgetedControl(100, 50));
 
@@ -93,7 +93,7 @@ class BudgetedConcurrencyControllerTest {
     }
 
     @Test
-    void publishes_the_mode_so_the_limit_can_be_attributed() {
+    void publishesTheModeSoTheLimitCanBeAttributed() {
         FunctionSpec a = spec("a", 64, budgetedControl(100, 1));
 
         controller.apply(List.of(observation(a, 2, 0, 0)), 32,
@@ -105,7 +105,7 @@ class BudgetedConcurrencyControllerTest {
     }
 
     @Test
-    void a_function_that_slows_down_gives_room_back_to_the_others() {
+    void aFunctionThatSlowsDownGivesRoomBackToTheOthers() {
         // The property the mode exists for: one function's trouble becomes another's capacity,
         // decided in one place instead of discovered through interference.
         FunctionSpec a = spec("a", 64, budgetedControl(100, 1));

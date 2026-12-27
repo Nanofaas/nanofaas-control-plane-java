@@ -85,7 +85,7 @@ class PrometheusEndpointTest {
     }
 
     @Test
-    void actuatorPrometheus_exposesFunctionCountersAndLatencyTimer() {
+    void actuatorPrometheusExposesFunctionCountersAndLatencyTimer() {
         // Trigger at least one dispatch + completion to materialize counters/timers.
         webTestClient.post()
                 .uri("/v1/functions/echo:invoke")

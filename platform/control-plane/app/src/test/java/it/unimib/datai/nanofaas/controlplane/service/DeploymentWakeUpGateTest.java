@@ -201,7 +201,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_thousandsOfFreshReadyObservationsDoNotFetchOrRetainTimers() {
+    void ensureReadyThousandsOfFreshReadyObservationsDoNotFetchOrRetainTimers() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo"))
@@ -228,7 +228,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_oneHundredCallersShareWakeUpWithoutAShortCallerCompletingTheOwner() throws Exception {
+    void ensureReadyOneHundredCallersShareWakeUpWithoutAShortCallerCompletingTheOwner() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         CountDownLatch readEntered = new CountDownLatch(1);
@@ -275,7 +275,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_doesNotLowerAnExistingDesiredTargetWhileWaitingForReadiness() throws Exception {
+    void ensureReadyDoesNotLowerAnExistingDesiredTargetWhileWaitingForReadiness() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo"))
@@ -298,7 +298,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_asyncReadFailureRemovesItsTimeoutTask() throws Exception {
+    void ensureReadyAsyncReadFailureRemovesItsTimeoutTask() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo"))
@@ -426,7 +426,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void properties_defaultAndRejectNonPositiveDurations() {
+    void propertiesDefaultAndRejectNonPositiveDurations() {
         assertThat(new DeploymentWakeUpProperties().timeout()).isEqualTo(Duration.ofSeconds(30));
         assertThat(new DeploymentWakeUpProperties().pollInterval()).isEqualTo(Duration.ofMillis(250));
         assertThat(new DeploymentWakeUpProperties().readyObservationMaxAge()).isEqualTo(Duration.ofSeconds(5));
@@ -440,7 +440,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_routesObservationStateAndAgeThroughTheDeclaredPolicy() {
+    void ensureReadyRoutesObservationStateAndAgeThroughTheDeclaredPolicy() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         generations.register("echo", 1);
@@ -664,7 +664,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_scalesEligibleZeroReplicaDeploymentToOneAndWaitsForReadiness() {
+    void ensureReadyScalesEligibleZeroReplicaDeploymentToOneAndWaitsForReadiness() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -683,7 +683,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_releasesScaleDownProtectionAfterReadinessCompletes() {
+    void ensureReadyReleasesScaleDownProtectionAfterReadinessCompletes() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -700,7 +700,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_doesNotScaleAnAlreadyReadyEligibleDeployment() {
+    void ensureReadyDoesNotScaleAnAlreadyReadyEligibleDeployment() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -713,7 +713,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_removesCompletedWakeUpSoALaterScaleToZeroCanWakeAgain() {
+    void ensureReadyRemovesCompletedWakeUpSoALaterScaleToZeroCanWakeAgain() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -734,7 +734,7 @@ class DeploymentWakeUpGateTest {
 
     @Test
     @SuppressWarnings("FutureReturnValueIgnored")
-    void ensureReady_coalescesConcurrentWakeUpsForTheSameFunction() throws Exception {
+    void ensureReadyCoalescesConcurrentWakeUpsForTheSameFunction() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "container-local");
         CountDownLatch start = new CountDownLatch(1);
@@ -775,7 +775,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_timesOutDistinctlyWhenNoReplicaBecomesReady() {
+    void ensureReadyTimesOutDistinctlyWhenNoReplicaBecomesReady() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -788,7 +788,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_timesOutWithinTheWakeUpBudgetWhenPollIntervalIsLonger() {
+    void ensureReadyTimesOutWithinTheWakeUpBudgetWhenPollIntervalIsLonger() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -804,7 +804,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_timeoutDoesNotDependOnTheSharedCompletableFutureDelayScheduler() throws Exception {
+    void ensureReadyTimeoutDoesNotDependOnTheSharedCompletableFutureDelayScheduler() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         CountDownLatch delaySchedulerBlocked = new CountDownLatch(1);
@@ -829,7 +829,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_pollsIndependentlyOfTheSharedCompletableFutureDelayScheduler() throws Exception {
+    void ensureReadyPollsIndependentlyOfTheSharedCompletableFutureDelayScheduler() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         CountDownLatch delaySchedulerBlocked = new CountDownLatch(1);
@@ -851,7 +851,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_timesOutWhileTheFirstProviderStatusCallIsBlocked() throws Exception {
+    void ensureReadyTimesOutWhileTheFirstProviderStatusCallIsBlocked() throws Exception {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         CountDownLatch statusEntered = new CountDownLatch(1);
@@ -880,7 +880,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_failsWhenTheDeploymentTargetIsMissing() {
+    void ensureReadyFailsWhenTheDeploymentTargetIsMissing() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         when(registry.getRegistered("echo")).thenReturn(Optional.empty());
 
@@ -894,7 +894,7 @@ class DeploymentWakeUpGateTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = " ")
-    void ensureReady_failsWhenARegisteredDeploymentHasNoBackend(String backend) {
+    void ensureReadyFailsWhenARegisteredDeploymentHasNoBackend(String backend) {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", backend, ScalingStrategy.INTERNAL, 0)));
 
@@ -906,7 +906,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_propagatesReplicaScaleFailure() {
+    void ensureReadyPropagatesReplicaScaleFailure() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -936,7 +936,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_propagatesReplicaStatusFailure() {
+    void ensureReadyPropagatesReplicaStatusFailure() {
         InvocationTask task = task("echo", ExecutionMode.DEPLOYMENT, ScalingStrategy.INTERNAL, 0);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(deployment("echo", "k8s", ScalingStrategy.INTERNAL, 0)));
@@ -962,7 +962,7 @@ class DeploymentWakeUpGateTest {
 
     @ParameterizedTest
     @MethodSource("ineligibleFunctions")
-    void ensureReady_isNoOpForIneligibleFunctions(RegisteredFunction function) {
+    void ensureReadyIsNoOpForIneligibleFunctions(RegisteredFunction function) {
         when(registry.getRegistered(function.name())).thenReturn(Optional.of(function));
 
         gate().ensureReady(task(function.name(), function.spec().executionMode(), ScalingStrategy.INTERNAL, 0)).join();
@@ -978,7 +978,7 @@ class DeploymentWakeUpGateTest {
      */
     @ParameterizedTest
     @MethodSource("alwaysOnDeploymentStrategies")
-    void ensureReady_holdsAFreshlyRegisteredDeploymentUntilItsFirstReadiness(ScalingStrategy strategy) {
+    void ensureReadyHoldsAFreshlyRegisteredDeploymentUntilItsFirstReadiness(ScalingStrategy strategy) {
         RegisteredFunction echo = deployment("echo", "k8s", strategy, 1);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(echo));
@@ -997,7 +997,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_stopsHoldingAGenerationOnceItHasBeenReady() {
+    void ensureReadyStopsHoldingAGenerationOnceItHasBeenReady() {
         RegisteredFunction echo = deployment("echo", "k8s", ScalingStrategy.INTERNAL, 1);
         ManagedDeploymentTarget target = new ManagedDeploymentTarget("echo", "k8s");
         when(registry.getRegistered("echo")).thenReturn(Optional.of(echo));
@@ -1015,7 +1015,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_doesNotHoldARemovedRegistration() {
+    void ensureReadyDoesNotHoldARemovedRegistration() {
         RegisteredFunction echo = deployment("echo", "k8s", ScalingStrategy.INTERNAL, 1);
         when(registry.getRegistered("echo")).thenReturn(Optional.of(echo));
         DeploymentWakeUpGate gate = gate();
@@ -1029,7 +1029,7 @@ class DeploymentWakeUpGateTest {
     }
 
     @Test
-    void ensureReady_neverHoldsARegisteredExternalFunction() {
+    void ensureReadyNeverHoldsARegisteredExternalFunction() {
         RegisteredFunction external = registered("echo", ExecutionMode.EXTERNAL, null, ScalingStrategy.INTERNAL, 1);
         when(registry.getRegistered("echo")).thenReturn(Optional.of(external));
         DeploymentWakeUpGate gate = gate();

@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class TargetLoadMetricsBranchTest {
 
     @Test
-    void update_ignoresInvalidInputsAndUnknownMetricType() {
+    void updateIgnoresInvalidInputsAndUnknownMetricType() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         TargetLoadMetrics metrics = new TargetLoadMetrics(registry);
 
@@ -61,7 +61,7 @@ class TargetLoadMetricsBranchTest {
     }
 
     @Test
-    void update_invalidTargetFallsBackToZero_andSupportsCpuType() {
+    void updateInvalidTargetFallsBackToZeroAndSupportsCpuType() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         TargetLoadMetrics metrics = new TargetLoadMetrics(registry);
 
@@ -99,7 +99,7 @@ class TargetLoadMetricsBranchTest {
     }
 
     @Test
-    void remove_nullFunctionName_isNoOp() {
+    void removeNullFunctionNameIsNoOp() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         TargetLoadMetrics metrics = new TargetLoadMetrics(registry);
 

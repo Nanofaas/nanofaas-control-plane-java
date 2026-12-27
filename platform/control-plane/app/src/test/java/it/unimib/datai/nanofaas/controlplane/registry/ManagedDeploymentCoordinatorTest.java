@@ -213,7 +213,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void observeReplicaStatus_servesOneProviderReadAcrossRepeatedReadsWithinTheTtl() {
+    void observeReplicaStatusServesOneProviderReadAcrossRepeatedReadsWithinTheTtl() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2));
@@ -225,7 +225,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void observeReplicaStatus_reportsUnavailableWhenTheProviderFails_neverZeroReplicas() {
+    void observeReplicaStatusReportsUnavailableWhenTheProviderFailsNeverZeroReplicas() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenThrow(new IllegalStateException("provider down"));
@@ -237,7 +237,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void observeReplicaStatus_carriesDesiredAndReadyFromTheSameProviderRead() {
+    void observeReplicaStatusCarriesDesiredAndReadyFromTheSameProviderRead() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2));
@@ -250,7 +250,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void setReplicas_invalidatesTheSnapshotSoTheNextReadRefetches() {
+    void setReplicasInvalidatesTheSnapshotSoTheNextReadRefetches() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2), new ReplicaStatus(4, 3));
@@ -263,7 +263,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void deprovision_invalidatesTheSnapshotSoTheNextReadRefetches() {
+    void deprovisionInvalidatesTheSnapshotSoTheNextReadRefetches() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2));
@@ -276,7 +276,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void invalidate_forcesTheNextReadToRefetch() {
+    void invalidateForcesTheNextReadToRefetch() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2));
@@ -289,7 +289,7 @@ class ManagedDeploymentCoordinatorTest {
     }
 
     @Test
-    void getFreshReplicaStatus_alwaysReachesTheProvider() {
+    void getFreshReplicaStatusAlwaysReachesTheProvider() {
         ManagedDeploymentCoordinator cached = coordinatorWithSnapshot();
         registry.put(managedFunction("fn", 1));
         when(provider.getReplicaStatus("fn")).thenReturn(new ReplicaStatus(3, 2));

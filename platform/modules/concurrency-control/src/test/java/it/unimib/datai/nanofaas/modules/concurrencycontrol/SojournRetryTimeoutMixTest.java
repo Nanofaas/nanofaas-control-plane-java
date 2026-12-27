@@ -57,7 +57,7 @@ class SojournRetryTimeoutMixTest {
             new ConcurrencyControlMetrics(concurrencyRegistry);
 
     @Test
-    void aMixOfRetriesAndTimeouts_drivesTheSojournLimitAboveFastSuccessesAlone() {
+    void aMixOfRetriesAndTimeoutsDrivesTheSojournLimitAboveFastSuccessesAlone() {
         FunctionSpec function = spec("mix", 24, sojournControl(100, 1, 24));
         when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
 
@@ -148,10 +148,10 @@ class SojournRetryTimeoutMixTest {
         }
     }
 
-    private static final AtomicLong executionIds = new AtomicLong();
+    private static final AtomicLong EXECUTION_IDS = new AtomicLong();
 
     private static ExecutionRecord newRecord(ExecutionStore store, FunctionSpec fn, SteppedClock clock) {
-        String id = "exec-" + executionIds.incrementAndGet();
+        String id = "exec-" + EXECUTION_IDS.incrementAndGet();
         InvocationTask task = new InvocationTask(
                 id, fn.name(), fn,
                 new InvocationRequest("payload", null),

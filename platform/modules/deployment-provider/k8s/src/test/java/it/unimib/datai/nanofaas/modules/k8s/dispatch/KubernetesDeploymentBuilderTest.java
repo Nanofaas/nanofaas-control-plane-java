@@ -54,7 +54,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_correctMetadata() {
+    void buildDeploymentCorrectMetadata() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 2, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         Deployment deployment = builder.buildDeployment(spec(scaling));
@@ -65,7 +65,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_usesMinReplicasFromScalingConfig() {
+    void buildDeploymentUsesMinReplicasFromScalingConfig() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 3, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         Deployment deployment = builder.buildDeployment(spec(scaling));
@@ -74,7 +74,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_startsAtOneWhenHpaScalesToZero() {
+    void buildDeploymentStartsAtOneWhenHpaScalesToZero() {
         // An HPA cannot lift a Deployment that was created at zero: it only scales
         // up from zero once it parked the target there itself.
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 0, 10,
@@ -85,7 +85,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_keepsZeroReplicasForInternalScaling() {
+    void buildDeploymentKeepsZeroReplicasForInternalScaling() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         Deployment deployment = builder.buildDeployment(spec(scaling));
@@ -107,13 +107,13 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_defaultsTo1ReplicaWhenNoScalingConfig() {
+    void buildDeploymentDefaultsTo1ReplicaWhenNoScalingConfig() {
         Deployment deployment = builder.buildDeployment(spec(null));
         assertEquals(1, deployment.getSpec().getReplicas());
     }
 
     @Test
-    void buildDeployment_containsRequiredEnvVars() {
+    void buildDeploymentContainsRequiredEnvVars() {
         Deployment deployment = builder.buildDeployment(spec(null));
         Container container = deployment.getSpec().getTemplate().getSpec().getContainers().get(0);
         List<EnvVar> envVars = container.getEnv();
@@ -126,12 +126,12 @@ class KubernetesDeploymentBuilderTest {
 
     /** Every SDK cuts its handler at NANOFAAS_HANDLER_TIMEOUT, 30 s when unset. */
     @Test
-    void buildDeployment_givesSdkRuntimesTheFunctionTimeout() {
+    void buildDeploymentGivesSdkRuntimesTheFunctionTimeout() {
         assertEquals(List.of("30000"), envValues(builder.buildDeployment(spec(null)), "NANOFAAS_HANDLER_TIMEOUT"));
     }
 
     @Test
-    void buildDeployment_keepsAHandlerTimeoutTheFunctionSets() {
+    void buildDeploymentKeepsAHandlerTimeoutTheFunctionSets() {
         FunctionSpec own = new FunctionSpec(
                 "echo", "nanofaas/java-warm-echo:0.5.0",
                 List.of(), Map.of("NANOFAAS_HANDLER_TIMEOUT", "5000"),
@@ -144,7 +144,7 @@ class KubernetesDeploymentBuilderTest {
 
     /** "null" would stop a JavaScript or Python runtime at startup; the SDK default is the better miss. */
     @Test
-    void buildDeployment_leavesTheSdkDefaultWithoutAFunctionTimeout() {
+    void buildDeploymentLeavesTheSdkDefaultWithoutAFunctionTimeout() {
         FunctionSpec untimed = new FunctionSpec(
                 "echo", "nanofaas/java-warm-echo:0.5.0",
                 List.of(), Map.of(),
@@ -161,7 +161,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_filtersReservedEnvVars() {
+    void buildDeploymentFiltersReservedEnvVars() {
         FunctionSpec specWithReserved = new FunctionSpec(
                 "echo", "nanofaas/java-warm-echo:0.5.0",
                 List.of(), Map.of("FUNCTION_NAME", "hacked", "MY_VAR", "ok"),
@@ -183,7 +183,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_hasReadinessProbe() {
+    void buildDeploymentHasReadinessProbe() {
         Deployment deployment = builder.buildDeployment(spec(null));
         Container container = deployment.getSpec().getTemplate().getSpec().getContainers().get(0);
 
@@ -193,7 +193,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_usesDefaultImagePullPolicy() {
+    void buildDeploymentUsesDefaultImagePullPolicy() {
         Deployment deployment = builder.buildDeployment(spec(null));
         Container container = deployment.getSpec().getTemplate().getSpec().getContainers().get(0);
 
@@ -201,7 +201,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_usesConfiguredImagePullPolicy() {
+    void buildDeploymentUsesConfiguredImagePullPolicy() {
         KubernetesDeploymentBuilder customBuilder = new KubernetesDeploymentBuilder(
                 new KubernetesProperties("default", "IfNotPresent")
         );
@@ -212,7 +212,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_addsPrometheusScrapeAnnotations() {
+    void buildDeploymentAddsPrometheusScrapeAnnotations() {
         Deployment deployment = builder.buildDeployment(spec(null));
         Map<String, String> ann = deployment.getSpec().getTemplate().getMetadata().getAnnotations();
 
@@ -223,7 +223,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildService_addsPrometheusScrapeAnnotations() {
+    void buildServiceAddsPrometheusScrapeAnnotations() {
         var service = builder.buildService(spec(null));
         Map<String, String> ann = service.getMetadata().getAnnotations();
 
@@ -234,7 +234,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_setsResources() {
+    void buildDeploymentSetsResources() {
         Deployment deployment = builder.buildDeployment(spec(null));
         Container container = deployment.getSpec().getTemplate().getSpec().getContainers().get(0);
 
@@ -246,7 +246,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildService_correctStructure() {
+    void buildServiceCorrectStructure() {
         var service = builder.buildService(spec(null));
 
         assertEquals("fn-echo", service.getMetadata().getName());
@@ -256,21 +256,21 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildHpa_returnsNullForNonHpaStrategy() {
+    void buildHpaReturnsNullForNonHpaStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         assertNull(builder.buildHpa(spec(scaling)));
     }
 
     @Test
-    void buildHpa_returnsNullForNoneStrategy() {
+    void buildHpaReturnsNullForNoneStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.NONE, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         assertNull(builder.buildHpa(spec(scaling)));
     }
 
     @Test
-    void buildHpa_createsHpaForHpaStrategy() {
+    void buildHpaCreatesHpaForHpaStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("cpu", "80", null)));
         HorizontalPodAutoscaler hpa = builder.buildHpa(spec(scaling));
@@ -284,7 +284,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildHpa_cpuMetricTranslation() {
+    void buildHpaCpuMetricTranslation() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("cpu", "80", null)));
         HorizontalPodAutoscaler hpa = builder.buildHpa(spec(scaling));
@@ -297,7 +297,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildHpa_externalMetricTranslation() {
+    void buildHpaExternalMetricTranslation() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         HorizontalPodAutoscaler hpa = builder.buildHpa(spec(scaling));
@@ -310,7 +310,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildHpa_shortensDownscaleStabilizationWhenScalingToZero() {
+    void buildHpaShortensDownscaleStabilizationWhenScalingToZero() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 0, 10,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         HorizontalPodAutoscaler hpa = builder.buildHpa(spec(scaling));
@@ -320,7 +320,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildHpa_leavesDefaultBehaviourWhenFloorIsNotZero() {
+    void buildHpaLeavesDefaultBehaviourWhenFloorIsNotZero() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 10,
                 List.of(new ScalingMetric("in_flight", "2", null)));
         HorizontalPodAutoscaler hpa = builder.buildHpa(spec(scaling));
@@ -329,13 +329,13 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildHpa_returnsNullWhenScalingConfigNull() {
+    void buildHpaReturnsNullWhenScalingConfigNull() {
         assertNull(builder.buildHpa(spec(null)));
     }
 
     /** Warm functions answer over HTTP: no callback destination, even from the function's own env. */
     @Test
-    void buildDeployment_neverInjectsCallbackUrl() {
+    void buildDeploymentNeverInjectsCallbackUrl() {
         FunctionSpec overriding = new FunctionSpec(
                 "echo", "nanofaas/java-warm-echo:0.5.0",
                 List.of(), Map.of("MY_VAR", "hello", "CALLBACK_URL", "http://override/v1/internal/executions"),
@@ -352,7 +352,7 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void buildDeployment_setsImagePullSecrets() {
+    void buildDeploymentSetsImagePullSecrets() {
         FunctionSpec withSecrets = new FunctionSpec(
                 "echo", "ghcr.io/private/echo:v1",
                 List.of(), Map.of(),
@@ -371,12 +371,12 @@ class KubernetesDeploymentBuilderTest {
     }
 
     @Test
-    void deploymentName_format() {
+    void deploymentNameFormat() {
         assertEquals("fn-myFunc", KubernetesDeploymentBuilder.deploymentName("myFunc"));
     }
 
     @Test
-    void serviceName_format() {
+    void serviceNameFormat() {
         assertEquals("fn-myFunc", KubernetesDeploymentBuilder.serviceName("myFunc"));
     }
 }

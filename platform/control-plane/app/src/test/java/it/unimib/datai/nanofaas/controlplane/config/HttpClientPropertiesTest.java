@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HttpClientPropertiesTest {
 
     @Test
-    void constructor_withNullValues_appliesDefaults() {
+    void constructorWithNullValuesAppliesDefaults() {
         HttpClientProperties properties = new HttpClientProperties(
                 null, null, null, null, null, null, null, null, null, null);
 
@@ -24,7 +24,7 @@ class HttpClientPropertiesTest {
     }
 
     @Test
-    void constructor_withNonPositiveValues_appliesDefaults() {
+    void constructorWithNonPositiveValuesAppliesDefaults() {
         HttpClientProperties properties = new HttpClientProperties(
                 0, 0, 0, -3, -1, 0, -1, 0, 0, -1);
 
@@ -41,7 +41,7 @@ class HttpClientPropertiesTest {
     }
 
     @Test
-    void constructor_withPositiveValues_keepsProvidedValues() {
+    void constructorWithPositiveValuesKeepsProvidedValues() {
         HttpClientProperties properties = new HttpClientProperties(
                 1500, 8, 40, 120, 750, 900, 7_200, 80, 120, 1_800);
 
@@ -58,7 +58,7 @@ class HttpClientPropertiesTest {
     }
 
     @Test
-    void pendingAcquireMaxCount_defaultsToTwiceTheConfiguredConnections() {
+    void pendingAcquireMaxCountDefaultsToTwiceTheConfiguredConnections() {
         // Mirrors Reactor Netty's own relationship between the two, so setting only
         // maxConnections keeps a sane queue instead of silently keeping the 1000 default.
         HttpClientProperties properties = new HttpClientProperties(

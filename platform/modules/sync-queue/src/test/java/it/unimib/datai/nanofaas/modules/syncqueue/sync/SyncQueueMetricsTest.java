@@ -52,7 +52,7 @@ class SyncQueueMetricsTest {
     }
 
     @Test
-    void removeFunctionState_removesPerFunctionMeters() {
+    void removeFunctionStateRemovesPerFunctionMeters() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         SyncQueueMetrics metrics = new SyncQueueMetrics(registry, () -> 0, name -> 0);
         metrics.registerFunction("echo", 20);
@@ -73,7 +73,7 @@ class SyncQueueMetricsTest {
     }
 
     @Test
-    void removedFunction_doesNotRecreateMetersUntilRegisteredAgain() {
+    void removedFunctionDoesNotRecreateMetersUntilRegisteredAgain() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         SyncQueueMetrics metrics = new SyncQueueMetrics(registry, () -> 0, name -> 0);
         metrics.registerFunction("echo", 20);

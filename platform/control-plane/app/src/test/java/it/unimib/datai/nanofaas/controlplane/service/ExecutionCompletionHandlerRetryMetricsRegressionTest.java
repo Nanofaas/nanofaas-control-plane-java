@@ -49,7 +49,7 @@ class ExecutionCompletionHandlerRetryMetricsRegressionTest {
             ServiceFixtures.completionHandler(executionStore, enqueuer, dispatcherRouter, metrics);
 
     @Test
-    void e2eLatencyAfterARetry_shouldReflectTheOriginalAdmissionTime_notJustTheLastAttempt() {
+    void e2eLatencyAfterARetryShouldReflectTheOriginalAdmissionTimeNotJustTheLastAttempt() {
         FunctionSpec spec = new FunctionSpec(
                 "testFunc", "test-image", List.of(), Map.of(), null,
                 30000, 4, 100, 3, null, ExecutionMode.EXTERNAL, null, null, null);

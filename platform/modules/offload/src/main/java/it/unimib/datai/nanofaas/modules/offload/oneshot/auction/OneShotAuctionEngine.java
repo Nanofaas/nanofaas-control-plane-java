@@ -515,7 +515,7 @@ public final class OneShotAuctionEngine {
     private LocalSolution solveFixed(AuctionSnapshot state, List<LocalProblem.Function> rows) {
         return solve(
                 new LocalProblem(
-                        LocalProblem.Model.LSPr_x, state.baseProblem().memoryCapacityMiB(), rows),
+                        LocalProblem.Model.LSPR_X, state.baseProblem().memoryCapacityMiB(), rows),
                 limits.get());
     }
 

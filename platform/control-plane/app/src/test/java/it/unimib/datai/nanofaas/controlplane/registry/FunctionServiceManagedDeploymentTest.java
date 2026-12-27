@@ -37,7 +37,7 @@ class FunctionServiceManagedDeploymentTest {
     Path tempDir;
 
     @Test
-    void register_providerBackedDeployment_persistsMetadataAndEndpoint() {
+    void registerProviderBackedDeploymentPersistsMetadataAndEndpoint() {
         ManagedDeploymentProvider provider = provider("k8s");
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080/invoke", "k8s"));
 
@@ -105,7 +105,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void register_withoutProviderAndWithEndpoint_rejectsDeploymentAndAllowsExplicitExternal() {
+    void registerWithoutProviderAndWithEndpointRejectsDeploymentAndAllowsExplicitExternal() {
         FunctionService service = serviceWithProviders();
         var client = WebTestClient.bindToController(new FunctionController(service)).build();
         var spec = deploymentSpec("fn", "http://external:8080/invoke");
@@ -126,7 +126,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void register_rejectsProviderReturningUnmanagedExecution() {
+    void registerRejectsProviderReturningUnmanagedExecution() {
         var provider = provider("k8s");
         when(provider.provision(any())).thenReturn(new ProvisionResult(
                 "http://external:8080/invoke", null, ExecutionMode.EXTERNAL, "fallback", Map.of()));
@@ -140,7 +140,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void remove_usesEffectiveProviderForDeprovision() {
+    void removeUsesEffectiveProviderForDeprovision() {
         ManagedDeploymentProvider provider = provider("k8s");
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080/invoke", "k8s"));
 
@@ -153,7 +153,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void listenerFailure_rollsBackUsingProvisioningProvider() {
+    void listenerFailureRollsBackUsingProvisioningProvider() {
         ManagedDeploymentProvider provider = provider("k8s");
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080/invoke", "k8s"));
 
@@ -179,7 +179,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void remove_catalogFailure_reconcilesExactPersistedBackend() {
+    void removeCatalogFailureReconcilesExactPersistedBackend() {
         FunctionServiceTest.ControllableCatalog catalog =
                 new FunctionServiceTest.ControllableCatalog(tempDir.resolve("functions.json"));
         FunctionRegistry registry = new FunctionRegistry(catalog);
@@ -214,7 +214,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void update_ofADeploymentFunction_pushesTheNewSpecToItsBackend() {
+    void updateOfADeploymentFunctionPushesTheNewSpecToItsBackend() {
         ManagedDeploymentProvider provider = provider("k8s");
         when(provider.provision(any())).thenReturn(new ProvisionResult("http://fn-svc:8080/invoke", "k8s"));
         FunctionService service = serviceWithProviders(provider);
@@ -230,7 +230,7 @@ class FunctionServiceManagedDeploymentTest {
     }
 
     @Test
-    void update_ofANonDeploymentFunction_touchesNoBackend() {
+    void updateOfANonDeploymentFunctionTouchesNoBackend() {
         ManagedDeploymentProvider provider = provider("k8s");
         FunctionService service = serviceWithProviders(provider);
         service.register(deploymentSpec("fn", null).withEndpoint("http://external:8080/invoke", ExecutionMode.EXTERNAL));

@@ -73,7 +73,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue006_rateLimitAndRouting() {
+    void issue006RateLimitAndRouting() {
         rateLimiter.setMaxPerSecond(0);
 
         webTestClient.post()
@@ -92,7 +92,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue007_idempotencyReturnsSameExecutionId() {
+    void issue007IdempotencyReturnsSameExecutionId() {
         rateLimiter.setMaxPerSecond(1000);
 
         Map<String, Object> body1 = webTestClient.post()
@@ -121,7 +121,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue009_schedulerCompletesEchoInvocation() {
+    void issue009SchedulerCompletesEchoInvocation() {
         rateLimiter.setMaxPerSecond(1000);
 
         Map<String, Object> body = webTestClient.post()
@@ -146,7 +146,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue013_syncWaitReturnsOutput() {
+    void issue013SyncWaitReturnsOutput() {
         rateLimiter.setMaxPerSecond(1000);
 
         webTestClient.post()
@@ -160,7 +160,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue017_prometheusMetricsExposed() {
+    void issue017PrometheusMetricsExposed() {
         webTestClient.post()
                 .uri("/v1/functions/echo:invoke")
                 .bodyValue(new InvocationRequest("payload", Map.of()))
@@ -171,7 +171,7 @@ class ControlPlaneApiTest {
     }
 
     @Test
-    void issue018_healthEndpointIsUp() {
+    void issue018HealthEndpointIsUp() {
         assertEquals("UP", healthEndpoint.health().getStatus().getCode());
     }
 }

@@ -47,7 +47,7 @@ class MetricsTest {
     }
 
     @Test
-    void coldStart_incrementsCounter() {
+    void coldStartIncrementsCounter() {
         metrics.coldStart("echo");
         metrics.coldStart("echo");
 
@@ -58,7 +58,7 @@ class MetricsTest {
     }
 
     @Test
-    void warmStart_incrementsCounter() {
+    void warmStartIncrementsCounter() {
         metrics.warmStart("echo");
 
         Counter counter = registry.find("function_warm_start_total")
@@ -68,7 +68,7 @@ class MetricsTest {
     }
 
     @Test
-    void initDuration_registersTimer() {
+    void initDurationRegistersTimer() {
         Timer timer = metrics.initDuration("echo");
         assertThat(timer).isNotNull();
 
@@ -78,7 +78,7 @@ class MetricsTest {
     }
 
     @Test
-    void queueWait_registersTimer() {
+    void queueWaitRegistersTimer() {
         Timer timer = metrics.queueWait("echo");
         assertThat(timer).isNotNull();
 
@@ -88,7 +88,7 @@ class MetricsTest {
     }
 
     @Test
-    void e2eLatency_registersTimer() {
+    void e2eLatencyRegistersTimer() {
         Timer timer = metrics.e2eLatency("echo");
         assertThat(timer).isNotNull();
 
@@ -98,7 +98,7 @@ class MetricsTest {
     }
 
     @Test
-    void timers_reusesSameBundleOnWarmPath() {
+    void timersReusesSameBundleOnWarmPath() {
         Metrics.FunctionTimers first = metrics.timers("echo");
         Metrics.FunctionTimers second = metrics.timers("echo");
 
@@ -110,7 +110,7 @@ class MetricsTest {
     }
 
     @Test
-    void removeFunction_removesRegisteredMeters() {
+    void removeFunctionRemovesRegisteredMeters() {
         metrics.dispatch("echo");
         metrics.latency("echo");
 
@@ -124,7 +124,7 @@ class MetricsTest {
     }
 
     @Test
-    void registerFunction_eagerlyCreatesCountersAtZero() {
+    void registerFunctionEagerlyCreatesCountersAtZero() {
         metrics.registerFunction("echo");
 
         Counter counter = registry.find("function_dispatch_total")
@@ -134,7 +134,7 @@ class MetricsTest {
     }
 
     @Test
-    void removedFunction_doesNotRecreateMetersUntilRegisteredAgain() {
+    void removedFunctionDoesNotRecreateMetersUntilRegisteredAgain() {
         metrics.dispatch("echo");
         metrics.removeFunction("echo");
 

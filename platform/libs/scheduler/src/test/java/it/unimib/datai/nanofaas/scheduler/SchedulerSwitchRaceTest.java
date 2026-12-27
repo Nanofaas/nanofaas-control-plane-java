@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 12b), and the cross-function turn-perturbation measurement the plan carried forward from Task
  * 2 on condition that this task produce a number for it.
  *
- * <p><strong>The centerpiece is {@link #claimThenSwitchThenLeaseAcquired_leaseIsReleasedAndTheTicketReachesTheNewIndexExactlyOnce}.</strong>
+ * <p><strong>The centerpiece is {@link #claimThenSwitchThenLeaseAcquiredLeaseIsReleasedAndTheTicketReachesTheNewIndexExactlyOnce}.</strong>
  * Task 10's equivalent test was structurally inert: its engine fixture had no {@link
  * FunctionCapacityRegistry} at all, so the lease/capacity assertions it made were against a
  * registry only {@code AttemptCoordinator} could see — no defect inside {@code switchTo} could
@@ -62,7 +62,7 @@ class SchedulerSwitchRaceTest {
     // ------------------------------------------------------------------
 
     @Test
-    void claimThenRemoveThenCommit_ticketIsNotDispatchedAndItsCapacityIsNotLeaked() throws Exception {
+    void claimThenRemoveThenCommitTicketIsNotDispatchedAndItsCapacityIsNotLeaked() throws Exception {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 4);
         AtomicReference<SchedulerEngine> engineRef = new AtomicReference<>();
@@ -118,7 +118,7 @@ class SchedulerSwitchRaceTest {
      * registry are two different objects. That is the concrete failure mode this test closes.
      */
     @Test
-    void claimThenSwitchThenLeaseAcquired_leaseIsReleasedAndTheTicketReachesTheNewIndexExactlyOnce()
+    void claimThenSwitchThenLeaseAcquiredLeaseIsReleasedAndTheTicketReachesTheNewIndexExactlyOnce()
             throws Exception {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 4);
@@ -170,7 +170,7 @@ class SchedulerSwitchRaceTest {
     // ------------------------------------------------------------------
 
     @Test
-    void switchBuildThenEnqueue_lateWorkIsNeverLostOrDuplicatedAcrossTheSwitch() throws Exception {
+    void switchBuildThenEnqueueLateWorkIsNeverLostOrDuplicatedAcrossTheSwitch() throws Exception {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 4);
         AtomicReference<SchedulerEngine> engineRef = new AtomicReference<>();
@@ -221,7 +221,7 @@ class SchedulerSwitchRaceTest {
     // ------------------------------------------------------------------
 
     @Test
-    void switchBuildThenDeadline_expiryIsNeitherLostNorDoubleReportedAcrossTheSwitch() throws Exception {
+    void switchBuildThenDeadlineExpiryIsNeitherLostNorDoubleReportedAcrossTheSwitch() throws Exception {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 4);
         AtomicReference<SchedulerEngine> engineRef = new AtomicReference<>();
@@ -278,7 +278,7 @@ class SchedulerSwitchRaceTest {
      * than a hostile hook invented for this test alone.
      */
     @Test
-    void switchCommitThenOldCompletionThenRetry_theRetryReachesTheNewIndexExactlyOnce() throws Exception {
+    void switchCommitThenOldCompletionThenRetryTheRetryReachesTheNewIndexExactlyOnce() throws Exception {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 4);
         AtomicReference<SchedulerEngine> engineRef = new AtomicReference<>();
@@ -328,7 +328,7 @@ class SchedulerSwitchRaceTest {
     // ------------------------------------------------------------------
 
     @Test
-    void reduceCapacityThenCommit_anAlreadyAcquiredLeaseIsHonoredAndTheReductionOnlyBlocksFutureWork()
+    void reduceCapacityThenCommitAnAlreadyAcquiredLeaseIsHonoredAndTheReductionOnlyBlocksFutureWork()
             throws Exception {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("echo", 1);
@@ -457,7 +457,7 @@ class SchedulerSwitchRaceTest {
      * abandonment ever took effect.
      */
     @Test
-    void clientDisconnectThenCommitThenGet_getReflectsTheRealOutcomeRegardlessOfTheDisconnect()
+    void clientDisconnectThenCommitThenGetGetReflectsTheRealOutcomeRegardlessOfTheDisconnect()
             throws Exception {
         ExecutionStore store = ExecutionFixtures.store();
         InvocationTask task = new InvocationTask("e1", "echo", null, null, null, null, NOW, 1,
@@ -537,7 +537,7 @@ class SchedulerSwitchRaceTest {
      * per-function turn management the real strategy runs — no mock/hostile index involved.
      */
     @Test
-    void crossFunctionTurnPerturbation_outOfBandRemovalOfAnotherFunctionExtendsThisFunctionsTurnByOne() {
+    void crossFunctionTurnPerturbationOutOfBandRemovalOfAnotherFunctionExtendsThisFunctionsTurnByOne() {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("fn-a", 10);
         capacity.register("fn-b", 10);
@@ -576,7 +576,7 @@ class SchedulerSwitchRaceTest {
     /** Baseline for the measurement above: the SAME removal, but outside A's turn window, never
      * perturbs anything — A dispatches exactly its capped batch of 2 before rotating. */
     @Test
-    void crossFunctionTurnPerturbation_baselineWithoutTheInterruptionRespectsTheBatchCap() {
+    void crossFunctionTurnPerturbationBaselineWithoutTheInterruptionRespectsTheBatchCap() {
         FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
         capacity.register("fn-a", 10);
         capacity.register("fn-b", 10);

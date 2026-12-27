@@ -84,7 +84,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void list_returnsRegisteredFunctions() {
+    void listReturnsRegisteredFunctions() {
         when(functionService.listRegistered()).thenReturn(List.of(
                 registered("echo", ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null),
                 registered("sum", ExecutionMode.EXTERNAL, ExecutionMode.EXTERNAL, null, null)
@@ -104,7 +104,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void register_conflict_returns409() {
+    void registerConflictReturns409() {
         FunctionSpec request = spec("echo");
         when(functionService.register(any())).thenReturn(Optional.empty());
 
@@ -118,7 +118,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void register_successDoesNotDependOnSubsequentRegistryLookup() {
+    void registerSuccessDoesNotDependOnSubsequentRegistryLookup() {
         FunctionSpec request = spec("echo");
         when(functionService.register(any())).thenReturn(Optional.of(
                 registered("echo", ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null)
@@ -135,7 +135,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void get_missingFunction_returns404() {
+    void getMissingFunctionReturns404() {
         when(functionService.getRegistered("missing")).thenReturn(Optional.empty());
 
         webClient.get()
@@ -146,7 +146,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void delete_missingFunction_returns404() {
+    void deleteMissingFunctionReturns404() {
         when(functionService.remove("missing")).thenReturn(Optional.empty());
 
         webClient.delete()
@@ -157,7 +157,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void delete_existingFunction_returns204() {
+    void deleteExistingFunctionReturns204() {
         when(functionService.remove("echo")).thenReturn(Optional.of(spec("echo")));
 
         webClient.delete()
@@ -171,7 +171,7 @@ class FunctionControllerTest {
      * the same way: POST and PUT replicas answered 503, PATCH and DELETE fell through to a 500.
      */
     @Test
-    void patchAndDelete_illegalState_return503LikeTheOtherLifecycleCalls() {
+    void patchAndDeleteIllegalStateReturn503LikeTheOtherLifecycleCalls() {
         IllegalStateException restoring = new IllegalStateException("Control plane is still restoring the function catalog");
         when(functionService.update(eq("echo"), any())).thenThrow(restoring);
         when(functionService.remove("echo")).thenThrow(restoring);
@@ -188,7 +188,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void register_withConcurrencyControl_returnsMetadataResponse() {
+    void registerWithConcurrencyControlReturnsMetadataResponse() {
         FunctionSpec resolved = new FunctionSpec(
                 "echo",
                 "ghcr.io/example/echo:v2",
@@ -277,7 +277,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void register_providerSelectionFailure_returns503WithMessage() {
+    void registerProviderSelectionFailureReturns503WithMessage() {
         when(functionService.register(any())).thenThrow(new IllegalStateException("No managed deployment provider available"));
 
         webClient.post()
@@ -293,7 +293,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void register_invalidScalingBounds_returns400WithMessage() {
+    void registerInvalidScalingBoundsReturns400WithMessage() {
         when(functionService.register(any())).thenThrow(new IllegalArgumentException("maxReplicas must be >= 1"));
 
         webClient.post()
@@ -309,7 +309,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void get_existingFunction_returnsFunctionResponse() {
+    void getExistingFunctionReturnsFunctionResponse() {
         RegisteredFunction registered = registered(
                 "echo",
                 ExecutionMode.DEPLOYMENT,
@@ -350,7 +350,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void update_returnsUpdatedFunction() {
+    void updateReturnsUpdatedFunction() {
         when(functionService.update(eq("echo"), any())).thenReturn(Optional.of(
                 registered("echo", ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null)));
 
@@ -371,7 +371,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void update_missingFunction_returns404() {
+    void updateMissingFunctionReturns404() {
         when(functionService.update(eq("echo"), any())).thenReturn(Optional.empty());
 
         webClient.patch()
@@ -386,7 +386,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void update_acceptsManagedTemplateAndPreservesEmptyEnvironment() {
+    void updateAcceptsManagedTemplateAndPreservesEmptyEnvironment() {
         when(functionService.update(any(), any())).thenReturn(java.util.Optional.empty());
         webClient.patch().uri("/v1/functions/echo").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"image\":\"echo:v2\",\"env\":{}}")
@@ -397,7 +397,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void update_immutableField_returns400InsteadOfSilentlyIgnoringIt() {
+    void updateImmutableFieldReturns400InsteadOfSilentlyIgnoringIt() {
         webClient.patch()
                 .uri("/v1/functions/echo")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -411,7 +411,7 @@ class FunctionControllerTest {
     }
 
     @Test
-    void update_invalidConcurrency_returns400() {
+    void updateInvalidConcurrencyReturns400() {
         webClient.patch()
                 .uri("/v1/functions/echo")
                 .contentType(MediaType.APPLICATION_JSON)

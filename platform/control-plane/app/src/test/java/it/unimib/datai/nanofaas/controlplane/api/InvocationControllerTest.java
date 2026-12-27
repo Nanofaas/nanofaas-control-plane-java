@@ -87,7 +87,7 @@ class InvocationControllerTest {
     private FunctionService functionService;
 
     @Test
-    void invokeSync_success_returnsExecutionHeaderAndBody() {
+    void invokeSyncSuccessReturnsExecutionHeaderAndBody() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         InvocationResponse response = new InvocationResponse("exec-1", "success", "out", null);
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
@@ -107,7 +107,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_capturesCallerHeadersIntoRequest() {
+    void invokeSyncCapturesCallerHeadersIntoRequest() {
         InvocationResponse response = new InvocationResponse("exec-hdr", "success", "out", null);
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq("k-1"), eq("t-1"), eq(null), any()))
                 .thenReturn(Mono.just(SyncInvocation.local(response)));
@@ -132,7 +132,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_connectionNominatedHeadersAreStrippedFromCallerHeaders() {
+    void invokeSyncConnectionNominatedHeadersAreStrippedFromCallerHeaders() {
         InvocationResponse response = new InvocationResponse("exec-hdr", "success", "out", null);
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.just(SyncInvocation.local(response)));
@@ -159,7 +159,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_everyConnectionHeaderIsConsultedNotJustTheFirst() {
+    void invokeSyncEveryConnectionHeaderIsConsultedNotJustTheFirst() {
         InvocationResponse response = new InvocationResponse("exec-hdr2", "success", "out", null);
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.just(SyncInvocation.local(response)));
@@ -187,7 +187,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_callerCannotForgeHeadersViaBody() {
+    void invokeSyncCallerCannotForgeHeadersViaBody() {
         InvocationResponse response = new InvocationResponse("exec-forge", "success", "out", null);
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.just(SyncInvocation.local(response)));
@@ -205,7 +205,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_syncQueueRejectedFromMono_mapsTo429WithHeaders() {
+    void invokeSyncSyncQueueRejectedFromMonoMapsTo429WithHeaders() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new AdmissionRejectedException(AdmissionRejectedException.Pressure.WAIT,
@@ -222,7 +222,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_syncQueueRejectedThrownSynchronously_mapsTo429WithHeaders() {
+    void invokeSyncSyncQueueRejectedThrownSynchronouslyMapsTo429WithHeaders() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
@@ -239,7 +239,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_queueFull_returns429() {
+    void invokeSyncQueueFullReturns429() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenThrow(new QueueFullException());
@@ -253,7 +253,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_queueFullFromReactiveCoordinator_returns429() {
+    void invokeSyncQueueFullFromReactiveCoordinatorReturns429() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new QueueFullException()));
@@ -272,7 +272,7 @@ class InvocationControllerTest {
             "INPUT,input",
             "WAITER,waiter"
     })
-    void invokeSync_quotaRefusalPrecedesGenericQueueMapping(
+    void invokeSyncQuotaRefusalPrecedesGenericQueueMapping(
             InvocationQuotaExceededException.Resource resource, String wireResource) {
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new InvocationQuotaExceededException(resource)));
@@ -292,7 +292,7 @@ class InvocationControllerTest {
 
 
     @Test
-    void invokeSync_functionDecidedStatusCode_usedAsRealHttpStatus() {
+    void invokeSyncFunctionDecidedStatusCodeUsedAsRealHttpStatus() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         InvocationResponse response = new InvocationResponse("ex-1", "success", "out", null, 404,
                 Map.of("Location", "/x"), null);
@@ -311,7 +311,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_functionDecidedEncoding_isExposedOnEnvelopeResponse() {
+    void invokeSyncFunctionDecidedEncodingIsExposedOnEnvelopeResponse() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         InvocationResponse response = new InvocationResponse("ex-encoding", "success", "AAEC", null, 200,
                 Map.of("Content-Type", "application/octet-stream"), "base64");
@@ -331,7 +331,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_copiesAllowedHeaderButExcludesContentTypeFromRealResponse() {
+    void invokeSyncCopiesAllowedHeaderButExcludesContentTypeFromRealResponse() {
         // Content-Type and Location arrive together so a regression that short-circuits the
         // whole header-copy loop when Content-Type is present (copying nothing) cannot pass
         // this test the way it could if the two headers were asserted in isolation. Location
@@ -356,7 +356,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_noStatusCode_defaultsTo200AsToday() {
+    void invokeSyncNoStatusCodeDefaultsTo200AsToday() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         InvocationResponse response = new InvocationResponse("ex-3", "success", "out", null, null, null, "base64");
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
@@ -373,7 +373,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_outOfRangeStatusCode_treatedAsPlatformDefaultNot200Lie() {
+    void invokeSyncOutOfRangeStatusCodeTreatedAsPlatformDefaultNot200Lie() {
         // Defense-in-depth: statusCode is already validated upstream (ExternalDispatcher via
         // ResponseHeaderPolicy.isStatusCodeValid), so this should never happen in practice.
         // If it ever did, the out-of-range value must not reach ResponseEntity.status(int) as
@@ -399,7 +399,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_offloaded_addsOffloadedHeader() {
+    void invokeSyncOffloadedAddsOffloadedHeader() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         InvocationResponse response = new InvocationResponse("exec-off", "success", "out", null);
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
@@ -417,7 +417,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_remoteAdmissionRefusalPreservesReasonWithoutInventingExecution() {
+    void invokeSyncRemoteAdmissionRefusalPreservesReasonWithoutInventingExecution() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         String reason = "remote http://peer:8080 returned 429: {\"error\":\"ONE_SHOT_ADMISSION_REJECTED\",\"message\":\"inbound assignment absent or quota exhausted\"}";
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
@@ -439,7 +439,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_offloadFailed_returns502WithTargetHeader() {
+    void invokeSyncOffloadFailedReturns502WithTargetHeader() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new RemoteInvocationException("http://cloud:8080", false, "unreachable")));
@@ -454,7 +454,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_offloadGatewayTimeout_returns504() {
+    void invokeSyncOffloadGatewayTimeoutReturns504() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq(null), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new RemoteInvocationException("http://cloud:8080", true, "timed out")));
@@ -468,7 +468,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_success_returns202AndDelegatesHeaders() {
+    void invokeAsyncSuccessReturns202AndDelegatesHeaders() {
         InvocationRequest request = new InvocationRequest("payload", Map.of("x", "y"));
         InvocationResponse response = new InvocationResponse("exec-2", "queued", null, null);
         when(invocationService.invokeAsync(eq("echo"), any(), eq("idem-1"), eq("trace-1"))).thenReturn(response);
@@ -497,7 +497,7 @@ class InvocationControllerTest {
             "INPUT,input",
             "WAITER,waiter"
     })
-    void invokeAsync_quotaRefusalPrecedesGenericQueueMapping(
+    void invokeAsyncQuotaRefusalPrecedesGenericQueueMapping(
             InvocationQuotaExceededException.Resource resource, String wireResource) {
         when(invocationService.invokeAsync(eq("echo"), any(), eq(null), eq(null)))
                 .thenThrow(new InvocationQuotaExceededException(resource));
@@ -516,7 +516,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_capturesCallerHeadersIntoRequest() {
+    void invokeAsyncCapturesCallerHeadersIntoRequest() {
         InvocationResponse response = new InvocationResponse("exec-async-hdr", "queued", null, null);
         when(invocationService.invokeAsync(eq("echo"), any(), eq("k-1"), eq("t-1"))).thenReturn(response);
 
@@ -540,7 +540,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_functionNotFound_returns404() {
+    void invokeAsyncFunctionNotFoundReturns404() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeAsync(eq("missing"), any(), eq(null), eq(null)))
                 .thenThrow(new FunctionNotFoundException("missing"));
@@ -554,7 +554,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_whenAsyncQueueUnavailable_returns501() {
+    void invokeAsyncWhenAsyncQueueUnavailableReturns501() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeAsync(eq("echo"), any(), eq(null), eq(null)))
                 .thenThrow(new AsyncQueueUnavailableException());
@@ -568,7 +568,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void getExecution_notFound_returns404() {
+    void getExecutionNotFoundReturns404() {
         when(invocationService.getStatus("exec-missing")).thenReturn(Optional.empty());
 
         webClient.get()
@@ -578,7 +578,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void getExecution_found_returns200() {
+    void getExecutionFoundReturns200() {
         when(invocationService.getStatus("exec-3"))
                 .thenReturn(Optional.of(new ExecutionStatus("exec-3", "queued", null, null, null, null, false, null)));
 
@@ -592,7 +592,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void completeExecution_returns204AndCallsService() {
+    void completeExecutionReturns204AndCallsService() {
         InvocationResult result = InvocationResult.success("ok");
 
         webClient.post()
@@ -606,7 +606,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void completeExecution_withDispatchAttemptHeader_passesAttemptToService() {
+    void completeExecutionWithDispatchAttemptHeaderPassesAttemptToService() {
         InvocationResult result = InvocationResult.success("ok");
 
         webClient.post()
@@ -621,7 +621,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void completeExecution_withMalformedDispatchAttemptHeader_usesLegacyCompletionPath() {
+    void completeExecutionWithMalformedDispatchAttemptHeaderUsesLegacyCompletionPath() {
         InvocationResult result = InvocationResult.success("ok");
 
         webClient.post()
@@ -636,7 +636,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void completeExecution_withNonPositiveDispatchAttemptHeader_usesLegacyCompletionPath() {
+    void completeExecutionWithNonPositiveDispatchAttemptHeaderUsesLegacyCompletionPath() {
         InvocationResult result = InvocationResult.success("ok");
 
         webClient.post()
@@ -651,7 +651,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void completeExecution_acceptsStructuredJsonObjectOutput() {
+    void completeExecutionAcceptsStructuredJsonObjectOutput() {
         webClient.post()
                 .uri("/v1/internal/executions/exec-structured:complete")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -667,7 +667,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_outcomeGone_mapsTo410WithExecutionId() {
+    void invokeSyncOutcomeGoneMapsTo410WithExecutionId() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq("k"), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new OutcomeGoneException("exec-gone")));
@@ -683,7 +683,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_keyBudgetExhausted_mapsTo429() {
+    void invokeSyncKeyBudgetExhaustedMapsTo429() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq("k"), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new IdempotencyBudgetExhaustedException()));
@@ -698,7 +698,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeSync_keyStillClaimedByAnotherRequest_mapsTo409() {
+    void invokeSyncKeyStillClaimedByAnotherRequestMapsTo409() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeSyncReactive(eq("echo"), any(), eq("k"), eq(null), eq(null), any()))
                 .thenReturn(Mono.error(new IdempotencyKeyBusyException()));
@@ -714,7 +714,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_keyStillClaimedByAnotherRequest_mapsTo409() {
+    void invokeAsyncKeyStillClaimedByAnotherRequestMapsTo409() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeAsync(eq("echo"), any(), eq("k"), eq(null)))
                 .thenThrow(new IdempotencyKeyBusyException());
@@ -730,7 +730,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_outcomeGone_mapsTo410WithExecutionId() {
+    void invokeAsyncOutcomeGoneMapsTo410WithExecutionId() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeAsync(eq("echo"), any(), eq("k"), eq(null)))
                 .thenThrow(new OutcomeGoneException("exec-gone-async"));
@@ -746,7 +746,7 @@ class InvocationControllerTest {
     }
 
     @Test
-    void invokeAsync_keyBudgetExhausted_mapsTo429() {
+    void invokeAsyncKeyBudgetExhaustedMapsTo429() {
         InvocationRequest request = new InvocationRequest("payload", Map.of());
         when(invocationService.invokeAsync(eq("echo"), any(), eq("k"), eq(null)))
                 .thenThrow(new IdempotencyBudgetExhaustedException());

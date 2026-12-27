@@ -100,7 +100,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void midRolloutRecommendation_doesNotWalkBackTheAlreadyRequestedTarget() {
+    void midRolloutRecommendationDoesNotWalkBackTheAlreadyRequestedTarget() {
         // The review's literal example: 10 desired, 2 ready, ratio 2 -> recommendation 4.
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 20,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
@@ -126,7 +126,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void slowStartup_readyAdvancing_keepsTheHigherTargetAcrossProgressWindows() {
+    void slowStartupReadyAdvancingKeepsTheHigherTargetAcrossProgressWindows() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 20,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction fn = function("echo", scaling);
@@ -153,7 +153,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void wakeUpWithAnEmptyRpsInterval_requiresAQuietWindowBeforeReturningToZero() {
+    void wakeUpWithAnEmptyRpsIntervalRequiresAQuietWindowBeforeReturningToZero() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 1,
                 List.of(new ScalingMetric("rps", "100", null)));
         RegisteredFunction fn = function("echo", scaling);
@@ -175,7 +175,7 @@ class InternalScalerTargetAwareScalingTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"pending", "load", "unavailable", "failure", "zero", "removed", "replaced"})
-    void interruptedQuietWindow_mustStartAgain(String interruption) {
+    void interruptedQuietWindowMustStartAgain(String interruption) {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 1,
                 List.of(new ScalingMetric("rps", "100", null)));
         RegisteredFunction fn = function("echo", scaling);
@@ -223,7 +223,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void workArrivingBeforeTheDownscaleCallback_blocksZeroAndRestartsTheWindow() {
+    void workArrivingBeforeTheDownscaleCallbackBlocksZeroAndRestartsTheWindow() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 1,
                 List.of(new ScalingMetric("rps", "100", null)));
         RegisteredFunction fn = function("echo", scaling);
@@ -304,7 +304,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void stuckReplicas_doNotBlockAGenuineLoadDrivenDownscale() {
+    void stuckReplicasDoNotBlockAGenuineLoadDrivenDownscale() {
         // 10 requested, but the rollout is stuck at 2 ready. Load drops to zero: the downscale
         // to 0 must wait for quiet, but not for the 8 never-ready replicas to catch up.
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 10,
@@ -324,7 +324,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void stuckRollout_isReconciledDownAfterTheProgressWindow() {
+    void stuckRolloutIsReconciledDownAfterTheProgressWindow() {
         // 10 requested, stuck at 2 ready, steady load (ratio 1.0 -> recommendation 2). While the
         // window has not elapsed the target is held; once the rollout shows no progress for a
         // full window, the phantom target is reconciled down to the recommendation.
@@ -347,7 +347,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void concurrentRemoval_doesNotThrowWhenSetReplicasReturnsFalse() {
+    void concurrentRemovalDoesNotThrowWhenSetReplicasReturnsFalse() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction fn = function("echo", scaling);
@@ -386,7 +386,7 @@ class InternalScalerTargetAwareScalingTest {
     }
 
     @Test
-    void removeFunctionState_resetsLackOfProgressForARecreatedFunction() {
+    void removeFunctionStateResetsLackOfProgressForARecreatedFunction() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         RegisteredFunction fn = function("echo", scaling);

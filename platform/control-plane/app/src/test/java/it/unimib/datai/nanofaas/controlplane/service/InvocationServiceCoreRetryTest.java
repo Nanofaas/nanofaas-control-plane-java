@@ -192,7 +192,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void zeroRetries_immediateSuccess_singleAttempt() {
+    void zeroRetriesImmediateSuccessSingleAttempt() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(dispatcherFailingThenSucceeding(0, attempts));
         FunctionSpec spec = spec(0);
@@ -207,7 +207,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void zeroRetries_definitiveFailure_singleAttempt() {
+    void zeroRetriesDefinitiveFailureSingleAttempt() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(alwaysFailingDispatcher(attempts));
         FunctionSpec spec = spec(0);
@@ -222,7 +222,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void oneRetry_errorThenSuccess() {
+    void oneRetryErrorThenSuccess() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(dispatcherFailingThenSucceeding(1, attempts));
         FunctionSpec spec = spec(1);
@@ -237,7 +237,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void oneRetry_definitiveFailureAfterExhaustion() {
+    void oneRetryDefinitiveFailureAfterExhaustion() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(alwaysFailingDispatcher(attempts));
         FunctionSpec spec = spec(1);
@@ -252,7 +252,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void threeRetries_errorThenSuccess_atMostFourAttempts() {
+    void threeRetriesErrorThenSuccessAtMostFourAttempts() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(dispatcherFailingThenSucceeding(3, attempts));
         FunctionSpec spec = spec(3);
@@ -267,7 +267,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void threeRetries_definitiveFailure_neverExceedsFourAttempts() {
+    void threeRetriesDefinitiveFailureNeverExceedsFourAttempts() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(alwaysFailingDispatcher(attempts));
         FunctionSpec spec = spec(3);
@@ -284,7 +284,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void executorShutdown_terminatesTheRequestWithoutOrphanedQueuedState() {
+    void executorShutdownTerminatesTheRequestWithoutOrphanedQueuedState() {
         AtomicInteger attempts = new AtomicInteger();
         ExecutionCompletionHandler handler = newHandlerWithRealRetryEnqueuer(alwaysFailingDispatcher(attempts));
         FunctionSpec spec = spec(3);
@@ -302,7 +302,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void poolSaturation_terminatesTheRequestWithoutOrphanedQueuedState() throws InterruptedException {
+    void poolSaturationTerminatesTheRequestWithoutOrphanedQueuedState() throws InterruptedException {
         store = ExecutionFixtures.store();
         // core=1, max=1, queue capacity=1: pin the worker and fill the queue before the
         // execution's own retry attempt is scheduled, forcing enqueue() to reject it.
@@ -341,7 +341,7 @@ class InvocationServiceCoreRetryTest {
     }
 
     @Test
-    void manyImmediateRetries_doNotOverflowTheStack() {
+    void manyImmediateRetriesDoNotOverflowTheStack() {
         // Regression for "avoid recursion when the future completes immediately": echo-style
         // dispatch resolves synchronously, so without the executor hop, handleRetry -> enqueue
         // -> dispatch -> handleRetry would recurse directly on the calling thread.

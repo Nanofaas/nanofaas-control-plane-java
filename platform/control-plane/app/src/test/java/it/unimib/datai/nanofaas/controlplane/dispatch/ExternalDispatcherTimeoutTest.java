@@ -29,7 +29,7 @@ class ExternalDispatcherTimeoutTest {
 
     @ParameterizedTest
     @CsvSource({"200,false", "500,false", "200,true"})
-    void dispatch_nettyTimeoutBeforeOuterTimer_returnsTimeout(int status, boolean delayHeaders) throws Exception {
+    void dispatchNettyTimeoutBeforeOuterTimerReturnsTimeout(int status, boolean delayHeaders) throws Exception {
         CountDownLatch started = new CountDownLatch(Schedulers.DEFAULT_POOL_SIZE);
         CountDownLatch release = new CountDownLatch(1);
         List<Disposable> blockers = new ArrayList<>();
@@ -90,7 +90,7 @@ class ExternalDispatcherTimeoutTest {
     }
 
     @Test
-    void dispatch_connectionRefused_remainsExternalError() throws Exception {
+    void dispatchConnectionRefusedRemainsExternalError() throws Exception {
         String endpoint;
         try (MockWebServer server = new MockWebServer()) {
             server.start();
@@ -111,7 +111,7 @@ class ExternalDispatcherTimeoutTest {
     }
 
     @Test
-    void dispatch_slowServer_returnsPoolTimeout() throws Exception {
+    void dispatchSlowServerReturnsPoolTimeout() throws Exception {
         MockWebServer server = new MockWebServer();
         // Respond after 2 seconds delay
         server.enqueue(new MockResponse()
@@ -147,7 +147,7 @@ class ExternalDispatcherTimeoutTest {
     }
 
     @Test
-    void dispatch_missingEndpoint_returnsPoolEndpointMissing() throws Exception {
+    void dispatchMissingEndpointReturnsPoolEndpointMissing() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "pool-fn", "image", null, Map.of(), null,
                 1000, 1, 10, 3, null, ExecutionMode.EXTERNAL, null, null, null
@@ -169,7 +169,7 @@ class ExternalDispatcherTimeoutTest {
     }
 
     @Test
-    void dispatch_serverError_returnsPoolError() throws Exception {
+    void dispatchServerErrorReturnsPoolError() throws Exception {
         MockWebServer server = new MockWebServer();
         server.enqueue(new MockResponse().setResponseCode(500).setBody("Internal Server Error"));
         server.start();

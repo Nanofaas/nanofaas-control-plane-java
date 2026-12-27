@@ -30,7 +30,7 @@ class InvocationHotPathPerfTest {
 
 
     @Test
-    void repeatedIdempotentReplay_doesNotAllocateNewExecutionRecords() {
+    void repeatedIdempotentReplayDoesNotAllocateNewExecutionRecords() {
         FunctionSpec spec = functionSpec("perf-idempotent-fn");
         InvocationRequest request = new InvocationRequest("payload", Map.of());
 

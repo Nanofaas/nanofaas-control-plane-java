@@ -25,7 +25,7 @@
 
 - Java 25 toolchain; 4-space indentation; `it.unimib.datai.nanofaas` package root.
 - Python 3.12 or newer for every Python project (SDK, tools, functions); function images use `python:3.12-alpine` in both build stages with dependencies precompiled (`uv pip install --compile-bytecode`), except a function whose dependencies ship only glibc wheels (such as `mlimage` with PyTorch), which uses `python:3.12-slim`.
-- Class names `PascalCase`, methods/fields `camelCase`, constants `SCREAMING_SNAKE_CASE`.
+- Class names `PascalCase`, methods/fields `camelCase` (test methods too, no underscores), constants `SCREAMING_SNAKE_CASE` except the logger `log`. `./gradlew namingStyle` enforces it and is part of `check` and `releaseChecks`.
 - Configuration lives in `platform/control-plane/app/src/main/resources/application.yml`.
 
 ## Testing Guidelines

@@ -55,7 +55,7 @@ class ScalingMetricsReaderTest {
     }
 
     @Test
-    void readMetric_queueDepth() {
+    void readMetricQueueDepth() {
         when(scalingMetricsSource.queueDepth("echo")).thenReturn(7);
 
         double value = reader.readMetric("echo", new ScalingMetric("queue_depth", "5", null));
@@ -63,7 +63,7 @@ class ScalingMetricsReaderTest {
     }
 
     @Test
-    void readMetric_queueDepth_returnsZeroWhenQueueNotFound() {
+    void readMetricQueueDepthReturnsZeroWhenQueueNotFound() {
         when(scalingMetricsSource.queueDepth("echo")).thenReturn(0);
 
         double value = reader.readMetric("echo", new ScalingMetric("queue_depth", "5", null));
@@ -71,7 +71,7 @@ class ScalingMetricsReaderTest {
     }
 
     @Test
-    void readMetric_inFlight() {
+    void readMetricInFlight() {
         when(scalingMetricsSource.inFlight("echo")).thenReturn(3);
 
         double value = reader.readMetric("echo", new ScalingMetric("in_flight", "4", null));
@@ -79,13 +79,13 @@ class ScalingMetricsReaderTest {
     }
 
     @Test
-    void readMetric_unknownType_returnsZero() {
+    void readMetricUnknownTypeReturnsZero() {
         double value = reader.readMetric("echo", new ScalingMetric("unknown_metric", "10", null));
         assertEquals(0.0, value);
     }
 
     @Test
-    void readMetric_rps_canBeUnitTestedWithAWorkloadSourceStub() {
+    void readMetricRpsCanBeUnitTestedWithAWorkloadSourceStub() {
         // RPS is read from a meter rather than WorkloadMetricsSource. This unit test uses a stub
         // only to isolate the reader; the autoscaler module itself requires a queue provider.
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
@@ -102,7 +102,7 @@ class ScalingMetricsReaderTest {
 
     @SuppressWarnings("java:S2925") // clock advancement: the per-interval metric window must advance before the second read
     @Test
-    void readMetric_rps_usesPerIntervalDeltaInsteadOfCumulativeCounter() throws Exception {
+    void readMetricRpsUsesPerIntervalDeltaInsteadOfCumulativeCounter() throws Exception {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         var capacity = new it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry();
         capacity.register("echo", 1);

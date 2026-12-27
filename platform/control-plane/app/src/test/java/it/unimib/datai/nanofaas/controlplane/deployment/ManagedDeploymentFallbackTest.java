@@ -18,7 +18,7 @@ import static org.mockito.Mockito.when;
 class ManagedDeploymentFallbackTest {
 
     @Test
-    void providerAvailable_returnsProvisionResult() {
+    void providerAvailableReturnsProvisionResult() {
         ManagedDeploymentProvider provider = mock(ManagedDeploymentProvider.class);
         when(provider.backendId()).thenReturn("k8s");
         when(provider.isAvailable()).thenReturn(true);
@@ -45,7 +45,7 @@ class ManagedDeploymentFallbackTest {
     }
 
     @Test
-    void noProvider_withEndpoint_rejectsRegistration() {
+    void noProviderWithEndpointRejectsRegistration() {
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
                 List.of(),
                 new DeploymentProperties(null)
@@ -58,7 +58,7 @@ class ManagedDeploymentFallbackTest {
     }
 
     @Test
-    void noProvider_withoutEndpoint_rejectsRegistration() {
+    void noProviderWithoutEndpointRejectsRegistration() {
         DeploymentProviderResolver resolver = new DeploymentProviderResolver(
                 List.of(),
                 new DeploymentProperties(null)

@@ -43,7 +43,7 @@ class OffloadPressureE2eTest {
     private static String edgeUrl;
     private static String edgeManagementUrl;
 
-    private static final HttpClient http = HttpClient.newBuilder()
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
@@ -195,7 +195,7 @@ class OffloadPressureE2eTest {
     }
 
     private static CompletableFuture<HttpResponse<String>> invokeAsync(String input) {
-        return http.sendAsync(invocationRequest(input), HttpResponse.BodyHandlers.ofString());
+        return HTTP_CLIENT.sendAsync(invocationRequest(input), HttpResponse.BodyHandlers.ofString());
     }
 
     private static HttpRequest invocationRequest(String input) {
@@ -212,7 +212,7 @@ class OffloadPressureE2eTest {
 
     private static HttpResponse<String> send(HttpRequest request) throws IOException {
         try {
-            return http.send(request, HttpResponse.BodyHandlers.ofString());
+            return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException(ex);
