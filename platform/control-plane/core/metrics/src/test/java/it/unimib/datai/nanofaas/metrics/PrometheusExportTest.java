@@ -135,8 +135,14 @@ class PrometheusExportTest {
     }
 
     @Test
-    void aShownMetricStaysUnderTheLimitsOfTheOtherFilters() {
-        var registry = registry(BASIC, Map.of());
+    void aRecordedMetricStaysUnderTheLimitsOfTheOtherFiltersShownOrNot() {
+        for (var registry : List.of(registry(BASIC, Map.of()),
+                registry(BASIC, Map.of("calls_total", false), "calls_total"))) {
+            allowOneUri(registry);
+        }
+    }
+
+    private static void allowOneUri(PrometheusMeterRegistry registry) {
         registry.config().meterFilter(MeterFilter.maximumAllowableTags("calls_total", "uri", 1, MeterFilter.deny()));
         for (String uri : List.of("/a", "/b")) {
             Counter.builder("calls_total").tag("uri", uri).register(registry).increment();

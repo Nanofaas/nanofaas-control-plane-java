@@ -64,8 +64,8 @@ class DeclaredMetricsTest {
 
         Set<String> undeclared = registry.getMeters().stream()
                 .map(Meter::getId)
-                .filter(id -> !selection.declared(id.getName(), false) && !selection.declared(id.getName(), true))
-                .map(Meter.Id::getName)
+                .filter(id -> !selection.declared(id.getName(), perFunction(id)))
+                .map(Meter.Id::toString)
                 .collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(undeclared)
@@ -89,6 +89,11 @@ class DeclaredMetricsTest {
         assertThat(List.of("function_dispatch_total", "function_inFlight", "function_queue_depth"))
                 .allMatch(name -> !registered(name) || basic.shown(name, true));
         assertThat(basic.shown("function_dispatch_total", true)).isTrue();
+    }
+
+    private static boolean perFunction(Meter.Id id) {
+        String function = id.getTag("function");
+        return function != null && !function.isEmpty();
     }
 
     private boolean registered(String name) {

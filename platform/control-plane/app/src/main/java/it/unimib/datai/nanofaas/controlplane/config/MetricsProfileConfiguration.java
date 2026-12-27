@@ -32,11 +32,14 @@ class MetricsProfileConfiguration {
         }
     }
 
+    /** Spring's filter is left no setting to apply: it would stop recording what a module reads. */
     @Bean
     MetricSelection metricSelection(MetricLevel profile, MetricsProperties properties,
                                     ObjectProvider<MetricProducer> producers, ObjectProvider<MetricReader> readers) {
-        return new MetricSelection(profile, properties.getEnable(),
+        var selection = new MetricSelection(profile, properties.getEnable(),
                 producers.stream().toList(), readers.stream().toList());
+        properties.getEnable().clear();
+        return selection;
     }
 
     /** Takes the place of Spring's registry, and answers before Spring's own filters, which are at 0. */

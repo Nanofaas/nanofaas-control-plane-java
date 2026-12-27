@@ -41,7 +41,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
         this.selection = selection;
     }
 
-    /** Neutral leaves a shown metric to the other filters, such as the limit on HTTP tags. */
+    /** Neutral leaves a recorded metric to the other filters, such as the limit on HTTP tags. */
     @Override
     public MeterFilterReply accept(Meter.Id id) {
         String name = id.getName();
@@ -60,7 +60,7 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
         for (String suffix : alsoWrittenAs(id.getType())) {
             hidden.add(new Series(family + suffix, perFunction));
         }
-        return MeterFilterReply.ACCEPT;
+        return MeterFilterReply.NEUTRAL;
     }
 
     /** What Micrometer appends to the name after this filter has run. */
