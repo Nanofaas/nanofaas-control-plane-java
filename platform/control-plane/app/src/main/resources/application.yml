@@ -37,6 +37,11 @@ spring:
       - org.springframework.boot.actuate.autoconfigure.endpoint.jackson.Jackson2EndpointAutoConfiguration
 
 management:
+  simple:
+    metrics:
+      export:
+        # Modules decide on these metrics: with every other export off, they are still measured.
+        enabled: true
   server:
     port: 8081
   endpoints:

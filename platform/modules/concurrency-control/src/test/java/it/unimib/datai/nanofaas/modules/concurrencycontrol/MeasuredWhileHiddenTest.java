@@ -62,6 +62,23 @@ class MeasuredWhileHiddenTest {
         }
     }
 
+    @Nested
+    @DirtiesContext
+    @AutoConfigureWebTestClient
+    @SpringBootTest(classes = ControlPlaneApplication.class,
+            webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+            properties = {
+                    "management.defaults.metrics.export.enabled=false",
+                    "nanofaas.registry.path=build/test-measured-without-exports-functions.json"
+            })
+    class WithEveryExportOff extends Calls {
+        @Test
+        void theGovernorStillSeesTheLatencyOfACall() throws Exception {
+            assertThat(prometheus.getIfAvailable()).isNull();
+            theLatencyOfACallIsRead();
+        }
+    }
+
     abstract static class Calls {
         @Autowired
         private WebTestClient client;
