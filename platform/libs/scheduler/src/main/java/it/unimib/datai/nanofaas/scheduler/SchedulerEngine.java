@@ -714,6 +714,23 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
         }
     }
 
+    private void notifyExpired(List<PendingEntry> expired, Claim claim) {
+        if (expired.isEmpty()) {
+            return;
+        }
+        try {
+            notifyRetired(expired, "EXPIRED", dispatch::expired);
+        } catch (RuntimeException | Error failure) {
+            // carry() will never see this provisional claim. Restore it for the next pass.
+            if (claim != null) {
+                synchronized (gate) {
+                    abortClaim(claim);
+                }
+            }
+            throw failure;
+        }
+    }
+
     /**
      * @return how long the worker may park afterwards, in milliseconds; 0 when the pass did work
      *         and should be followed immediately by another.
@@ -721,7 +738,7 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
     private long pass() {
         Instant now = clock.instant();
         List<PendingEntry> expired = List.of();
-        Claim claim = null;
+        Claim claim;
         int promoted;
         try {
             synchronized (gate) {
@@ -731,22 +748,16 @@ public final class SchedulerEngine implements AutoCloseable, SchedulerControl {
                 // selection does not check deadlines, so it waits for them to be reaped (#291).
                 claim = expiredBacklog(now) ? null : selectAndClaim(now);
             }
-        } finally {
+        } catch (RuntimeException | Error failure) {
             // Even a failing promotion must deliver the expiries already removed from the store.
-            if (!expired.isEmpty()) {
-                try {
-                    notifyRetired(expired, "EXPIRED", dispatch::expired);
-                } catch (RuntimeException | Error failure) {
-                    // carry() will never see this provisional claim. Restore it for the next pass.
-                    if (claim != null) {
-                        synchronized (gate) {
-                            abortClaim(claim);
-                        }
-                    }
-                    throw failure;
-                }
+            try {
+                notifyExpired(expired, null);
+            } catch (RuntimeException | Error later) {
+                failure.addSuppressed(later);
             }
+            throw failure;
         }
+        notifyExpired(expired, claim);
         long budgetMs;
         if (claim == null) {
             budgetMs = expired.isEmpty() && promoted == 0 ? idleBudgetMs() : 0L;

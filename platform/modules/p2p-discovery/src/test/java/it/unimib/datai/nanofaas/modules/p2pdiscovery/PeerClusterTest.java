@@ -1,6 +1,8 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
 import it.unimib.datai.nanofaas.modules.p2pdiscovery.PeerCluster.MemberEvent;
+import io.netty.channel.EventLoopGroup;
+import io.scalecube.cluster.Cluster;
 import io.scalecube.cluster.transport.api.Message;
 import io.scalecube.cluster.transport.api.Transport;
 import io.scalecube.cluster.transport.api.TransportConfig;
@@ -14,9 +16,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class PeerClusterTest {
     private final List<PeerCluster> started = new ArrayList<>();
@@ -42,6 +49,28 @@ class PeerClusterTest {
             assertThat(a.members()).extracting(MemberEvent::id).containsExactlyInAnyOrder("b", "c");
             assertThat(c.members()).extracting(MemberEvent::id).containsExactlyInAnyOrder("a", "b");
         });
+    }
+
+    @Test
+    void closeReportsTheFirstFailureAndForgetsTheTransport() throws Exception {
+        PeerCluster c = new PeerCluster("a", 0, "127.0.0.1", List.of());
+        Cluster failing = mock(Cluster.class);
+        when(failing.onShutdown()).thenReturn(Mono.error(new IllegalStateException("shutdown")));
+        reference(c, "cluster").set(failing);
+        reference(c, "serverLoops").set(mock(EventLoopGroup.class, RETURNS_DEEP_STUBS)); // never terminates
+        reference(c, "transport").set(mock(Transport.class));
+
+        assertThatThrownBy(c::close).hasMessage("shutdown").satisfies(failure ->
+                assertThat(failure.getSuppressed()).extracting(Throwable::getMessage)
+                        .contains("p2p transport loops did not terminate"));
+        assertThat(reference(c, "transport").get()).isNull();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static AtomicReference<Object> reference(PeerCluster cluster, String field) throws Exception {
+        var declared = PeerCluster.class.getDeclaredField(field);
+        declared.setAccessible(true);
+        return (AtomicReference<Object>) declared.get(cluster);
     }
 
     @Test

@@ -129,8 +129,8 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
 
     private final AuctionCodec codec = new AuctionCodec();
     private final Scheduler scheduler = Schedulers.newBoundedElastic(1, 1, "one-shot-actuation");
-    private volatile PeerSubscription subscription;
-    private volatile PeerSubscription logicalSubscription;
+    private PeerSubscription subscription;
+    private PeerSubscription logicalSubscription;
     private volatile boolean running;
     private volatile long lifecycle;
 

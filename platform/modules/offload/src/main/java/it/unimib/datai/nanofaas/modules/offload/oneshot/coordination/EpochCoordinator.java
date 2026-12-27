@@ -80,8 +80,8 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     private final AtomicLong lastEpoch = new AtomicLong(-1);
     private final Scheduler scheduler;
     private volatile long lifecycle;
-    private volatile PeerSubscription logicalSubscription;
-    private volatile PeerSubscription subscription;
+    private PeerSubscription logicalSubscription;
+    private PeerSubscription subscription;
     private volatile boolean running;
 
     public EpochCoordinator(

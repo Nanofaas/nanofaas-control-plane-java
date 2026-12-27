@@ -16,16 +16,13 @@ public final class MetadataOptions {
 
         Map<String, String> metadata = new LinkedHashMap<>();
         for (String entry : entries) {
-            int separator = entry == null ? -1 : entry.indexOf('=');
-            if (separator <= 0 || entry.substring(0, separator).isBlank()) {
+            String[] pair = entry == null ? new String[0] : entry.split("=", 2);
+            if (pair.length < 2 || pair[0].isBlank()) {
                 throw new IllegalArgumentException("Metadata must use KEY=VALUE with a non-empty key: " + entry);
             }
-            String key = entry.substring(0, separator);
-            String value = entry.substring(separator + 1);
-            if (metadata.containsKey(key)) {
-                throw new IllegalArgumentException("Metadata key is repeated: " + key);
+            if (metadata.putIfAbsent(pair[0], pair[1]) != null) {
+                throw new IllegalArgumentException("Metadata key is repeated: " + pair[0]);
             }
-            metadata.put(key, value);
         }
         return metadata;
     }

@@ -61,6 +61,34 @@ class ManagedReplicaPoolTest {
         }
     }
 
+    @Test void anInterruptedWaitLeavesItsThreadInterrupted() throws Exception {
+        var runtime = new LaggingRelease();
+        var last = new AtomicReference<Thread>();
+        var endedInterrupted = new ConcurrentHashMap<Thread, Boolean>();
+        Executor executor = task -> {
+            var thread = Thread.ofVirtual().unstarted(() -> {
+                task.run();
+                endedInterrupted.put(Thread.currentThread(), Thread.currentThread().isInterrupted());
+            });
+            last.set(thread);
+            thread.start();
+        };
+        try (var pool = pool(executor, runtime)) {
+            pool.enablePhysicalSlots(); pool.updateBackends(List.of("http://a"));
+            var stuck = pool.acquire("stuck", "1");
+            assertThat(stuck.markDispatched()).isTrue();
+            stuck.close();
+
+            var ready = pool.acquire("waiting", "1").ready().toCompletableFuture();
+            var waiter = last.get();
+            waiter.interrupt();
+
+            assertThatThrownBy(() -> ready.get(2, TimeUnit.SECONDS)).hasCauseInstanceOf(InterruptedException.class);
+            assertThat(waiter.join(Duration.ofSeconds(2))).isTrue();
+            assertThat(endedInterrupted).containsEntry(waiter, true);
+        }
+    }
+
     @Test void aReplicaStillRunningItsInvocationIsNotWaitedFor() {
         var runtime = new LaggingRelease();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var pool = pool(executor, runtime)) {

@@ -115,6 +115,9 @@ public final class ManagedReplicaPool implements ManagedReplicaSet {
                 pending.readiness.completeExceptionally(releaseWait
                         ? new RejectedExecutionException("No admissible managed replica", noneFreed)
                         : noneFreed);
+            } catch (InterruptedException interrupted) {
+                pending.readiness.completeExceptionally(interrupted);
+                Thread.currentThread().interrupt();
             } catch (Exception failure) {
                 pending.readiness.completeExceptionally(failure);
             }

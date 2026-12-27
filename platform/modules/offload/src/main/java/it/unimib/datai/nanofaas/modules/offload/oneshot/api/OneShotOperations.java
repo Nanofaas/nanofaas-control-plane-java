@@ -172,7 +172,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                 t.setDaemon(true);
                 return t;
             });
-    private volatile ScheduledFuture<?> tickTask;
+    private ScheduledFuture<?> tickTask;
     private volatile boolean running;
     private volatile String lastState = "UNCONFIGURED";
 

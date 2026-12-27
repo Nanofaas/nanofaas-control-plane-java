@@ -71,11 +71,7 @@ final class ExecutorBackedInvocationEnqueuer implements RetryScheduler, Function
     private boolean live(InvocationTask task, FunctionGeneration generation) {
         if (generation == null || !generation.equals(capacity.activeGeneration(task.functionName()))) return false;
         ExecutionRecord record = executions.getOrNull(task.executionId());
-        if (record == null) return false;
-        synchronized (record) {
-            return !record.isTerminal() && record.task().attempt() == task.attempt()
-                    && generation.equals(record.currentGeneration());
-        }
+        return record != null && record.isAt(task.attempt(), generation);
     }
 
     private boolean arm(RetryJob job, boolean initial) {

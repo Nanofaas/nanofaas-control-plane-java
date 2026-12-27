@@ -120,11 +120,8 @@ public final class EngineInvocationEnqueuer implements InvocationEnqueuer, Retry
     @SuppressWarnings("ReferenceEquality") // The record identity must survive publication.
     private boolean retryIsLive(ExecutionRecord record, InvocationTask task, FunctionGeneration generation) {
         if (generation == null || !generation.equals(capacityRegistry.activeGeneration(task.functionName()))) return false;
-        if (record == null || executions.getOrNull(task.executionId()) != record) return false;
-        synchronized (record) {
-            return !record.isTerminal() && record.task().attempt() == task.attempt()
-                    && generation.equals(record.currentGeneration());
-        }
+        return record != null && executions.getOrNull(task.executionId()) == record
+                && record.isAt(task.attempt(), generation);
     }
 
     @Override

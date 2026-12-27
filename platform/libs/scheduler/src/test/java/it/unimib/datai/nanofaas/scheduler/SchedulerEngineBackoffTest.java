@@ -268,6 +268,18 @@ class SchedulerEngineBackoffTest {
     }
 
     @Test
+    void aFailedExpiryDoesNotHideThePromotionFailure() {
+        admit(1, NOW, NOW.plusSeconds(1));
+        SchedulingTicket delayed = admit(2, NOW.plusSeconds(1), null);
+        doThrow(new IllegalStateException("promotion")).when(index).add(delayed);
+        doThrow(new IllegalStateException("expiry")).when(dispatch).expired(any());
+        clockNow.set(NOW.plusSeconds(1));
+
+        assertThatThrownBy(engine::tick).hasMessage("promotion").satisfies(failure ->
+                assertThat(failure.getSuppressed()).extracting(Throwable::getMessage).containsExactly("expiry"));
+    }
+
+    @Test
     void failedAdmissionReleasesReservationWithoutLifecycleCallout() {
         SchedulingTicket ticket = new SchedulingTicket(new TicketId("failure", 2), GENERATION,
                 1, NOW, NOW, null);
