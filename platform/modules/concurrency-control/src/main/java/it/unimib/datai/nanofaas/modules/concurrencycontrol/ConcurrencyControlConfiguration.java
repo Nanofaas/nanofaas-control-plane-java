@@ -50,7 +50,8 @@ public class ConcurrencyControlConfiguration {
     /** The governor steers on the count and total of these timers. */
     @Bean
     static MetricReader concurrencyControlReads() {
-        return () -> Set.of("function_latency_ms", "function_e2e_latency_ms");
+        return () -> Set.of("function_latency_ms_seconds_count", "function_latency_ms_seconds_sum",
+                "function_e2e_latency_ms_seconds_count", "function_e2e_latency_ms_seconds_sum");
     }
 
     @Bean

@@ -173,14 +173,14 @@ class MetricHistoryConfigurationTest {
     void functionsAreMeasuredOnlyForAReader(MetricLevel profile, boolean exposed, String keep, String shown,
                                             boolean measured) {
         Map<String, Boolean> enable = shown.isEmpty() ? Map.of() : Map.of(shown, true);
-        var selection = new MetricSelection(profile, enable, List.of(FunctionUsageProducer.declarations()), List.of());
+        var selection = new MetricSelection(profile, enable, List.of(FunctionUsageProducer.declarations()));
         assertThat(MetricHistoryConfiguration.usageHasReaders(selection, exposed, Set.of(keep))).isEqualTo(measured);
     }
 
     @Test
     void hidingAllSixMetricsStopsTheReadings() {
         var hidden = FunctionUsageProducer.NAMES.stream().collect(Collectors.toMap(name -> name, _ -> false));
-        var selection = new MetricSelection(MetricLevel.SOAK, hidden, List.of(FunctionUsageProducer.declarations()), List.of());
+        var selection = new MetricSelection(MetricLevel.SOAK, hidden, List.of(FunctionUsageProducer.declarations()));
         assertThat(MetricHistoryConfiguration.usageHasReaders(selection, true, Set.of())).isFalse();
     }
 

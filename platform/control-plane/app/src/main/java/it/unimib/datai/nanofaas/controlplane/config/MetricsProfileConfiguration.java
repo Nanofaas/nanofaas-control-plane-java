@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 
+import java.util.HashSet;
 import java.util.Locale;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
@@ -37,9 +38,8 @@ class MetricsProfileConfiguration {
     /** Spring's filter is left no setting to apply: it would stop recording what a module reads. */
     @Bean
     MetricSelection metricSelection(MetricLevel profile, MetricsProperties properties,
-                                    ObjectProvider<MetricProducer> producers, ObjectProvider<MetricReader> readers) {
-        var selection = new MetricSelection(profile, properties.getEnable(),
-                producers.stream().toList(), readers.stream().toList());
+                                    ObjectProvider<MetricProducer> producers) {
+        var selection = new MetricSelection(profile, properties.getEnable(), producers.stream().toList());
         properties.getEnable().clear();
         return selection;
     }
@@ -47,8 +47,11 @@ class MetricsProfileConfiguration {
     /** Takes the place of Spring's registry, and answers before Spring's own filters, which are at 0. */
     @Bean
     @Order(-1)
-    PrometheusExport prometheusExport(MetricSelection selection, MetricHistoryProperties history) {
-        return new PrometheusExport(selection, history.keep());
+    PrometheusExport prometheusExport(MetricSelection selection, MetricHistoryProperties history,
+                                      ObjectProvider<MetricReader> readers) {
+        var read = new HashSet<>(history.keep());
+        readers.forEach(reader -> read.addAll(reader.current()));
+        return new PrometheusExport(selection, read);
     }
 
     /** Names and groups the libraries publish on their own. */

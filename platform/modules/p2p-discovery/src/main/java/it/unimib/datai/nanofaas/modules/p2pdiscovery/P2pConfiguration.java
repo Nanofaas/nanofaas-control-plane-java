@@ -37,7 +37,7 @@ public class P2pConfiguration {
     /** What a node tells its peers about its own load. */
     @Bean
     static MetricReader nodeInformationReads() {
-        return () -> Set.of("system.cpu.usage", "process.cpu.usage", "jvm.memory.used", "jvm.memory.max");
+        return () -> Set.of("system_cpu_usage", "process_cpu_usage", "jvm_memory_used_bytes", "jvm_memory_max_bytes");
     }
 
     @Bean

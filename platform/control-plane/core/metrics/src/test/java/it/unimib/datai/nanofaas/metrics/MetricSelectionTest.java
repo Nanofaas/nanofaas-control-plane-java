@@ -3,7 +3,6 @@ package it.unimib.datai.nanofaas.metrics;
 import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import it.unimib.datai.nanofaas.metricsapi.MetricLevel;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
-import it.unimib.datai.nanofaas.metricsapi.MetricReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -11,7 +10,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
@@ -89,19 +87,10 @@ class MetricSelectionTest {
     }
 
     @Test
-    void aReaderAsksByName() {
-        MetricReader reader = () -> Set.of("target");
-        MetricSelection selection = new MetricSelection(BASIC, Map.of(), List.of(PRODUCER), List.of(reader));
-
-        assertThat(selection.asked("target")).isTrue();
-        assertThat(selection.asked("calls_total")).isFalse();
-    }
-
-    @Test
     void twoProducersMayAgreeOnTheSameMetric() {
         MetricProducer other = () -> List.of(MetricDeclaration.of("calls_total", BASIC));
 
-        assertThat(new MetricSelection(BASIC, Map.of(), List.of(PRODUCER, other), List.of())
+        assertThat(new MetricSelection(BASIC, Map.of(), List.of(PRODUCER, other))
                 .shown("calls_total", false)).isTrue();
     }
 
@@ -110,11 +99,11 @@ class MetricSelectionTest {
         MetricProducer other = () -> List.of(MetricDeclaration.of("calls_total", ADVANCED));
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new MetricSelection(BASIC, Map.of(), List.of(PRODUCER, other), List.of()))
+                .isThrownBy(() -> new MetricSelection(BASIC, Map.of(), List.of(PRODUCER, other)))
                 .withMessageContainingAll("calls_total", "BASIC", "ADVANCED");
     }
 
     private static MetricSelection selection(MetricLevel profile, Map<String, Boolean> enable) {
-        return new MetricSelection(profile, enable, List.of(PRODUCER), List.of());
+        return new MetricSelection(profile, enable, List.of(PRODUCER));
     }
 }

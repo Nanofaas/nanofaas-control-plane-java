@@ -223,7 +223,7 @@ class MetricsProfileConfigurationTest {
     }
 
     private static PrometheusExport export(MetricLevel profile) {
-        return new PrometheusExport(new MetricSelection(profile, Map.of(), List.of(DECLARED), List.of()), Set.of());
+        return new PrometheusExport(new MetricSelection(profile, Map.of(), List.of(DECLARED)), Set.of());
     }
 
     private static SimpleMeterRegistry registryFor(MetricLevel profile) {
