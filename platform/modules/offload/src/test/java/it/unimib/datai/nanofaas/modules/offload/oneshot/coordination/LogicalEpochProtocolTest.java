@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.coordination;
 
 import it.unimib.datai.nanofaas.p2papi.*;
-import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.OneShotAuctionEngine;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -182,7 +181,7 @@ class LogicalEpochProtocolTest {
     private static EpochCoordinator node(Link link, EpochInput.Factory input, java.util.function.Supplier<Instant> wall,
                                          java.util.function.LongSupplier nano) {
         var health = new ClockHealth(Duration.ofMillis(100), Duration.ofSeconds(10), wall);
-        return new EpochCoordinator(link, input, EpochProtocolTest.settings(10), health, wall, OneShotAuctionEngine.Options.base(), true, nano);
+        return new EpochCoordinator(link, input, EpochProtocolTest.settings(10), new EpochClock(wall, health::healthy, nano));
     }
 
     private static final class Link implements PeerTransport {

@@ -62,7 +62,7 @@ class LogicalAllocationTransitionTest {
             });
             actuator = new ReplicaPlanActuator(control, () -> List.of(ReplicaPlanActuatorTest.registered("f", 1),
                     ReplicaPlanActuatorTest.registered("g", 1)), ReplicaPlanActuatorTest.peers("a"),
-                    () -> LABEL.plus(Duration.ofDays(500)), () -> healthyClock, Duration.ofSeconds(2), Duration.ofSeconds(1));
+                    new EpochClock(() -> LABEL.plus(Duration.ofDays(500)), () -> healthyClock), Duration.ofSeconds(2), Duration.ofSeconds(1));
             actuator.start();
         }
         EpochOutcome outcome(long epoch, double f, double g) {

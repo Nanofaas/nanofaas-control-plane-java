@@ -10,8 +10,6 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import java.util.function.Supplier;
-import java.util.function.LongSupplier;
 
 /** Quasi-synchronous, phase-barrier protocol. Missing closures never imply convergence. */
 public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
@@ -19,6 +17,9 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     public static final String LOGICAL_TOPIC = "nanofaas.oneshot.v2";
 
     private record Key(String peer, int round, AuctionCodec.Phase phase) {}
+
+    /** The epoch somebody asked for; without a timing (V1) it follows the wall clock. */
+    private record Request(long epoch, Instant startsAt, Instant endsAt, EpochTiming timing) {}
 
     private static final class Run {
         final PeerEndpoint local;
@@ -28,7 +29,9 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         final Instant from;
         final Instant until;
         final long started;
-        EpochTiming timing;
+        final EpochTiming timing;
+        final EpochInput input;
+        final EpochSettings settings;
         final ArrayBlockingQueue<AuctionCodec.Batch> inbox;
         final Semaphore pending;
         final Map<Key, String> accepted = new ConcurrentHashMap<>();
@@ -40,39 +43,47 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         volatile int round;
         AuctionSnapshot fallbackSnapshot;
         SellerLedger ledger;
-        EpochInput input;
-        EpochSettings settings;
 
         Run(
                 PeerEndpoint local,
                 Map<String, PeerEndpoint> peers,
-                long epoch,
-                Instant from,
-                Instant until,
+                Request request,
+                EpochInput input,
+                EpochSettings settings,
                 long started,
-                long deadline,
-                int bound) {
+                long deadline) {
             this.local = local;
             this.peers = Map.copyOf(peers);
-            this.epoch = epoch;
-            this.from = from;
-            this.until = until;
+            epoch = request.epoch();
+            from = request.startsAt();
+            until = request.endsAt();
+            timing = request.timing();
+            this.input = input;
+            this.settings = settings;
             this.started = started;
             this.deadline = deadline;
-            inbox = new ArrayBlockingQueue<>(bound);
-            pending = new Semaphore(bound);
+            inbox = new ArrayBlockingQueue<>(settings.queueCapacity());
+            pending = new Semaphore(settings.queueCapacity());
+        }
+
+        String sessionId() {
+            return timing == null ? null : timing.sessionId();
+        }
+
+        void cancel() {
+            cancelled = true;
+            var current = exchange.get();
+            if (current != null) current.cancel(true);
         }
     }
 
     private final boolean enabled;
-    private final LongSupplier nanos;
+    private final EpochClock clock;
     private final Object initiation = new Object();
     private String logicalSession;
     private final PeerTransport transport;
     private final EpochInput.Factory inputs;
     private final EpochSettings settings;
-    private final ClockHealth clockHealth;
-    private final Supplier<Instant> now;
     private final AuctionCodec codec = new AuctionCodec();
     private final OneShotAuctionEngine.Options options;
     private final AtomicReference<Run> active = new AtomicReference<>();
@@ -88,69 +99,22 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             PeerTransport transport,
             EpochInput.Factory inputs,
             EpochSettings settings,
-            ClockHealth health) {
-        this(
-                transport,
-                inputs,
-                settings,
-                health,
-                Instant::now,
-                OneShotAuctionEngine.Options.base());
+            EpochClock clock) {
+        this(transport, inputs, settings, clock, OneShotAuctionEngine.Options.base(), true);
     }
 
     public EpochCoordinator(
             PeerTransport transport,
             EpochInput.Factory inputs,
             EpochSettings settings,
-            ClockHealth health,
-            boolean enabled) {
-        this(
-                transport,
-                inputs,
-                settings,
-                health,
-                Instant::now,
-                OneShotAuctionEngine.Options.base(),
-                enabled);
-    }
-
-    public EpochCoordinator(
-            PeerTransport transport,
-            EpochInput.Factory inputs,
-            EpochSettings settings,
-            ClockHealth health,
-            Supplier<Instant> now,
-            OneShotAuctionEngine.Options options) {
-        this(transport, inputs, settings, health, now, options, true);
-    }
-
-    public EpochCoordinator(
-            PeerTransport transport,
-            EpochInput.Factory inputs,
-            EpochSettings settings,
-            ClockHealth health,
-            Supplier<Instant> now,
+            EpochClock clock,
             OneShotAuctionEngine.Options options,
             boolean enabled) {
-        this(transport, inputs, settings, health, now, options, enabled, System::nanoTime);
-    }
-
-    public EpochCoordinator(
-            PeerTransport transport,
-            EpochInput.Factory inputs,
-            EpochSettings settings,
-            ClockHealth health,
-            Supplier<Instant> now,
-            OneShotAuctionEngine.Options options,
-            boolean enabled,
-            LongSupplier nanos) {
         this.enabled = enabled;
-        this.nanos = Objects.requireNonNull(nanos);
+        this.clock = Objects.requireNonNull(clock);
         this.transport = transport;
         this.inputs = inputs;
         this.settings = settings;
-        clockHealth = health;
-        this.now = now;
         this.options = options;
         scheduler = Schedulers.newBoundedElastic(1, 1, "one-shot-control");
     }
@@ -189,11 +153,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         lifecycle++;
         lastClosed.set(null);
         var run = active.get();
-        if (run != null) {
-            run.cancelled = true;
-            var exchange = run.exchange.get();
-            if (exchange != null) exchange.cancel(true);
-        }
+        if (run != null) run.cancel();
         if (subscription != null) {
             subscription.close();
             subscription = null;
@@ -221,7 +181,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     }
 
     public boolean clockHealthy() {
-        return clockHealth.healthy();
+        return clock.healthy();
     }
 
     public long lastPreparedEpoch() {
@@ -229,7 +189,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     }
 
     public Mono<EpochOutcome> prepare(long epoch, Instant startsAt, Instant endsAt) {
-        return Mono.defer(() -> begin(epoch, startsAt, endsAt, null));
+        return Mono.defer(() -> begin(new Request(epoch, startsAt, endsAt, null)));
     }
 
     public Mono<EpochOutcome> prepareLogical(
@@ -241,35 +201,39 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         return Mono.defer(() -> {
             EpochTiming timing;
             try {
-                timing = EpochTiming.capture(sessionId, startsAt, endsAt, activationDelay, nanos);
+                timing =
+                        EpochTiming.capture(
+                                sessionId, startsAt, endsAt, activationDelay, clock.ticks());
             } catch (IllegalArgumentException invalid) {
-                return Mono.just(failure(epoch, nanos.getAsLong(), invalid.getMessage()));
+                return Mono.just(failure(epoch, clock.nanos(), invalid.getMessage()));
             }
-            return begin(epoch, startsAt, endsAt, timing);
+            return begin(new Request(epoch, startsAt, endsAt, timing));
         });
     }
 
     /** The operational layer captures timing before pinning profiles and forecasts. */
     public Mono<EpochOutcome> prepareLogical(long epoch, EpochTiming timing) {
         Objects.requireNonNull(timing);
-        return Mono.defer(() -> begin(epoch, timing.startsAt(), timing.endsAt(), timing));
+        return Mono.defer(
+                () -> begin(new Request(epoch, timing.startsAt(), timing.endsAt(), timing)));
     }
 
-    private Mono<EpochOutcome> begin(
-            long epoch, Instant startsAt, Instant endsAt, EpochTiming timing) {
+    private Mono<EpochOutcome> begin(Request request) {
         synchronized (initiation) {
-            long started = timing == null ? nanos.getAsLong() : timing.startedNanos();
+            long epoch = request.epoch();
+            var timing = request.timing();
+            long started = timing == null ? clock.nanos() : timing.startedNanos();
             long token = lifecycle;
-            String refusal = refusal(epoch, startsAt, endsAt, timing);
+            String refusal = refusal(request);
             if (refusal != null) return Mono.just(failure(epoch, started, refusal));
             var local = transport.localEndpoint().orElse(null);
             if (local == null)
                 return Mono.just(failure(epoch, started, "local P2P endpoint unavailable"));
-            if (timing == null && !now.get().isBefore(startsAt))
+            if (timing == null && !clock.now().isBefore(request.startsAt()))
                 return Mono.just(failure(epoch, started, "preparation must precede epoch start"));
             EpochInput frozen;
             try {
-                frozen = inputs.freeze(epoch, startsAt, endsAt);
+                frozen = inputs.freeze(epoch, request.startsAt(), request.endsAt());
             } catch (RuntimeException error) {
                 return Mono.just(
                         failure(epoch, started, "input freeze failed: " + error.getMessage()));
@@ -277,13 +241,13 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             if (!running || token != lifecycle)
                 return Mono.just(
                         failure(epoch, started, "coordinator stopped during input freeze"));
-            var selected = frozen.negotiation() == null ? settings : frozen.negotiation();
-            if (!affordable(selected, startsAt, endsAt, timing))
+            var selected = Objects.requireNonNullElse(frozen.negotiation(), settings);
+            if (!affordable(selected, request))
                 return Mono.just(failure(epoch, started, "auction budget too large for period"));
-            long afterFreeze = nanos.getAsLong();
+            long afterFreeze = clock.nanos();
             long untilStart =
                     timing == null
-                            ? Duration.between(now.get(), startsAt).toNanos()
+                            ? Duration.between(clock.now(), request.startsAt()).toNanos()
                             : timing.activationDeadline() - afterFreeze;
             if (untilStart <= 0)
                 return Mono.just(
@@ -291,7 +255,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                                 epoch,
                                 EpochOutcome.Status.DEADLINE,
                                 null,
-                                nanos.getAsLong() - started,
+                                clock.nanos() - started,
                                 0,
                                 0,
                                 "epoch started during input freeze"));
@@ -301,32 +265,20 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 return Mono.just(failure(epoch, started, "peer bound exceeded"));
             // V1: the time left until the start is measured after the freeze, so it counts from
             // there.
-            var run =
-                    new Run(
-                            local,
-                            peers,
-                            epoch,
-                            startsAt,
-                            endsAt,
-                            started,
-                            timing == null
-                                    ? Math.min(
-                                            started + selected.auctionBudget().toNanos(),
-                                            afterFreeze + untilStart)
-                                    : timing.auctionDeadline(selected.auctionBudget()),
-                            selected.queueCapacity());
-            run.input = frozen;
-            run.settings = selected;
-            run.timing = timing;
+            long deadline =
+                    timing == null
+                            ? Math.min(
+                                    started + selected.auctionBudget().toNanos(),
+                                    afterFreeze + untilStart)
+                            : timing.auctionDeadline(selected.auctionBudget());
+            var run = new Run(local, peers, request, frozen, selected, started, deadline);
             String conflict = install(run, token);
             if (conflict != null) return Mono.just(failure(epoch, started, conflict));
             return Mono.using(
                     () -> run,
                     current -> Mono.fromCallable(() -> execute(current)).subscribeOn(scheduler),
                     current -> {
-                        current.cancelled = true;
-                        var exchange = current.exchange.get();
-                        if (exchange != null) exchange.cancel(true);
+                        current.cancel();
                         active.compareAndSet(current, null);
                     },
                     true);
@@ -334,8 +286,9 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     }
 
     /** Why the epoch cannot begin, before anything of it is read; null when it can. */
-    private String refusal(long epoch, Instant startsAt, Instant endsAt, EpochTiming timing) {
-        if (active.get() != null || epoch <= lastEpoch.get())
+    private String refusal(Request request) {
+        var timing = request.timing();
+        if (active.get() != null || request.epoch() <= lastEpoch.get())
             return "negotiation active or epoch is not monotonic";
         String session = timing == null ? null : timing.sessionId();
         // A session begins only on a coordinator that has not run any epoch.
@@ -343,20 +296,20 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         if (!Objects.equals(logicalSession, session) && !opensSession)
             return "session or protocol cannot change within a coordinator lifetime";
         if (!running
-                || epoch < 0
-                || startsAt == null
-                || endsAt == null
-                || !startsAt.isBefore(endsAt)
-                || timing == null && !clockHealth.healthy())
+                || request.epoch() < 0
+                || request.startsAt() == null
+                || request.endsAt() == null
+                || !request.startsAt().isBefore(request.endsAt())
+                || timing == null && !clock.healthy())
             return "inactive coordinator, window or clock invalid";
         return null;
     }
 
-    private boolean affordable(
-            EpochSettings selected, Instant startsAt, Instant endsAt, EpochTiming timing) {
-        var period = Duration.between(startsAt, endsAt);
+    private boolean affordable(EpochSettings selected, Request request) {
+        var period = Duration.between(request.startsAt(), request.endsAt());
         return period.compareTo(Duration.ofDays(1)) <= 0
-                && (timing != null || !startsAt.isAfter(now.get().plus(Duration.ofDays(1))))
+                && (request.timing() != null
+                        || !request.startsAt().isAfter(clock.now().plus(Duration.ofDays(1))))
                 && selected.auctionBudget().toNanos()
                         <= period.toNanos() * selected.maxAuctionFraction();
     }
@@ -374,14 +327,14 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     private synchronized String install(Run run, long token) {
         if (!running || token != lifecycle) return "coordinator stopped during preparation";
         if (!active.compareAndSet(null, run)) return "negotiation already active";
-        if (run.timing != null) logicalSession = run.timing.sessionId();
+        if (run.timing != null) logicalSession = run.sessionId();
         lastEpoch.set(run.epoch);
         return null;
     }
 
     private EpochOutcome failure(long epoch, long started, String reason) {
         return new EpochOutcome(
-                epoch, EpochOutcome.Status.FAILED, null, nanos.getAsLong() - started, 0, 0, reason);
+                epoch, EpochOutcome.Status.FAILED, null, clock.nanos() - started, 0, 0, reason);
     }
 
     private byte[] receive(String sender, byte[] payload) {
@@ -418,7 +371,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         var run = active.get();
         if (run == null || run.epoch != batch.epoch()) run = lastClosed.get();
         if (run == null
-                || !Objects.equals(sessionId, run.timing == null ? null : run.timing.sessionId())
+                || !Objects.equals(sessionId, run.sessionId())
                 || sessionId != null && maxRounds != run.settings.maxRounds())
             return new byte[] {0};
         var peer = run.peers.get(sender);
@@ -432,25 +385,28 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 || !sameIncarnation(run)
                 || !windowOpen(run)) return new byte[] {0};
         synchronized (run) {
-            var key = new Key(sender, batch.round(), batch.phase());
-            String fingerprint = java.util.Base64.getEncoder().encodeToString(digest(payload));
-            var previous = run.accepted.get(key);
-            // A closed round may acknowledge an identical installed batch without applying it
-            // again.
-            if (previous != null) return new byte[] {(byte) (previous.equals(fingerprint) ? 1 : 0)};
-            if (run != active.get()
-                    || run.cancelled
-                    || run.closed
-                    || nanos.getAsLong() - run.deadline >= 0
-                    || batch.round() < run.round
-                    || batch.round() > run.round + 1) return new byte[] {0};
-            if (batch.phase() == AuctionCodec.Phase.HELLO) return new byte[] {1};
-            previous = run.accepted.putIfAbsent(key, fingerprint);
-            if (previous != null) return new byte[] {(byte) (previous.equals(fingerprint) ? 1 : 0)};
-            if (enqueue(run, batch)) return new byte[] {1};
-            run.accepted.remove(key, fingerprint);
-            return new byte[] {0};
+            return new byte[] {(byte) (accept(run, sender, payload, batch) ? 1 : 0)};
         }
+    }
+
+    /** Whether the batch counts as delivered. Called with the run locked. */
+    private boolean accept(Run run, String sender, byte[] payload, AuctionCodec.Batch batch) {
+        var key = new Key(sender, batch.round(), batch.phase());
+        String fingerprint = java.util.Base64.getEncoder().encodeToString(digest(payload));
+        var previous = run.accepted.get(key);
+        // A closed round may acknowledge an identical installed batch without applying it again.
+        if (previous != null) return previous.equals(fingerprint);
+        if (run != active.get()
+                || run.cancelled
+                || run.closed
+                || clock.nanos() - run.deadline >= 0
+                || batch.round() < run.round
+                || batch.round() > run.round + 1) return false;
+        if (batch.phase() == AuctionCodec.Phase.HELLO) return true;
+        run.accepted.put(key, fingerprint);
+        if (enqueue(run, batch)) return true;
+        run.accepted.remove(key);
+        return false;
     }
 
     private static boolean enqueue(Run run, AuctionCodec.Batch batch) {
@@ -479,18 +435,18 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     private void check(Run run) {
         if (run.cancelled || !running || Thread.currentThread().isInterrupted())
             throw new IllegalStateException("epoch stopped");
-        if (nanos.getAsLong() - run.deadline >= 0
+        if (clock.nanos() - run.deadline >= 0
                 || (run.timing == null
-                        ? !now.get().isBefore(run.from)
+                        ? !clock.now().isBefore(run.from)
                         : run.timing.expired(run.timing.activationDeadline())))
             throw new Deadline();
-        if (run.timing == null && !clockHealth.healthy() || !sameIncarnation(run))
+        if (run.timing == null && !clock.healthy() || !sameIncarnation(run))
             throw new IllegalStateException("clock or peer incarnation changed");
     }
 
     private boolean windowOpen(Run run) {
         return run.timing == null
-                ? clockHealth.healthy() && now.get().isBefore(run.from)
+                ? clock.healthy() && clock.now().isBefore(run.from)
                 : !run.timing.expired(run.timing.activationDeadline());
     }
 
@@ -511,9 +467,9 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         return new SolveLimits(
                 run.input.maxSolverStates(),
                 run.input.maxSolverBytes(),
-                nanos.getAsLong()
+                clock.nanos()
                         + Math.clamp(
-                                run.deadline - nanos.getAsLong(),
+                                run.deadline - clock.nanos(),
                                 0,
                                 run.settings.solverBudget().toNanos()));
     }
@@ -525,7 +481,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
             var input = run.input;
             validateInput(run, input);
             if (input.localFallback()) return localFallback(run);
-            var solver = new LocalReplicaSolver(nanos);
+            var solver = new LocalReplicaSolver(clock.ticks());
             var initial = solver.solve(input.problem(), limits(run));
             run.solverNanos.addAndGet(initial.durationNanos());
             if (initial.status() != LocalSolution.Status.OPTIMAL)
@@ -579,7 +535,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
         } catch (Exception failure) {
             return outcome(
                     run,
-                    nanos.getAsLong() - run.deadline >= 0
+                    clock.nanos() - run.deadline >= 0
                             ? EpochOutcome.Status.DEADLINE
                             : EpochOutcome.Status.FAILED,
                     rounds,
@@ -757,7 +713,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                 run.epoch,
                 status,
                 snapshot,
-                nanos.getAsLong() - run.started,
+                clock.nanos() - run.started,
                 run.solverNanos.get(),
                 rounds,
                 reason,
@@ -820,7 +776,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
     private Duration peerTimeout(Run run) {
         return Duration.ofNanos(
                 Math.clamp(
-                        run.deadline - nanos.getAsLong(), 1, run.settings.peerTimeout().toNanos()));
+                        run.deadline - clock.nanos(), 1, run.settings.peerTimeout().toNanos()));
     }
 
     private void exchange(
@@ -868,7 +824,7 @@ public final class EpochCoordinator implements SmartLifecycle, AutoCloseable {
                         .toFuture();
         run.exchange.set(request);
         try {
-            request.get(Math.max(1, run.deadline - nanos.getAsLong()), TimeUnit.NANOSECONDS);
+            request.get(Math.max(1, run.deadline - clock.nanos()), TimeUnit.NANOSECONDS);
         } finally {
             run.exchange.compareAndSet(request, null);
             if (!request.isDone()) request.cancel(true);

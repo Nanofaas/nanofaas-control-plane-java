@@ -43,7 +43,7 @@ class ReadinessObservationTest {
                 EpochTiming.capture("session", label, label.plusSeconds(300), Duration.ofSeconds(5), nano::get));
         try (var actuator = new ReplicaPlanActuator(control,
                 () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)), peers,
-                () -> label, () -> false, Duration.ofSeconds(10), Duration.ofSeconds(1))) {
+                new EpochClock(() -> label, () -> false), Duration.ofSeconds(10), Duration.ofSeconds(1))) {
             actuator.start();
             assertThat(actuator.prepare(outcome, Duration.ofSeconds(10), Duration.ofSeconds(5)).block().status()).isEqualTo(PlanActivation.Status.NEGOTIATED);
             var result = actuator.activate("session", 1).block(Duration.ofSeconds(3));

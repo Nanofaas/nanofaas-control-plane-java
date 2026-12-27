@@ -34,14 +34,13 @@ public final class EpochEventStore {
             long epoch, String state, boolean censored, long elapsed, Instant at) {
         if (epoch < 0 || elapsed < 0 || state == null || state.length() > 256 || at == null)
             throw new IllegalArgumentException("invalid event");
-        record("unbound", "unbound", epoch, 0, state, censored, elapsed, at);
+        record("unbound", "unbound", epoch, state, censored, elapsed, at);
     }
 
     public synchronized void record(
             String node,
             String incarnation,
             long epoch,
-            int round,
             String state,
             boolean censored,
             long elapsed,
@@ -54,7 +53,7 @@ public final class EpochEventStore {
                                 node,
                                 incarnation,
                                 epoch,
-                                round,
+                                0,
                                 "epoch",
                                 elapsed,
                                 at,

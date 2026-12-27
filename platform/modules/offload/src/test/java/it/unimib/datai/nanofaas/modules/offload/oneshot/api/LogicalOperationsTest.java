@@ -88,8 +88,8 @@ class LogicalOperationsTest {
                 return result(PlanActivation.Status.PREPARED);
             }));
             var clock=Clock.fixed(Instant.parse("2040-01-01T00:00:00Z"),ZoneOffset.UTC);
-            operations=new OneShotOperations(configs,profiles,inputs,coordinator,actuator,events,peers,
-                    new SimpleMeterRegistry(),true,clock,nano::get);
+            operations=new OneShotOperations(configs,profiles,inputs,coordinator,actuator,events,peers,new SimpleMeterRegistry(),
+                    new EpochClock(clock::instant,()->true,nano::get),true);
             operations.start();
             client=WebTestClient.bindToController(new OneShotController(operations,profiles,events,
                     new ClockHealth(Duration.ofMillis(10),Duration.ofSeconds(10),clock::instant))).build();

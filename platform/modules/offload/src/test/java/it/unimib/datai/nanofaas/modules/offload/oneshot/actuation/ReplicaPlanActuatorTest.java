@@ -24,7 +24,7 @@ class ReplicaPlanActuatorTest {
     @Test void fractionalContiguousPlansPrepareWithoutOverlap() {
         var now=new AtomicReference<>(Instant.parse("2026-10-04T10:00:00.000123456Z"));
         var from=now.get().plusSeconds(5);var period=Duration.ofSeconds(300).plusNanos(500_000);
-        try(var actuator=new ReplicaPlanActuator(control(3,2),()->List.of(registered("f",1)),peers("a"),now::get,()->true,Duration.ofSeconds(2),Duration.ofSeconds(1))) {
+        try(var actuator=new ReplicaPlanActuator(control(3,2),()->List.of(registered("f",1)),peers("a"),new EpochClock(now::get,()->true),Duration.ofSeconds(2),Duration.ofSeconds(1))) {
             actuator.start();
             var first=actuator.prepare(outcome("a",1,from,period,2,1)).block(Duration.ofSeconds(3));
             assertThat(first.status()).withFailMessage(first.reason()).isEqualTo(PlanActivation.Status.PREPARED);
@@ -37,7 +37,7 @@ class ReplicaPlanActuatorTest {
         var now = new AtomicReference<>(Instant.parse("2026-10-04T10:00:00Z"));
         var from = now.get().plusSeconds(5);
         try (var actuator = new ReplicaPlanActuator(control(3, 2), () -> List.of(registered("f", 1)),
-                peers("a"), now::get, () -> true, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                peers("a"), new EpochClock(now::get, () -> true), Duration.ofSeconds(2), Duration.ofSeconds(1))) {
             actuator.start();
             var second = actuator.prepare(outcome("a", 1, from, 2, 1)).flatMap(first -> {
                 assertThat(first.status()).withFailMessage(first.reason()).isEqualTo(PlanActivation.Status.PREPARED);
@@ -54,7 +54,7 @@ class ReplicaPlanActuatorTest {
         for (int[] c : new int[][]{{2, 1}, {1, 2}}) {
             var function = registered("f", c[0]).withLimits(new ResourceQuantity(null, c[1]));
             try (var actuator = new ReplicaPlanActuator(control(3, 2), () -> List.of(function), peers("a"),
-                    () -> from.minusSeconds(5), () -> true, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                    new EpochClock(() -> from.minusSeconds(5), () -> true), Duration.ofSeconds(2), Duration.ofSeconds(1))) {
                 actuator.start();
                 var activation = actuator.prepare(outcome("a", 1, from, 2, 1)).block(Duration.ofSeconds(3));
                 assertThat(activation.status()).withFailMessage(activation.reason())
@@ -95,7 +95,7 @@ class ReplicaPlanActuatorTest {
         when(control.generationOf(any())).thenReturn(lease.generation());when(control.supportsPhysicalReplicaControl(any())).thenReturn(true);
         when(control.setReplicas(any(ReplicaControlLease.class),any(),anyInt())).thenAnswer(a->{desired.set(a.getArgument(2));return true;});
         when(control.observeReplicaStatus(any())).thenAnswer(a->ReplicaObservation.fresh(new ReplicaStatus(desired.get(),Math.min(desired.get(),1)),now.get()));
-        try(var actuator=new ReplicaPlanActuator(control,()->List.of(registered("f",1)),peers("a"),now::get,()->true,Duration.ofSeconds(2),Duration.ofSeconds(1))) {
+        try(var actuator=new ReplicaPlanActuator(control,()->List.of(registered("f",1)),peers("a"),new EpochClock(now::get,()->true),Duration.ofSeconds(2),Duration.ofSeconds(1))) {
             actuator.start();var result=actuator.prepare(outcome("a",1,from,3,3)).block(Duration.ofSeconds(2));
             assertThat(result.status()).withFailMessage(result.reason()).isEqualTo(PlanActivation.Status.DEGRADED);
             assertThat(result.readyReplicas()).containsEntry("f",1);assertThat(result.plan().functions().get("f").localRate()).isEqualTo(1);
@@ -133,8 +133,8 @@ class ReplicaPlanActuatorTest {
         var now=new AtomicReference<>(Instant.parse("2026-10-04T10:00:00Z"));var from=now.get().plusSeconds(10);
         var network=new java.util.concurrent.ConcurrentHashMap<String,Wire>();var a=new Wire("a",network);var b=new Wire("b",network);
         var grant=new Assignment("grant-1","a","a-run","b","b-run","f","v",7,3,1,2,false);
-        try(var buyer=new ReplicaPlanActuator(control(3,2),()->List.of(registered("f",1)),a,now::get,()->true,Duration.ofSeconds(2),Duration.ofSeconds(1));
-            var seller=new ReplicaPlanActuator(control(7,1),()->List.of(registered("f",1)),b,now::get,()->true,Duration.ofSeconds(2),Duration.ofSeconds(1))) {
+        try(var buyer=new ReplicaPlanActuator(control(3,2),()->List.of(registered("f",1)),a,new EpochClock(now::get,()->true),Duration.ofSeconds(2),Duration.ofSeconds(1));
+            var seller=new ReplicaPlanActuator(control(7,1),()->List.of(registered("f",1)),b,new EpochClock(now::get,()->true),Duration.ofSeconds(2),Duration.ofSeconds(1))) {
             buyer.start();seller.start();
             var results=Mono.zip(buyer.prepare(assignedOutcome("a",from,grant)),seller.prepare(assignedOutcome("b",from,grant))).block(Duration.ofSeconds(3));
             assertThat(results.getT1().status()).withFailMessage(results.getT1().reason()).isEqualTo(PlanActivation.Status.DEGRADED);

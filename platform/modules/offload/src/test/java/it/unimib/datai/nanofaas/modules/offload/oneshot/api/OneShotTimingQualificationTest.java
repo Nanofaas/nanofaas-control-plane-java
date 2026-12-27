@@ -35,7 +35,8 @@ class OneShotTimingQualificationTest {
             when(actuator.ownedFunctions()).thenReturn(Set.of());
             when(coordinator.prepare(anyLong(),any(),any())).thenAnswer(inv->Mono.just(new EpochOutcome(inv.getArgument(0),EpochOutcome.Status.FIXED_ROUNDS_COMPLETED,null,10,5,1,"ok")));
             when(actuator.prepare(any(),any(),any())).thenReturn(Mono.just(activation(PlanActivation.Status.PREPARED)));
-            operations=new OneShotOperations(store,profiles,inputs,coordinator,actuator,events,peers,meters,true,clock);
+            operations=new OneShotOperations(store,profiles,inputs,coordinator,actuator,events,peers,meters,
+                    new EpochClock(clock::instant,()->true),true);
             operations.configure(0,config);operations.start();
         }
         void sample(long epoch) {

@@ -60,7 +60,7 @@ class FixedRoundTopologyTest {
                     base.identities().get("f").generation(), from, until), ForecastSnapshot.Status.AVAILABLE,
                     load, 1, "oracle", Instant.now()));
             return new EpochInput(problem, base.identities(), forecasts, 1);
-        }, EpochProtocolTest.settings(10), EpochProtocolTest.health())).toList();
+        }, EpochProtocolTest.settings(10), EpochProtocolTest.clock())).toList();
         try {
             nodes.forEach(EpochCoordinator::start);
             var from = Instant.now().plusSeconds(10);

@@ -18,7 +18,6 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import java.util.function.*;
 
 /** Sole replica writer. Uncertain preparation retains ownership and announced capacity until drain. */
 public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable {
@@ -60,8 +59,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
     private final ManagedReplicaControl control;
     private final FunctionCatalogView catalog;
     private final PeerTransport peers;
-    private final Supplier<Instant> now;
-    private final BooleanSupplier clockHealthy;
+    private final EpochClock clock;
     private final Duration preparationBudget;
     private final Duration drainGrace;
     private final String owner = "one-shot:" + UUID.randomUUID();
@@ -138,19 +136,17 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
             ManagedReplicaControl control,
             FunctionCatalogView catalog,
             PeerTransport peers,
-            Supplier<Instant> now,
-            BooleanSupplier clockHealthy,
+            EpochClock clock,
             Duration preparationBudget,
             Duration drainGrace) {
-        this(control, catalog, peers, now, clockHealthy, preparationBudget, drainGrace, true);
+        this(control, catalog, peers, clock, preparationBudget, drainGrace, true);
     }
 
     public ReplicaPlanActuator(
             ManagedReplicaControl control,
             FunctionCatalogView catalog,
             PeerTransport peers,
-            Supplier<Instant> now,
-            BooleanSupplier clockHealthy,
+            EpochClock clock,
             Duration preparationBudget,
             Duration drainGrace,
             boolean enabled) {
@@ -158,8 +154,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         this.control = control;
         this.catalog = catalog;
         this.peers = peers;
-        this.now = now;
-        this.clockHealthy = clockHealthy;
+        this.clock = clock;
         this.preparationBudget = preparationBudget;
         this.drainGrace = drainGrace;
         if (preparationBudget.isZero() || preparationBudget.isNegative() || drainGrace.isNegative())
@@ -242,7 +237,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                     : Optional.empty();
         if (logicalEpoch.get() != null) return Optional.empty();
         var next = pending.get();
-        var time = now.get();
+        var time = clock.now();
         if (next != null
                 && next.validAt(time)
                 && validOwnership(next)
@@ -267,7 +262,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
 
     private boolean validOwnership(ActiveRoutingPlan plan) {
         if (!running
-                || logicalEpoch.get() == null && !clockHealthy.getAsBoolean()
+                || logicalEpoch.get() == null && !clock.healthy()
                 || peers.localEndpoint()
                         .filter(e ->
                                 e.peerId().equals(plan.nodeId())
@@ -362,9 +357,9 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                 || outcome.snapshot().validFrom().isBefore(reservedUntil.get()))
             return Mono.just(failed("epoch windows overlap reserved commitments"));
         var waiting = pending.get();
-        if (waiting != null && now.get().isBefore(waiting.endsAt()))
+        if (waiting != null && clock.now().isBefore(waiting.endsAt()))
             return Mono.just(failed("a prepared plan already exists"));
-        long until = Duration.between(now.get(), outcome.snapshot().validFrom()).toNanos();
+        long until = Duration.between(clock.now(), outcome.snapshot().validFrom()).toNanos();
         var p =
                 new Preparation(
                         outcome,
@@ -402,7 +397,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                 outcome.snapshot().desiredReplicas(),
                 Map.of(),
                 "negotiated; explicit activation required",
-                now.get());
+                clock.now());
     }
 
     public Mono<PlanActivation> activate(String sessionId, long epoch) {
@@ -424,13 +419,13 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
 
     private boolean windowOpen(Preparation p) {
         return p.outcome.timing() == null
-                ? clockHealthy.getAsBoolean() && now.get().isBefore(p.snapshot.validFrom())
+                ? clock.healthy() && clock.now().isBefore(p.snapshot.validFrom())
                 : !p.outcome.timing().expired(p.outcome.timing().expiryDeadline());
     }
 
     private PlanActivation failed(String reason) {
         return new PlanActivation(
-                PlanActivation.Status.FAILED, null, Map.of(), Map.of(), reason, now.get());
+                PlanActivation.Status.FAILED, null, Map.of(), Map.of(), reason, clock.now());
     }
 
     private void validate(Preparation p) {
@@ -516,7 +511,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                     desired,
                     ready,
                     "ready subset; unacknowledged outbound goes to terminal cloud",
-                    now.get(),
+                    clock.now(),
                     diagnostics(p, plan));
         } catch (InterruptedException | RuntimeException failure) {
             if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -528,7 +523,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                     desired,
                     ready,
                     failure.getMessage(),
-                    now.get());
+                    clock.now());
         }
     }
 
@@ -536,7 +531,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         var targets = new HashMap<String, ManagedDeploymentTarget>();
         Duration ttl =
                 (p.outcome.timing() == null
-                                ? Duration.between(now.get(), p.snapshot.validUntil())
+                                ? Duration.between(clock.now(), p.snapshot.validUntil())
                                 : p.outcome.timing().remaining(p.outcome.timing().expiryDeadline()))
                         .plus(drainGrace);
         for (var row : p.snapshot.baseProblem().functions()) {
@@ -596,21 +591,12 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         if (used > budget)
             throw new IllegalStateException("existing physical memory exceeds budget");
         var old = active.get();
-        boolean protectedOld =
-                p.outcome.timing() == null
-                        && ((old != null && now.get().isBefore(old.endsAt()))
-                                || now.get().isBefore(reservedUntil.get()));
         // Drain reductions before allocating increases. A live epoch retains its immutable
         // capacity.
         for (var row : rows) {
             int requested = p.snapshot.desiredReplicas().get(row.id());
             int count = current.get(row.id());
-            int minimum =
-                    protectedOld && old != null && now.get().isBefore(old.endsAt())
-                            ? promisedReplicas(old, row.id())
-                            : 0;
-            if (p.outcome.timing() == null && now.get().isBefore(reservedUntil.get()))
-                minimum = Math.max(minimum, count);
+            int minimum = p.outcome.timing() == null ? committedReplicas(old, row.id(), count) : 0;
             int target = Math.max(minimum, requested);
             if (target < count) {
                 if (!control.setReplicas(leases.get(row.id()), targets.get(row.id()), target))
@@ -624,6 +610,15 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         if (used > budget)
             throw new IllegalStateException("physical overlap memory exceeds budget");
         growReplicas(p, targets, current, desired, budget - used);
+    }
+
+    /** The replicas that a V1 epoch still running, or still reserved, does not let go. */
+    private int committedReplicas(ActiveRoutingPlan old, String function, int count) {
+        int promised =
+                old != null && clock.now().isBefore(old.endsAt())
+                        ? promisedReplicas(old, function)
+                        : 0;
+        return clock.now().isBefore(reservedUntil.get()) ? Math.max(promised, count) : promised;
     }
 
     /** What the rate that a live plan serves here, for itself and for its neighbors, needs. */
@@ -805,7 +800,7 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
                     var confirmed =
                             buyer ? p.acknowledged.get(a.id()) : p.committedInbound.get(a.id());
                     return new PlanActivation.AssignmentDiagnostic(
-                            now.get(),
+                            clock.now(),
                             Math.max(0, nanos(p) - p.started) / 1e9,
                             p.outcome.timing() == null ? null : p.outcome.timing().sessionId(),
                             p.snapshot.nodeId(),
@@ -1011,28 +1006,26 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
             var timeout = Duration.ofNanos(Math.clamp(sendDeadline - nanos(p), 1, attempt));
             if (phase == AuctionCodec.Phase.READY_ACK)
                 assignments.forEach(a -> p.ackSent.add(a.id()));
-            try {
-                var reply =
-                        peers.request(
-                                        peer,
-                                        p.outcome.timing() == null
-                                                ? READY_TOPIC
-                                                : LOGICAL_READY_TOPIC,
-                                        bytes,
-                                        timeout)
-                                .block(timeout);
-                if (reply != null && reply.length == 1 && reply[0] == 1) {
-                    p.sendResults.put(key, PlanActivation.ConfirmationReason.CONFIRMED);
-                    return true;
-                }
-                p.sendResults.put(key, PlanActivation.ConfirmationReason.PEER_REFUSED);
-            } catch (RuntimeException unavailable) {
-                p.sendResults.put(key, confirmationFailure(unavailable));
-                if (!running) return false;
-            }
+            var result = request(p, peer, bytes, timeout);
+            p.sendResults.put(key, result);
+            if (result == PlanActivation.ConfirmationReason.CONFIRMED) return true;
+            if (result != PlanActivation.ConfirmationReason.PEER_REFUSED && !running) return false;
             Thread.sleep(20);
         }
         return false;
+    }
+
+    private PlanActivation.ConfirmationReason request(
+            Preparation p, String peer, byte[] bytes, Duration timeout) {
+        try {
+            var topic = p.outcome.timing() == null ? READY_TOPIC : LOGICAL_READY_TOPIC;
+            var reply = peers.request(peer, topic, bytes, timeout).block(timeout);
+            return reply != null && reply.length == 1 && reply[0] == 1
+                    ? PlanActivation.ConfirmationReason.CONFIRMED
+                    : PlanActivation.ConfirmationReason.PEER_REFUSED;
+        } catch (RuntimeException unavailable) {
+            return confirmationFailure(unavailable);
+        }
     }
 
     private byte[] encodeReadiness(
@@ -1113,13 +1106,13 @@ public final class ReplicaPlanActuator implements SmartLifecycle, AutoCloseable 
         var logical = logicalReady.get();
         if (logical != null && !logical.timing().expired(logical.timing().expiryDeadline()))
             return false;
-        return !now.get().isBefore(reservedUntil.get())
+        return !clock.now().isBefore(reservedUntil.get())
                 && over(active.get())
                 && over(pending.get());
     }
 
     private boolean over(ActiveRoutingPlan plan) {
-        return plan == null || !now.get().isBefore(plan.endsAt());
+        return plan == null || !clock.now().isBefore(plan.endsAt());
     }
 
     private boolean releaseLeases() {

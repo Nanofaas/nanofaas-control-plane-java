@@ -16,7 +16,7 @@ class OneShotPeerIntegrationTest {
         var table=new PeerTable(settings::effective);
         var service=new P2pService(properties,table,settings,new SimpleMeterRegistry()); service.start();
         var transport=new DefaultPeerTransport(table,service::transportSession,URI.create("http://"+id+":8080"),4); transport.start();
-        var coordinator=new EpochCoordinator(transport,(epoch,from,until)->EpochProtocolTest.input(id, from,until),EpochProtocolTest.settings(10),EpochProtocolTest.health()); coordinator.start();
+        var coordinator=new EpochCoordinator(transport,(epoch,from,until)->EpochProtocolTest.input(id, from,until),EpochProtocolTest.settings(10),EpochProtocolTest.clock()); coordinator.start();
         return new Node(service,transport,coordinator);
     }
     @Test void threeRealP2pServicesExchangeVersionedAuctionBatches() {
@@ -52,7 +52,7 @@ class OneShotPeerIntegrationTest {
                     base.problem().model(), base.problem().memoryCapacityMiB(), functions),
                     base.identities(), base.forecasts(), 1, 1, null, 2000000, 64L * 1024 * 1024,
                     "sha256:" + (id.equals("a") ? "d" : "e").repeat(64));
-        }, EpochProtocolTest.settings(10), EpochProtocolTest.health());
+        }, EpochProtocolTest.settings(10), EpochProtocolTest.clock());
         coordinator.start();
         return new Node(service, transport, coordinator);
     }

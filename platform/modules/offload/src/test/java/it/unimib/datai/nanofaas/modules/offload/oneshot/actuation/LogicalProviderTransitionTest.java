@@ -80,7 +80,7 @@ class LogicalProviderTransitionTest {
         when(control.observeReplicaStatus(any())).thenAnswer(a -> ReplicaObservation.fresh(
                 provider.getReplicaStatus(((ManagedDeploymentTarget) a.getArgument(0)).functionName()), Instant.now()));
         try (var actuator = new ReplicaPlanActuator(control, () -> functions, ReplicaPlanActuatorTest.peers("a"),
-                Instant::now, () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                new EpochClock(Instant::now, () -> false), Duration.ofSeconds(2), Duration.ofSeconds(1))) {
             actuator.start();
             actuator.prepare(outcome(1, 2, 0)).block();
             var first = actuator.activate("session", 1).block();

@@ -11,7 +11,6 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import java.util.function.LongSupplier;
 
 /** Bounded manual/scheduled orchestration; the scheduled gate needs measured complete durations. */
 public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
@@ -71,8 +70,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
     private final PeerTransport peers;
     private final MeterRegistry meters;
     private final boolean enabled;
-    private final Clock clock;
-    private final LongSupplier nanos;
+    private final EpochClock clock;
     private final LogicalEpochInitiator initiator;
     private long lifecycle;
     private String claimedSession;
@@ -100,7 +98,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
             var startedActivation =
                     Mono.defer(
                                     () -> {
-                                        long start = nanos.getAsLong();
+                                        long start = clock.nanos();
                                         return Mono.using(
                                                 () -> Boolean.TRUE,
                                                 ignored ->
@@ -111,16 +109,14 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                                                                 result,
                                                                                 identity,
                                                                                 negotiationNanos
-                                                                                        + nanos
-                                                                                                .getAsLong()
+                                                                                        + clock.nanos()
                                                                                         - start,
                                                                                 true))
                                                                 .doOnError(error ->
                                                                         recordFailure(
                                                                                 epoch,
                                                                                 negotiationNanos
-                                                                                        + nanos
-                                                                                                .getAsLong()
+                                                                                        + clock.nanos()
                                                                                         - start)),
                                                 ignored -> busy.set(false),
                                                 true);
@@ -184,73 +180,9 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
             ReplicaPlanActuator actuator,
             EpochEventStore events,
             PeerTransport peers,
-            MeterRegistry meters) {
-        this(configs, profiles, inputs, coordinator, actuator, events, peers, meters, true);
-    }
-
-    public OneShotOperations(
-            OneShotConfigurationStore configs,
-            ServiceProfileStore profiles,
-            ProfileEpochInputFactory inputs,
-            EpochCoordinator coordinator,
-            ReplicaPlanActuator actuator,
-            EpochEventStore events,
-            PeerTransport peers,
             MeterRegistry meters,
+            EpochClock clock,
             boolean enabled) {
-        this(
-                configs,
-                profiles,
-                inputs,
-                coordinator,
-                actuator,
-                events,
-                peers,
-                meters,
-                enabled,
-                Clock.systemUTC());
-    }
-
-    OneShotOperations(
-            OneShotConfigurationStore configs,
-            ServiceProfileStore profiles,
-            ProfileEpochInputFactory inputs,
-            EpochCoordinator coordinator,
-            ReplicaPlanActuator actuator,
-            EpochEventStore events,
-            PeerTransport peers,
-            MeterRegistry meters,
-            boolean enabled,
-            Clock clock) {
-        this(
-                configs,
-                profiles,
-                inputs,
-                coordinator,
-                actuator,
-                events,
-                peers,
-                meters,
-                enabled,
-                clock,
-                System::nanoTime);
-    }
-
-    OneShotOperations(
-            OneShotConfigurationStore configs,
-            ServiceProfileStore profiles,
-            ProfileEpochInputFactory inputs,
-            EpochCoordinator coordinator,
-            ReplicaPlanActuator actuator,
-            EpochEventStore events,
-            PeerTransport peers,
-            MeterRegistry meters,
-            boolean enabled,
-            Clock clock,
-            LongSupplier nanos) {
-        this.clock = Objects.requireNonNull(clock);
-        this.nanos = Objects.requireNonNull(nanos);
-        this.enabled = enabled;
         this.configs = configs;
         this.profiles = profiles;
         this.inputs = inputs;
@@ -259,10 +191,12 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         this.events = events;
         this.peers = peers;
         this.meters = meters;
+        this.clock = Objects.requireNonNull(clock);
+        this.enabled = enabled;
         initiator =
                 new LogicalEpochInitiator(
                         peers,
-                        nanos,
+                        clock.ticks(),
                         new LogicalEpochInitiator.Work() {
                             @Override
                             public Mono<Boolean> prepare(
@@ -286,7 +220,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                         .doOnError(error ->
                                                 recordFailure(
                                                         epoch,
-                                                        nanos.getAsLong() - timing.startedNanos()));
+                                                        clock.nanos() - timing.startedNanos()));
                             }
 
                             @Override
@@ -356,7 +290,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
             throw new IllegalStateException(
                     "manual preparation must finish before enabling scheduling");
         if (settings.schemaVersion() == 1) {
-            var now = clock.instant();
+            var now = clock.now();
             var candidate =
                     nextWindow(settings, now).orElseGet(() -> firstFutureWindow(settings, now));
             long fence = coordinator.lastPreparedEpoch();
@@ -483,7 +417,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                             true)
                     .doOnError(error -> {
                         if (!automatic)
-                            recordFailure(epoch, nanos.getAsLong() - claim.timing().startedNanos());
+                            recordFailure(epoch, clock.nanos() - claim.timing().startedNanos());
                     });
         });
     }
@@ -520,7 +454,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                                 window.startsAt(),
                                 window.endsAt(),
                                 window.activationDelay(),
-                                nanos)
+                                clock.ticks())
                         : acceptedTiming;
         // Preparation starts at activation; only the auction must end before it.
         if (window.activationDelay().compareTo(settings.negotiation().auctionBudget()) < 0)
@@ -536,7 +470,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
 
     private void recordCatchUp(long epoch) {
         long skipped = Math.max(0, epoch - coordinator.lastPreparedEpoch() - 1);
-        events.record(epoch, "CATCH_UP_SKIPPED_" + skipped, true, 0, clock.instant());
+        events.record(epoch, "CATCH_UP_SKIPPED_" + skipped, true, 0, clock.now());
     }
 
     private Mono<PlanActivation> negotiate(long epoch, LogicalWindow window, LogicalClaim claim) {
@@ -547,7 +481,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                 .prepareLogical(epoch, claim.timing())
                 .flatMap(outcome -> actuate(outcome, claim.frozen().settings()))
                 .doOnNext(result -> {
-                    long elapsed = nanos.getAsLong() - claim.timing().startedNanos();
+                    long elapsed = clock.nanos() - claim.timing().startedNanos();
                     install(epoch, claim, result, identity, elapsed);
                     recordResult(epoch, result, identity, elapsed, false);
                 });
@@ -586,7 +520,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                             Map.of(),
                             Map.of(),
                             outcome.reason(),
-                            clock.instant()));
+                            clock.now()));
         return actuator.prepare(
                 outcome, settings.preparationBudget(), settings.negotiation().peerTimeout());
     }
@@ -643,7 +577,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
 
     private void recordFailure(long epoch, long elapsed) {
         lastState = FAILED;
-        events.record(epoch, lastState, true, elapsed, clock.instant());
+        events.record(epoch, lastState, true, elapsed, clock.now());
     }
 
     private void recordResult(
@@ -655,11 +589,10 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                 local.peerId(),
                 local.incarnation(),
                 epoch,
-                0,
                 lastState,
                 censored,
                 elapsed,
-                clock.instant());
+                clock.now());
         meters.counter("nanofaas_oneshot_epochs_total", "status", lastState).increment();
         if (!censored) {
             synchronized (this) {
@@ -715,7 +648,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
         if (run != null) preparation = preparation.takeUntilOther(run.cancelled.asMono());
         return preparation.doFinally(signal -> {
             if (recorded.compareAndSet(false, true))
-                events.record(epoch, "CANCELLED", true, System.nanoTime() - start, clock.instant());
+                events.record(epoch, "CANCELLED", true, System.nanoTime() - start, clock.now());
             inputs.unpin(epoch);
             busy.set(false);
         });
@@ -768,7 +701,7 @@ public final class OneShotOperations implements SmartLifecycle, AutoCloseable {
                 if (current.isEmpty() || !current.get().settings().scheduled()) return;
                 frozen = current.get();
                 var s = frozen.settings();
-                var now = clock.instant();
+                var now = clock.now();
                 var candidate = nextWindow(s, now);
                 if (candidate.isEmpty()) return;
                 epoch = candidate.get().epoch();

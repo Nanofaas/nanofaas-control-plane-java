@@ -77,6 +77,17 @@ public class OneShotConfiguration {
             prefix = "nanofaas.offload.one-shot",
             name = "enabled",
             havingValue = "true")
+    it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochClock oneShotClock(
+            it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth health) {
+        return new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochClock(
+                java.time.Instant::now, health::healthy);
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            prefix = "nanofaas.offload.one-shot",
+            name = "enabled",
+            havingValue = "true")
     it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochSettings
             oneShotEpochSettings(
                     @org.springframework.beans.factory.annotation.Value(
@@ -122,8 +133,7 @@ public class OneShotConfiguration {
                             inputs,
                     it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochSettings
                             settings,
-                    it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth
-                            health,
+                    it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochClock clock,
                     @org.springframework.beans.factory.annotation.Value(
                                     "${nanofaas.offload.one-shot.enabled:false}")
                             boolean enabled) {
@@ -131,7 +141,9 @@ public class OneShotConfiguration {
                 peers,
                 (epoch, from, until) -> inputs.getObject().freeze(epoch, from, until),
                 settings,
-                health,
+                clock,
+                it.unimib.datai.nanofaas.modules.offload.oneshot.auction.OneShotAuctionEngine
+                        .Options.base(),
                 enabled);
     }
 
@@ -180,8 +192,8 @@ public class OneShotConfiguration {
                         it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView
                                 catalog,
                         it.unimib.datai.nanofaas.p2papi.PeerTransport peers,
-                        it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth
-                                health,
+                        it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochClock
+                                clock,
                         @org.springframework.beans.factory.annotation.Value(
                                         "${nanofaas.offload.one-shot.preparation-budget}")
                                 java.time.Duration budget,
@@ -196,8 +208,7 @@ public class OneShotConfiguration {
                     control,
                     catalog,
                     peers,
-                    java.time.Instant::now,
-                    health::healthy,
+                    clock,
                     budget,
                     grace,
                     enabled);
@@ -217,6 +228,7 @@ public class OneShotConfiguration {
                 it.unimib.datai.nanofaas.modules.offload.oneshot.api.EpochEventStore events,
                 it.unimib.datai.nanofaas.p2papi.PeerTransport peers,
                 io.micrometer.core.instrument.MeterRegistry meters,
+                it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.EpochClock clock,
                 @org.springframework.beans.factory.annotation.Value(
                                 "${nanofaas.offload.one-shot.enabled:false}")
                         boolean enabled) {
@@ -229,6 +241,7 @@ public class OneShotConfiguration {
                     events,
                     peers,
                     meters,
+                    clock,
                     enabled);
         }
 

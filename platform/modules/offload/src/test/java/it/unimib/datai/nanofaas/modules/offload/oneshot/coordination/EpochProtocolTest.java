@@ -67,7 +67,7 @@ class EpochProtocolTest {
             Map.of("f",new ForecastSnapshot(new ForecastQuery(node,"f",node.equals("a")?3:7,from,until),ForecastSnapshot.Status.AVAILABLE,load,1,"oracle",Instant.now())),1);
     }
     static EpochSettings settings(int rounds) { return new EpochSettings(Duration.ofSeconds(3),Duration.ofMillis(200),Duration.ofSeconds(1),rounds,2,16,4,.1); }
-    static ClockHealth health() { var health=new ClockHealth(Duration.ofMillis(100),Duration.ofMinutes(1),Instant::now);health.sample(Duration.ZERO,Instant.now());return health; }
+    static EpochClock clock() { var health=new ClockHealth(Duration.ofMillis(100),Duration.ofMinutes(1),Instant::now);health.sample(Duration.ZERO,Instant.now());return new EpochClock(Instant::now,health::healthy); }
     @Test void missingForecastKeepsLocalCapacityAndClosesPeerPhasesWithoutTrading() {
         var network=new ConcurrentHashMap<String,Fake>();
         var transports=List.of(new Fake("a",network),new Fake("b",network),new Fake("c",network));
@@ -77,7 +77,7 @@ class EpochProtocolTest {
             var forecasts=new HashMap<String,ForecastSnapshot>();
             base.forecasts().forEach((name,f)->forecasts.put(name,new ForecastSnapshot(f.query(),ForecastSnapshot.Status.MISSING,null,0,"ewma",null)));
             return new EpochInput(base.problem(),base.identities(),forecasts,base.revision());
-        },settings(2),health())).toList();
+        },settings(2),clock())).toList();
         nodes.forEach(EpochCoordinator::start);
         try {
             var from=Instant.now().plusSeconds(10);var until=from.plusSeconds(300);
@@ -104,7 +104,7 @@ class EpochProtocolTest {
                 forecasts.put(f.id(),new ForecastSnapshot(new ForecastQuery("a",f.id(),1,from,until),ForecastSnapshot.Status.MISSING,null,0,"ewma",null));
             }
             return new EpochInput(new LocalProblem(LocalProblem.Model.LSP,512,functions),identities,forecasts,1);
-        },settings(2),health())) {
+        },settings(2),clock())) {
             node.start();
             var from=Instant.now().plusSeconds(10);
             var result=node.prepare(1,from,from.plusSeconds(300)).block(Duration.ofSeconds(5));
@@ -115,7 +115,7 @@ class EpochProtocolTest {
     @Test void threeNodesConvergeWithDuplicateBatchesAndFrozenForecasts() {
         var network=new ConcurrentHashMap<String,Fake>(); var transports=List.of(new Fake("a",network),new Fake("b",network),new Fake("c",network));
         transports.forEach(t -> t.loseFirstGrantReply = true);
-        var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,from,until),settings(10),health())).toList();
+        var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,from,until),settings(10),clock())).toList();
         nodes.forEach(EpochCoordinator::start);
         try {
             var from=Instant.now().plusSeconds(10);var until=from.plusSeconds(300);
@@ -151,7 +151,7 @@ class EpochProtocolTest {
                         f.alpha(), f.delta(), f.gamma(), f.price(), 0, 0, 0)).toList();
                 return new EpochInput(new LocalProblem(LocalProblem.Model.LSP, base.problem().memoryCapacityMiB(), rows),
                         base.identities(), base.forecasts(), 1, quantum);
-            }, settings(10), health())).toList();
+            }, settings(10), clock())).toList();
             nodes.forEach(EpochCoordinator::start);
             try {
                 var from = Instant.now().plusSeconds(10);
@@ -205,7 +205,7 @@ class EpochProtocolTest {
     @Test void roundLimitAndGrantLossAreCensoredOutcomes() {
         for(boolean lose:List.of(false,true)) {
             var network=new ConcurrentHashMap<String,Fake>(); var transports=List.of(new Fake("a",network),new Fake("b",network),new Fake("c",network)); transports.forEach(t->t.loseGrants=lose);
-            var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,from,until),settings(lose?10:1),health())).toList();nodes.forEach(EpochCoordinator::start);
+            var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,from,until),settings(lose?10:1),clock())).toList();nodes.forEach(EpochCoordinator::start);
             try {
                 var from=Instant.now().plusSeconds(10);
                 var results=Mono.zip(nodes.stream().map(n->n.prepare(1,from,from.plusSeconds(300))).toList(),objects->Arrays.stream(objects).map(o->(EpochOutcome)o).toList()).block(Duration.ofSeconds(5));
@@ -224,7 +224,7 @@ class EpochProtocolTest {
                 if(fault.equals("clock")) health.sample(Duration.ofSeconds(1),now.get());
                 if(fault.equals("rejoin")) transport.incarnation="new-run";
                 return input;
-            },settings(10),health,now::get,OneShotAuctionEngine.Options.base())) {
+            },settings(10),new EpochClock(now::get,health::healthy))) {
                 node.start(); var result=node.prepare(1,from,from.plusSeconds(300)).block(Duration.ofSeconds(2));
                 assertThat(result.status()).isEqualTo(fault.equals("deadline")?EpochOutcome.Status.DEADLINE:EpochOutcome.Status.FAILED);
                 assertThat(result.censored()).isTrue();
@@ -234,7 +234,7 @@ class EpochProtocolTest {
     @Test void stopFencesRetainedCallbacksAndNewEpochCanStart() throws Exception {
         var network=new ConcurrentHashMap<String,Fake>(); var transport=new Fake("a",network); new Fake("missing",network);
         var started=new java.util.concurrent.CountDownLatch(1);
-        try(var node=new EpochCoordinator(transport,(epoch,from,until)-> { started.countDown(); return input("a",from,until); },settings(10),health())) {
+        try(var node=new EpochCoordinator(transport,(epoch,from,until)-> { started.countDown(); return input("a",from,until); },settings(10),clock())) {
             node.start(); var receiver=transport.receiver; var from=Instant.now().plusSeconds(10);
             var result=node.prepare(1,from,from.plusSeconds(300)).toFuture(); assertThat(started.await(1,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             node.stop(); assertThat(result.get(1,java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(EpochOutcome.Status.FAILED);
@@ -251,7 +251,7 @@ class EpochProtocolTest {
         new Fake("b",network);
         var transport=spy(new Fake("a",network));
         doAnswer(call->{Thread.currentThread().interrupt();return Mono.just(new byte[]{0});}).when(transport).request(any(),any(),any(),any());
-        try(var node=new EpochCoordinator(transport,(epoch,from,until)->input("a",from,until),settings(10),health())) {
+        try(var node=new EpochCoordinator(transport,(epoch,from,until)->input("a",from,until),settings(10),clock())) {
             node.start();
             var interrupted=new java.util.concurrent.atomic.AtomicBoolean();
             var from=Instant.now().plusSeconds(30);
@@ -269,7 +269,7 @@ class EpochProtocolTest {
                 var base=input(t.id,from,until);double q=mixed && t.id.equals("a")?1:.5;
                 var rows=base.problem().functions().stream().map(f->new LocalProblem.Function(f.id(),f.load()/q,f.demandSeconds()*q,f.utilization(),f.memoryMiB(),f.alpha(),f.delta(),f.gamma(),f.price(),0,0,0)).toList();
                 return new EpochInput(new LocalProblem(LocalProblem.Model.LSP,base.problem().memoryCapacityMiB(),rows),base.identities(),base.forecasts(),1,q);
-            },settings(10),health())).toList();
+            },settings(10),clock())).toList();
             nodes.forEach(EpochCoordinator::start);
             try {
                 var from=Instant.now().plusSeconds(10);
