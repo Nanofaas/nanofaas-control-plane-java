@@ -1,7 +1,7 @@
 package it.unimib.datai.nanofaas.metrics;
 
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
+import it.unimib.datai.nanofaas.metricsapi.Sample;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

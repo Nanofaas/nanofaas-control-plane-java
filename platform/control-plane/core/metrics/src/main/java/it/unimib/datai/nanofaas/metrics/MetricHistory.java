@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.metrics;
 
+import it.unimib.datai.nanofaas.metricsapi.Sample;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -36,15 +38,6 @@ public final class MetricHistory {
     private static final int KEPT_TICKS = ticks(KEPT);
     /** Rows start on multiples of their step, so the oldest one can begin a whole step earlier. */
     private static final int SLOTS = 2 * KEPT_TICKS;
-
-    /** One time series, under the name Prometheus is given. An empty label is no label. */
-    public record Series(String name, Map<String, String> labels) {
-        public Series {
-            labels = Map.copyOf(withoutEmpty(labels));
-        }
-    }
-
-    public record Sample(double value, boolean counter) { }
 
     /**
      * What makes two readings of the same function comparable.
@@ -157,7 +150,7 @@ public final class MetricHistory {
      * @throws IllegalArgumentException when a name has several, and names the labels to add
      */
     public synchronized List<Row> rows(List<String> names, Map<String, String> labels, Duration period, Duration step) {
-        Map<String, String> asked = withoutEmpty(labels);
+        Map<String, String> asked = Series.withoutEmpty(labels);
         List<Readings> columns = names.stream().map(name -> series(name, asked)).toList();
         if (columns.stream().allMatch(Objects::isNull)) {
             throw new NoSuchElementException("No reading of " + String.join(", ", names) + " with labels "
@@ -201,8 +194,8 @@ public final class MetricHistory {
     private Double value(Readings readings, long from, long to, boolean sameVersion) {
         double value = at(readings, to);
         if (readings.counter) {
-            double increase = value - at(readings, from);
-            value = sameVersion && increase >= 0 ? increase : Double.NaN;
+            var increase = Sample.increase(new Sample(at(readings, from), true), new Sample(value, true));
+            return sameVersion && increase.isPresent() ? increase.getAsDouble() : null;
         }
         return Double.isFinite(value) ? value : null;
     }
@@ -236,15 +229,6 @@ public final class MetricHistory {
 
     private static Long generation(Configuration configuration) {
         return configuration == null ? null : configuration.generation();
-    }
-
-    private static Map<String, String> withoutEmpty(Map<String, String> labels) {
-        if (!labels.containsValue("")) {
-            return labels;
-        }
-        var present = new HashMap<>(labels);
-        present.values().removeIf(String::isEmpty);
-        return present;
     }
 
     private static Instant at(long tick) {

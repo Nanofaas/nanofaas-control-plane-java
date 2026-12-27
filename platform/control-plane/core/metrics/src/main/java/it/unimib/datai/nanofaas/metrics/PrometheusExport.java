@@ -17,8 +17,8 @@ import io.prometheus.metrics.model.snapshots.HistogramSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshot;
 import io.prometheus.metrics.model.snapshots.MetricSnapshots;
 import io.prometheus.metrics.model.snapshots.SummarySnapshot;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
+import it.unimib.datai.nanofaas.metricsapi.Sample;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
