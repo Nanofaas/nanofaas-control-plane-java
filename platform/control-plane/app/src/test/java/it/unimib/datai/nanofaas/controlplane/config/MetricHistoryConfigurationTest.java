@@ -7,6 +7,7 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
 import it.unimib.datai.nanofaas.metrics.MetricHistory;
 import it.unimib.datai.nanofaas.metrics.MetricSampler;
@@ -18,7 +19,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -34,6 +37,8 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class MetricHistoryConfigurationTest {
 
@@ -92,6 +97,50 @@ class MetricHistoryConfigurationTest {
         }
     }
 
+    /** Each reading costs a call to the backend, and the advanced profile shows it to Prometheus only. */
+    @Nested
+    @Import(Backend.class)
+    @DirtiesContext
+    @SpringBootTest(properties = {
+            "nanofaas.metrics.profile=advanced", "management.prometheus.metrics.export.enabled=true",
+            "nanofaas.registry.path=build/test-seen-usage-functions.json", "management.server.port=0"})
+    class WithUsagePrometheusSees {
+        @Autowired
+        private MetricSampler sampler;
+
+        @Test
+        void functionsAreMeasured() {
+            assertThat(threads(sampler)).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    @Import(Backend.class)
+    @DirtiesContext
+    @SpringBootTest(properties = {
+            "nanofaas.metrics.profile=advanced", "management.prometheus.metrics.export.enabled=true",
+            "management.endpoints.web.exposure.include=health",
+            "nanofaas.registry.path=build/test-unseen-usage-functions.json", "management.server.port=0"})
+    class WithoutThePrometheusEndpoint {
+        @Autowired
+        private MetricSampler sampler;
+
+        @Test
+        void functionsAreNotMeasured() {
+            assertThat(threads(sampler)).isZero();
+        }
+    }
+
+    @TestConfiguration
+    static class Backend {
+        @Bean
+        ManagedDeploymentProvider backend() {
+            var provider = mock(ManagedDeploymentProvider.class);
+            when(provider.backendId()).thenReturn("backend");
+            return provider;
+        }
+    }
+
     @Test
     void whatChangesHowAFunctionPerformsIsAnotherConfiguration() {
         var generations = new FunctionCapacityRegistry();
@@ -114,22 +163,25 @@ class MetricHistoryConfigurationTest {
 
     @ParameterizedTest
     @CsvSource({
-            "BASIC,    '',                              '',                           false",
-            "ADVANCED, '',                              '',                           true",
-            "BASIC,    function_success_total,          '',                           false",
-            "BASIC,    function_cpu_seconds_total,      '',                           true",
-            "BASIC,    '',                              function_replicas_measured,   true"})
-    void functionsAreMeasuredOnlyForAReader(MetricLevel profile, String keep, String shown, boolean measured) {
+            "BASIC,    true,  '',                         '',                         false",
+            "ADVANCED, true,  '',                         '',                         true",
+            "ADVANCED, false, '',                         '',                         false",
+            "ADVANCED, false, function_cpu_seconds_total, '',                         true",
+            "BASIC,    true,  function_success_total,     '',                         false",
+            "BASIC,    true,  function_cpu_seconds_total, '',                         true",
+            "BASIC,    true,  '',                         function_replicas_measured, true"})
+    void functionsAreMeasuredOnlyForAReader(MetricLevel profile, boolean exposed, String keep, String shown,
+                                            boolean measured) {
         Map<String, Boolean> enable = shown.isEmpty() ? Map.of() : Map.of(shown, true);
         var selection = new MetricSelection(profile, enable, List.of(FunctionUsageProducer.declarations()), List.of());
-        assertThat(MetricHistoryConfiguration.usageHasReaders(selection, Set.of(keep))).isEqualTo(measured);
+        assertThat(MetricHistoryConfiguration.usageHasReaders(selection, exposed, Set.of(keep))).isEqualTo(measured);
     }
 
     @Test
     void hidingAllSixMetricsStopsTheReadings() {
         var hidden = FunctionUsageProducer.NAMES.stream().collect(Collectors.toMap(name -> name, _ -> false));
         var selection = new MetricSelection(MetricLevel.SOAK, hidden, List.of(FunctionUsageProducer.declarations()), List.of());
-        assertThat(MetricHistoryConfiguration.usageHasReaders(selection, Set.of())).isFalse();
+        assertThat(MetricHistoryConfiguration.usageHasReaders(selection, true, Set.of())).isFalse();
     }
 
     private static int threads(MetricSampler sampler) {

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
@@ -159,7 +160,8 @@ public final class MetricHistory {
         Map<String, String> asked = withoutEmpty(labels);
         List<Readings> columns = names.stream().map(name -> series(name, asked)).toList();
         if (columns.stream().allMatch(Objects::isNull)) {
-            throw new NoSuchElementException("No reading of " + String.join(", ", names) + " with labels " + asked);
+            throw new NoSuchElementException("No reading of " + String.join(", ", names) + " with labels "
+                    + new TreeMap<>(asked));
         }
         int length = ticks(step);
         long end = last / length * length;

@@ -240,8 +240,10 @@ class MetricHistoryTest {
     @Test
     void labelsThatNoSeriesHasAreReported() {
         calls(T, 1);
-        assertThatThrownBy(() -> history.rows(List.of("calls_total"), Map.of("function", "g"), ofMinutes(10), ofSeconds(5)))
-                .isInstanceOf(NoSuchElementException.class);
+        var labels = Map.of("path", "sync", "function", "g");
+        assertThatThrownBy(() -> history.rows(List.of("calls_total", "depth"), labels, ofMinutes(10), ofSeconds(5)))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessage("No reading of calls_total, depth with labels {function=g, path=sync}");
     }
 
     private void calls(long tick, double value) {

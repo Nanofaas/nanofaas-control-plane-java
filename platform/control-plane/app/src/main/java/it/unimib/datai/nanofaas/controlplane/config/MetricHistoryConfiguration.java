@@ -16,6 +16,8 @@ import it.unimib.datai.nanofaas.metrics.MetricSelection;
 import it.unimib.datai.nanofaas.metrics.PrometheusExport;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.micrometer.metrics.actuate.endpoint.MetricsEndpoint;
+import org.springframework.boot.micrometer.metrics.autoconfigure.export.prometheus.PrometheusScrapeEndpoint;
 import org.springframework.context.annotation.Bean;
 
 import java.time.InstantSource;
@@ -59,10 +61,13 @@ class MetricHistoryConfiguration {
     MetricSampler metricSampler(MetricHistory history, MetricHistoryProperties settings, PrometheusExport metrics,
                                 MetricSelection selection, FunctionUsageProducer usage,
                                 ObjectProvider<ManagedDeploymentProvider> providers,
+                                ObjectProvider<PrometheusScrapeEndpoint> prometheus, ObjectProvider<MetricsEndpoint> meters,
                                 FunctionCatalogView functions, FunctionCapacityRegistry generations) {
         var kept = new HashSet<>(settings.keep());
         kept.removeAll(FunctionUsageProducer.NAMES);
-        boolean readUsage = providers.stream().findAny().isPresent() && usageHasReaders(selection, settings.keep());
+        boolean exposed = prometheus.stream().findAny().isPresent() || meters.stream().findAny().isPresent();
+        boolean readUsage = providers.stream().findAny().isPresent()
+                && usageHasReaders(selection, exposed, settings.keep());
         var timer = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name("metrics-history").factory());
         var sampler = new MetricSampler(InstantSource.system(), timer, history,
                 () -> kept.isEmpty() ? Map.of() : metrics.read(kept),
@@ -74,9 +79,14 @@ class MetricHistoryConfiguration {
         return sampler;
     }
 
-    /** Each reading costs a call to the backend for every function. */
-    static boolean usageHasReaders(MetricSelection selection, Set<String> keep) {
-        return FunctionUsageProducer.NAMES.stream().anyMatch(name -> keep.contains(name) || selection.shown(name, true));
+    /**
+     * Each reading costs a call to the backend for every function.
+     *
+     * @param exposed whether an endpoint gives what the profile shows
+     */
+    static boolean usageHasReaders(MetricSelection selection, boolean exposed, Set<String> keep) {
+        return FunctionUsageProducer.NAMES.stream()
+                .anyMatch(name -> keep.contains(name) || exposed && selection.shown(name, true));
     }
 
     private static Map<Series, Sample> keptUsage(FunctionUsageProducer usage, Set<String> keep) {

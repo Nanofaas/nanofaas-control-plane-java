@@ -47,6 +47,8 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
     private final Set<String> kept;
     private final PrometheusNamingConvention naming = new PrometheusNamingConvention();
     private final Set<Hidden> hidden = ConcurrentHashMap.newKeySet();
+    /** Timers of the tasks running now: their count and sum also go down. */
+    private final Set<String> running = ConcurrentHashMap.newKeySet();
     private final Set<String> undeclared = ConcurrentHashMap.newKeySet();
 
     /**
@@ -67,10 +69,13 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
         if (!selection.declared(name, perFunction) && undeclared.add(name)) {
             log.warn("Metric {} declares no level: it is shown from the advanced profile", name);
         }
+        String family = naming.name(name, id.getType(), id.getBaseUnit());
+        if (id.getType() == Meter.Type.LONG_TASK_TIMER) {
+            running.add(family);
+        }
         if (selection.shown(name, perFunction)) {
             return MeterFilterReply.NEUTRAL;
         }
-        String family = naming.name(name, id.getType(), id.getBaseUnit());
         if (!selection.asked(name) && !kept(family)) {
             return MeterFilterReply.DENY;
         }
@@ -135,8 +140,9 @@ public final class PrometheusExport extends PrometheusRegistry implements MeterF
                     case CounterDataPointSnapshot counter ->
                             add(found, names, name + "_total", point, counter.getValue(), true);
                     case DistributionDataPointSnapshot times -> {
-                        add(found, names, name + "_count", point, (double) times.getCount(), true);
-                        add(found, names, name + "_sum", point, times.getSum(), true);
+                        boolean counter = !running.contains(name);
+                        add(found, names, name + "_count", point, (double) times.getCount(), counter);
+                        add(found, names, name + "_sum", point, times.getSum(), counter);
                     }
                     default -> { }
                 }

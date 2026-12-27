@@ -33,7 +33,11 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
     private final CliCommandExecutor executor;
     private DockerHttpClient docker;
     private String dockerAddress;
+    private String withoutDocker;
     private volatile boolean askAgain = true;
+    private Long askedAt;
+    /** Shorter than the time between two readings: the containers of one reading share the question. */
+    Duration askAgainAfter = Duration.ofSeconds(10);
     private final String cpuset;
     private final String bindHost;
 
@@ -208,22 +212,24 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
 
     /** The Docker this command acts on, asked again after a failure: its context may have changed. */
     private synchronized DockerHttpClient docker() {
-        if (askAgain) {
+        if (askAgain && (askedAt == null || System.nanoTime() - askedAt >= askAgainAfter.toNanos())) {
+            askedAt = System.nanoTime();
             ExecutionResult context = executor.run(List.of(
                     runtimeAdapter, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"));
             String address = context.output() == null ? "" : context.output().strip().lines()
                     .reduce("", (_, line) -> line.strip());
-            if (!context.isSuccess() || !address.matches("unix:///.+|tcp://.+")) {
-                throw new UnsupportedOperationException("the usage of containers needs the API of Docker, and '"
-                        + runtimeAdapter + " context inspect' answered: " + context.output());
-            }
-            if (docker == null || !address.equals(dockerAddress)) {
+            askAgain = !context.isSuccess() || !address.matches("unix:///.+|tcp://.+");
+            withoutDocker = askAgain ? "the usage of containers needs the API of Docker, and '"
+                    + runtimeAdapter + " context inspect' answered: " + context.output() : null;
+            if (!askAgain && (docker == null || !address.equals(dockerAddress))) {
                 close();
                 docker = new ZerodepDockerHttpClient.Builder().dockerHost(URI.create(address))
                         .connectionTimeout(Duration.ofSeconds(2)).responseTimeout(Duration.ofSeconds(4)).build();
                 dockerAddress = address;
             }
-            askAgain = false;
+        }
+        if (withoutDocker != null) {
+            throw new UnsupportedOperationException(withoutDocker);
         }
         return docker;
     }

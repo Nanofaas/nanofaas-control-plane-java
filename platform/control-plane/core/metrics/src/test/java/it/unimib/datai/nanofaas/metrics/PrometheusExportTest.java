@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.metrics;
 import io.micrometer.core.instrument.Clock;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.LongTaskTimer;
 import io.micrometer.core.instrument.Measurement;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Statistic;
@@ -196,6 +197,21 @@ class PrometheusExportTest {
         assertThat(export.read(Set.of("latency_ms_seconds_count", "latency_ms_seconds_sum"))).isEqualTo(Map.of(
                 new Series("latency_ms_seconds_count", ECHO), new Sample(1, true),
                 new Series("latency_ms_seconds_sum", ECHO), new Sample(2, true)));
+    }
+
+    /** They go up and down with the tasks: their increase would mean nothing. */
+    @Test
+    void theTasksRunningNowAreNotACounter() {
+        for (var enable : List.of(Map.<String, Boolean>of(), Map.of("all", false))) {
+            var names = Set.of("requests_active_seconds_count", "requests_active_seconds_sum");
+            var export = export(ADVANCED, enable, names);
+            LongTaskTimer.builder("requests.active").register(registry(export)).start();
+
+            var read = export.read(names);
+            assertThat(read).hasSize(2);
+            assertThat(read.get(new Series("requests_active_seconds_count", Map.of()))).isEqualTo(new Sample(1, false));
+            assertThat(read.values()).noneMatch(Sample::counter);
+        }
     }
 
     @Test

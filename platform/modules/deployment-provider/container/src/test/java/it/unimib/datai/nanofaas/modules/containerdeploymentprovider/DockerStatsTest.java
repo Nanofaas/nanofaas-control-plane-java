@@ -11,12 +11,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /** The usage of a container, over a socket, from both ways of driving Docker. */
 class DockerStatsTest {
@@ -87,10 +89,23 @@ class DockerStatsTest {
         assertThat(commands).containsExactly(List.of("docker", "context", "inspect", "--format", CONTEXT_FORMAT));
     }
 
+    /** With Docker down every replica fails, and one question for each would take most of the reading. */
+    @ParameterizedTest
+    @ValueSource(strings = {"tcp://127.0.0.1:1", "ssh://me@far"})
+    void theContainersOfOneReadingShareTheQuestion(String address) {
+        context = address;
+        var adapter = cli("docker");
+        var first = catchThrowable(() -> adapter.usage("a"));
+        var second = catchThrowable(() -> adapter.usage("b"));
+        assertThat(first).isNotNull().hasSameClassAs(second);
+        assertThat(commands).hasSize(1);
+    }
+
     /** The same command would now act on another Docker. */
     @Test
     void afterAFailureTheAddressIsAskedAgain() {
         var adapter = cli("docker");
+        adapter.askAgainAfter = Duration.ZERO;
         String here = context;
         context = "tcp://127.0.0.1:1";
         assertThatThrownBy(() -> adapter.usage("x")).isInstanceOf(IllegalStateException.class);
