@@ -47,12 +47,15 @@ class ConcurrencyGovernorTest {
     private final ConcurrencyControlMetrics concurrencyMetrics =
             new ConcurrencyControlMetrics(concurrencyRegistry);
     private final FunctionCapacityRegistry capacity = new FunctionCapacityRegistry();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final SteppedReadings readings = new SteppedReadings(meters, capacity);
+    private final AtomicLong clock = new AtomicLong(10_000);
     private Metrics metrics;
     private ConcurrencyControlCoordinator coordinator;
 
     @BeforeEach
     void setUp() {
-        metrics = new Metrics(new SimpleMeterRegistry(), capacity);
+        metrics = new Metrics(meters, capacity);
         coordinator = new ConcurrencyControlCoordinator(
                 metricsSource,
                 concurrencyMetrics,
@@ -69,7 +72,7 @@ class ConcurrencyGovernorTest {
         when(deploymentCoordinator.observeReplicaStatus(any(ManagedDeploymentTarget.class)))
                 .thenReturn(observed(3));
 
-        governor(deploymentCoordinator, 10_000).governLoop();
+        governor(deploymentCoordinator).governLoop();
 
         assertThat(metricsSource.effectiveConcurrency).containsEntry("echo", 6);
         assertMode("echo", ConcurrencyControlMode.STATIC_PER_POD);
@@ -85,7 +88,7 @@ class ConcurrencyGovernorTest {
         when(deploymentCoordinator.observeReplicaStatus(new ManagedDeploymentTarget("healthy", "k8s")))
                 .thenReturn(observed(2));
 
-        governor(deploymentCoordinator, 10_000).governLoop();
+        governor(deploymentCoordinator).governLoop();
 
         // No adjustment at all for the function with no measurement, and no collapse to the
         // single-replica limit either; the other function is governed in the same pass.
@@ -99,7 +102,7 @@ class ConcurrencyGovernorTest {
         FunctionSpec function = spec("echo", 12, staticControl(2));
         when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
 
-        governor(deploymentCoordinator, 10_000).governLoop();
+        governor(deploymentCoordinator).governLoop();
 
         assertThat(metricsSource.effectiveConcurrency).containsEntry("echo", 2);
     }
@@ -109,27 +112,65 @@ class ConcurrencyGovernorTest {
         FunctionSpec function = spec("echo", 12, staticControl(3));
         when(registry.listRegistered()).thenReturn(List.of(managed(function)));
 
-        governor(null, 10_000).governLoop();
+        governor(null).governLoop();
 
         assertThat(metricsSource.effectiveConcurrency).containsEntry("echo", 3);
     }
 
     @Test
     void feedsTheObservedServiceTimeToTheAdaptiveController() {
-        FunctionSpec function = spec("echo", 24, adaptiveControl(2));
-        when(registry.listRegistered()).thenReturn(List.of(RegisteredFunction.nonManaged(function)));
-        register("echo");
-        ConcurrencyGovernor governor = governor(null, 10_000);
+        adaptive("echo");
+        ConcurrencyGovernor governor = governor(null);
 
-        recordInvocations(10, Duration.ofMillis(10));
+        governor.governLoop();
+        assertThat(target("echo")).as("nothing to compare the first reading with").isEqualTo(2);
+
+        recordInvocations("echo", 10, Duration.ofMillis(10));
         governor.governLoop();
         assertThat(target("echo")).isEqualTo(3);
 
         // ten slower invocations against the freshly learnt baseline -> back off
-        recordInvocations(10, Duration.ofMillis(30));
-        governor(null, 12_500).governLoop();
+        recordInvocations("echo", 10, Duration.ofMillis(30));
+        governor.governLoop();
 
         assertThat(target("echo")).isEqualTo(2);
+    }
+
+    @Test
+    void aFunctionRegisteredAgainStartsFromNothing() {
+        adaptive("echo");
+        ConcurrencyGovernor governor = governor(null);
+        governor.governLoop();
+        for (int cycle = 0; cycle < 3; cycle++) {
+            recordInvocations("echo", 10, Duration.ofMillis(10));
+            governor.governLoop();
+        }
+        assertThat(target("echo")).isEqualTo(5);
+
+        capacity.remove("echo");
+        metrics.removeFunction("echo");
+        register("echo");
+        // More calls than the old one had, so that nothing went down between the two readings.
+        recordInvocations("echo", 100, Duration.ofMillis(10));
+        governor.governLoop();
+
+        assertThat(target("echo")).isEqualTo(2);
+    }
+
+    @Test
+    void aFunctionWithoutAReadingKeepsItsLimitWhileTheOthersAreGoverned() {
+        FunctionSpec unread = spec("unread", 24, adaptiveControl(2));
+        FunctionSpec echo = spec("echo", 24, adaptiveControl(2));
+        when(registry.listRegistered()).thenReturn(
+                List.of(RegisteredFunction.nonManaged(unread), RegisteredFunction.nonManaged(echo)));
+        register("echo");
+        ConcurrencyGovernor governor = governor(null);
+
+        governor.governLoop();
+        recordInvocations("echo", 10, Duration.ofMillis(10));
+        governor.governLoop();
+
+        assertThat(metricsSource.effectiveConcurrency).containsEntry("unread", 2).containsEntry("echo", 3);
     }
 
     @Test
@@ -142,7 +183,7 @@ class ConcurrencyGovernorTest {
         when(deploymentCoordinator.observeReplicaStatus(new ManagedDeploymentTarget("healthy", "k8s")))
                 .thenReturn(observed(2));
 
-        governor(deploymentCoordinator, 10_000).governLoop();
+        governor(deploymentCoordinator).governLoop();
 
         assertThat(metricsSource.effectiveConcurrency)
                 .containsOnlyKeys("healthy")
@@ -188,7 +229,7 @@ class ConcurrencyGovernorTest {
     private ConcurrencyGovernor budgetGovernor(int budget) {
         return new ConcurrencyGovernor(
                 registry,
-                metrics,
+                readings,
                 new ConcurrencyGovernor.ConcurrencyControllers(
                         coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 new ConcurrencyControlProperties(5000L, 2, budget),
@@ -220,23 +261,7 @@ class ConcurrencyGovernorTest {
             metrics.latency("echo").record(Duration.ofMillis(50));
             metrics.e2eLatency("echo").record(Duration.ofMillis(60));
         }
-        // An advancing clock, because the controller works from intervals: handed the same instant
-        // twice it has been shown nothing, and the limit would sit still for a reason that has
-        // nothing to do with the signal under test.
-        AtomicLong clock = new AtomicLong(10_000);
-        ConcurrencyGovernor governor = new ConcurrencyGovernor(
-                registry,
-                metrics,
-                new ConcurrencyGovernor.ConcurrencyControllers(
-                        coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
-                properties,
-                null,
-                metricsSource,
-                metricsSource,
-                concurrencyMetrics,
-                () -> Instant.ofEpochMilli(clock.getAndAdd(5_000)),
-                new BoundedSchedulerExecutors()
-        );
+        ConcurrencyGovernor governor = governor(null);
 
         governor.governLoop();
         for (int i = 0; i < 100; i++) {
@@ -268,12 +293,12 @@ class ConcurrencyGovernorTest {
         var finishSample = new java.util.concurrent.CountDownLatch(1);
         var removalStarted = new java.util.concurrent.CountDownLatch(1);
         coordinator = spy(coordinator);
-        var governor = new ConcurrencyGovernor(registry, name -> {
-            var snapshot = metrics.snapshot(name);
+        var governor = new ConcurrencyGovernor(registry, names -> {
+            var reading = readings.now(names);
             sampled.countDown();
             try { finishSample.await(); }
             catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new IllegalStateException(failure); }
-            return snapshot;
+            return reading;
         }, new ConcurrencyGovernor.ConcurrencyControllers(coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties, null, metricsSource, metricsSource, concurrencyMetrics,
                 InstantSource.fixed(Instant.ofEpochMilli(10_000)), new BoundedSchedulerExecutors());
@@ -293,20 +318,27 @@ class ConcurrencyGovernorTest {
             removal.get(1, java.util.concurrent.TimeUnit.SECONDS);
         }
         var order = org.mockito.Mockito.inOrder(coordinator);
-        order.verify(coordinator).apply(function, 1, 0, 0.0, 10_000);
+        order.verify(coordinator).apply(function, 1, 0.0, 10_000);
         order.verify(coordinator).removeFunctionState("echo");
     }
 
-    private void recordInvocations(int invocations, Duration each) {
+    private void adaptive(String name) {
+        when(registry.listRegistered()).thenReturn(
+                List.of(RegisteredFunction.nonManaged(spec(name, 24, adaptiveControl(2)))));
+        register(name);
+    }
+
+    private void recordInvocations(String function, int invocations, Duration each) {
         for (int i = 0; i < invocations; i++) {
-            metrics.latency("echo").record(each);
+            metrics.latency(function).record(each);
         }
     }
 
-    private ConcurrencyGovernor governor(ManagedDeploymentCoordinator coordinatorOrNull, long nowEpochMs) {
+    /** Its clock moves five seconds at every cycle, as the readings do. */
+    private ConcurrencyGovernor governor(ManagedDeploymentCoordinator coordinatorOrNull) {
         return new ConcurrencyGovernor(
                 registry,
-                metrics,
+                readings,
                 new ConcurrencyGovernor.ConcurrencyControllers(
                         coordinator, new BudgetedConcurrencyController(), new DampedHoltUpdate()),
                 properties,
@@ -314,7 +346,7 @@ class ConcurrencyGovernorTest {
                 metricsSource,
                 metricsSource,
                 concurrencyMetrics,
-                InstantSource.fixed(Instant.ofEpochMilli(nowEpochMs)),
+                () -> Instant.ofEpochMilli(clock.getAndAdd(5_000)),
                 new BoundedSchedulerExecutors()
         );
     }

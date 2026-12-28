@@ -25,6 +25,7 @@ dependencies {
     implementation 'io.scalecube:scalecube-cluster:2.7.12'
     implementation 'io.scalecube:scalecube-transport-netty:2.7.12'
 
+    testImplementation project(':metrics')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-webtestclient'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'

@@ -31,8 +31,7 @@ public final class ConcurrencyControlCoordinator {
 
     public void apply(FunctionSpec spec,
                       int readyReplicas,
-                      long latencyCount,
-                      double latencyTotalMs,
+                      double meanLatencyMs,
                       long nowEpochMs) {
         String functionName = spec.name();
         int effectiveConcurrency = Math.max(1, spec.concurrency());
@@ -50,8 +49,7 @@ public final class ConcurrencyControlCoordinator {
             effectiveConcurrency = adaptiveConcurrencyController.computeEffectiveConcurrency(
                     spec,
                     readyReplicas,
-                    latencyCount,
-                    latencyTotalMs,
+                    meanLatencyMs,
                     nowEpochMs
             );
             targetInFlightPerPod = adaptiveConcurrencyController.currentTargetInFlightPerPod(

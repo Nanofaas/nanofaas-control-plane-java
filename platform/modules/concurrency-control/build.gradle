@@ -19,7 +19,6 @@ dependencies {
     implementation project(':common')
     implementation project(':control-plane-api')
     implementation project(':metrics-api')
-    implementation project(':execution-runtime-api')
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-api')
 
@@ -29,6 +28,7 @@ dependencies {
 
     testImplementation project(':control-plane')
     testImplementation project(':execution-runtime')
+    testImplementation project(':metrics')
     testImplementation project(':control-plane-modules:forecasting')
     testImplementation(testFixtures(project(':control-plane')))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

@@ -61,7 +61,7 @@ La stessa grandezza ricavata più volte, dentro e fuori dal control plane.
 | Invii in una finestra di 30 s | `sync-queue`, `WaitEstimator` | resta: serve a ogni richiesta |
 | Arrivi per finestra | `forecasting`, `WindowedForecastSource` | resta: conta arrivi singoli |
 | Previsione del carico (Holt) | `forecasting` sugli arrivi, `concurrency-control` sui completamenti | la formula è già in comune; il secondo prende la frequenza dalla definizione comune |
-| CPU e memoria del nodo | Micrometer; `p2p-discovery` la cerca per nome e legge la memoria da sé | produttore comune |
+| CPU e memoria del nodo | Micrometer; `p2p-discovery` la cerca per nome e legge la memoria da sé | `p2p-discovery` legge CPU e heap come gli altri moduli; la memoria del nodo resta lì, perché ha un solo lettore |
 
 In Rust gli stessi calcoli sono in `scaling_observation.rs` (autoscaler) e in due punti di `controller.rs` (concurrency-control).
 

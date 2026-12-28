@@ -7,13 +7,13 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
+import it.unimib.datai.nanofaas.metrics.MeterReadings;
 import it.unimib.datai.nanofaas.metrics.MetricHistory;
 import it.unimib.datai.nanofaas.metrics.MetricHistory.Configuration;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
+import it.unimib.datai.nanofaas.metricsapi.Sample;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import it.unimib.datai.nanofaas.metrics.MetricSampler;
 import it.unimib.datai.nanofaas.metrics.MetricSelection;
-import it.unimib.datai.nanofaas.metrics.PrometheusExport;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.micrometer.metrics.actuate.endpoint.MetricsEndpoint;
@@ -39,6 +39,22 @@ class MetricHistoryConfiguration {
         return new MetricHistory();
     }
 
+    /** Takes no function lock: one is held for as long as a deployment takes. */
+    @Bean
+    MeterReadings metricReadings(MeterRegistry registry, FunctionCatalogView functions,
+                                 FunctionCapacityRegistry generations) {
+        return new MeterReadings(registry, () -> {
+            var found = new HashMap<String, Long>();
+            for (RegisteredFunction function : functions.listRegistered()) {
+                var generation = generations.activeGeneration(function.name());
+                if (generation != null) {
+                    found.put(function.name(), generation.id());
+                }
+            }
+            return found;
+        });
+    }
+
     @Bean
     static MetricProducer functionUsageMetrics() {
         return FunctionUsageProducer.declarations();
@@ -58,7 +74,7 @@ class MetricHistoryConfiguration {
 
     /** Always there, because a native executable fixes its beans when it is built; idle when nobody reads. */
     @Bean
-    MetricSampler metricSampler(MetricHistory history, MetricHistoryProperties settings, PrometheusExport metrics,
+    MetricSampler metricSampler(MetricHistory history, MetricHistoryProperties settings, MeterReadings metrics,
                                 MetricSelection selection, FunctionUsageProducer usage,
                                 ObjectProvider<ManagedDeploymentProvider> providers,
                                 ObjectProvider<PrometheusScrapeEndpoint> prometheus, ObjectProvider<MetricsEndpoint> meters,

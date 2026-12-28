@@ -15,22 +15,22 @@ class AdaptivePerPodConcurrencyControllerTest {
     void growsTheTargetWhileServiceTimeStaysAtItsBest() {
         FunctionSpec function = spec("echo", 24, adaptiveControl(2));
 
-        // first sample only establishes the baseline: degradation is 0, so the target grows
-        controller.computeEffectiveConcurrency(function, 1, 10, 100, 10_000);
+        // the first interval is the baseline: degradation is 0, so the target grows
+        controller.computeEffectiveConcurrency(function, 1, 10, 10_000);
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(3);
 
         // same mean service time, upscale cooldown elapsed -> grow again
-        controller.computeEffectiveConcurrency(function, 1, 20, 200, 11_500);
+        controller.computeEffectiveConcurrency(function, 1, 10, 11_500);
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(4);
     }
 
     @Test
     void shrinksTheTargetWhenServiceTimeDegrades() {
         FunctionSpec function = spec("echo", 24, adaptiveControl(2));
-        controller.computeEffectiveConcurrency(function, 1, 10, 100, 10_000);
+        controller.computeEffectiveConcurrency(function, 1, 10, 10_000);
 
-        // 10 more invocations averaging 30ms against a 10ms baseline -> degradation 0.67
-        int effective = controller.computeEffectiveConcurrency(function, 2, 20, 400, 12_500);
+        // 30ms on average against a 10ms baseline -> degradation 0.67
+        int effective = controller.computeEffectiveConcurrency(function, 2, 30, 12_500);
 
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(2);
         assertThat(effective).isEqualTo(4);
@@ -39,12 +39,12 @@ class AdaptivePerPodConcurrencyControllerTest {
     @Test
     void holdsTheTargetWhileTheDownscaleCooldownIsPending() {
         FunctionSpec function = spec("echo", 24, adaptiveControl(2));
-        controller.computeEffectiveConcurrency(function, 1, 10, 100, 10_000);
-        controller.computeEffectiveConcurrency(function, 1, 20, 400, 12_500);
+        controller.computeEffectiveConcurrency(function, 1, 10, 10_000);
+        controller.computeEffectiveConcurrency(function, 1, 30, 12_500);
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(2);
 
         // still degraded, but only 500ms after the last decrease (cooldown is 2000ms)
-        controller.computeEffectiveConcurrency(function, 1, 30, 700, 13_000);
+        controller.computeEffectiveConcurrency(function, 1, 30, 13_000);
 
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(2);
     }
@@ -52,10 +52,10 @@ class AdaptivePerPodConcurrencyControllerTest {
     @Test
     void holdsTheTargetWhenNoInvocationCompletedInTheInterval() {
         FunctionSpec function = spec("echo", 24, adaptiveControl(2));
-        controller.computeEffectiveConcurrency(function, 1, 10, 100, 10_000);
+        controller.computeEffectiveConcurrency(function, 1, 10, 10_000);
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(3);
 
-        controller.computeEffectiveConcurrency(function, 1, 10, 100, 60_000);
+        controller.computeEffectiveConcurrency(function, 1, 0, 60_000);
 
         assertThat(controller.currentTargetInFlightPerPod("echo", 0)).isEqualTo(3);
     }
@@ -64,7 +64,7 @@ class AdaptivePerPodConcurrencyControllerTest {
     void neverExceedsTheConfiguredConcurrency() {
         FunctionSpec function = spec("echo", 5, adaptiveControl(2));
 
-        int effective = controller.computeEffectiveConcurrency(function, 4, 10, 100, 10_000);
+        int effective = controller.computeEffectiveConcurrency(function, 4, 10, 10_000);
 
         assertThat(effective).isEqualTo(5);
     }
@@ -73,11 +73,11 @@ class AdaptivePerPodConcurrencyControllerTest {
     void keepsPerFunctionStateIndependent() {
         FunctionSpec fast = spec("fast", 24, adaptiveControl(2));
         FunctionSpec slow = spec("slow", 24, adaptiveControl(2));
-        controller.computeEffectiveConcurrency(fast, 1, 10, 100, 10_000);
-        controller.computeEffectiveConcurrency(slow, 1, 10, 100, 10_000);
+        controller.computeEffectiveConcurrency(fast, 1, 10, 10_000);
+        controller.computeEffectiveConcurrency(slow, 1, 10, 10_000);
 
-        controller.computeEffectiveConcurrency(fast, 1, 20, 200, 12_500);
-        controller.computeEffectiveConcurrency(slow, 1, 20, 400, 12_500);
+        controller.computeEffectiveConcurrency(fast, 1, 10, 12_500);
+        controller.computeEffectiveConcurrency(slow, 1, 30, 12_500);
 
         assertThat(controller.currentTargetInFlightPerPod("fast", 0)).isEqualTo(4);
         assertThat(controller.currentTargetInFlightPerPod("slow", 0)).isEqualTo(2);
@@ -86,7 +86,7 @@ class AdaptivePerPodConcurrencyControllerTest {
     @Test
     void forgetsTheFunctionOnRemoval() {
         FunctionSpec function = spec("echo", 24, adaptiveControl(2));
-        controller.computeEffectiveConcurrency(function, 1, 10, 100, 10_000);
+        controller.computeEffectiveConcurrency(function, 1, 10, 10_000);
 
         controller.removeFunctionState("echo");
 
@@ -97,6 +97,6 @@ class AdaptivePerPodConcurrencyControllerTest {
     void leavesConcurrencyUntouchedForOtherModes() {
         FunctionSpec function = spec("echo", 6, ConcurrencySpecs.staticControl(2));
 
-        assertThat(controller.computeEffectiveConcurrency(function, 3, 10, 100, 10_000)).isEqualTo(6);
+        assertThat(controller.computeEffectiveConcurrency(function, 3, 10, 10_000)).isEqualTo(6);
     }
 }

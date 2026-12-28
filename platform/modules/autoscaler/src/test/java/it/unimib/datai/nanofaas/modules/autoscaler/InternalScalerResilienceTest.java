@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 
 import static org.mockito.Mockito.*;
 import java.time.Instant;
@@ -87,8 +88,8 @@ class InternalScalerResilienceTest {
         when(registry.listRegistered()).thenReturn(List.of(broken, healthy));
         when(deploymentCoordinator.observeReplicaStatus(target(broken))).thenReturn(observed(1, 1));
         when(deploymentCoordinator.observeReplicaStatus(target(healthy))).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric(eq("broken"), any())).thenReturn(10.0);
-        when(metricsReader.readMetric(eq("healthy"), any())).thenReturn(15.0);
+        when(metricsReader.readMetric(eq("broken"), any())).thenReturn(OptionalDouble.of(10.0));
+        when(metricsReader.readMetric(eq("healthy"), any())).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
 
@@ -110,7 +111,7 @@ class InternalScalerResilienceTest {
         when(deploymentCoordinator.observeReplicaStatus(target(unreadable)))
                 .thenReturn(ReplicaObservation.unavailable(Instant.EPOCH, "provider down"));
         when(deploymentCoordinator.observeReplicaStatus(target(healthy))).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric(eq("healthy"), any())).thenReturn(15.0);
+        when(metricsReader.readMetric(eq("healthy"), any())).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
 
@@ -136,7 +137,7 @@ class InternalScalerResilienceTest {
         when(deploymentCoordinator.observeReplicaStatus(target(broken)))
                 .thenThrow(new IllegalStateException("backend down"));
         when(deploymentCoordinator.observeReplicaStatus(target(healthy))).thenReturn(observed(1, 1));
-        when(metricsReader.readMetric(eq("healthy"), any())).thenReturn(15.0);
+        when(metricsReader.readMetric(eq("healthy"), any())).thenReturn(OptionalDouble.of(15.0));
 
         scaler.scalingLoop();
 

@@ -1,8 +1,8 @@
 package it.unimib.datai.nanofaas.metrics;
 
 import it.unimib.datai.nanofaas.metrics.MetricHistory.Configuration;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Sample;
-import it.unimib.datai.nanofaas.metrics.MetricHistory.Series;
+import it.unimib.datai.nanofaas.metricsapi.Sample;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

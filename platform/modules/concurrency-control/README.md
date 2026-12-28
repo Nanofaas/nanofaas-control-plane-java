@@ -35,8 +35,10 @@ degradation >= highLoadThreshold  ->  target -= 1           // honours downscale
 degradation <= lowLoadThreshold   ->  target += 1           // honours upscaleCooldownMs
 ```
 
-An interval with no completed invocation moves nothing. The baseline creeps
-upwards by 0.2% per tick so a single fast interval cannot pin it forever.
+An interval with no completed invocation moves nothing, and neither does the
+first tick after a restart or a new registration: there is no earlier reading to
+compare it with. The baseline creeps upwards by 0.2% per tick so a single fast
+interval cannot pin it forever.
 
 Queue depth and utilisation are deliberately *not* the signal: a function
 running at full utilisation with an empty queue is healthy, not saturated, so

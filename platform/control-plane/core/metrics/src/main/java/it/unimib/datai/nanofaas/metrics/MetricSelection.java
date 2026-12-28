@@ -3,15 +3,12 @@ package it.unimib.datai.nanofaas.metrics;
 import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import it.unimib.datai.nanofaas.metricsapi.MetricLevel;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
-import it.unimib.datai.nanofaas.metricsapi.MetricReader;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-/** Decides which metrics Prometheus is shown and which ones a module needs regardless. */
+/** Decides which metrics Prometheus is shown. */
 public final class MetricSelection {
     private static final String ALL = "all";
 
@@ -19,13 +16,12 @@ public final class MetricSelection {
     private final Map<String, Boolean> enable;
     private final Map<String, MetricDeclaration> declarations = new HashMap<>();
     private final Map<String, MetricDeclaration> functionDeclarations = new HashMap<>();
-    private final Set<String> asked = new HashSet<>();
 
     /**
      * @param enable the {@code management.metrics.enable} settings
      */
     public MetricSelection(MetricLevel profile, Map<String, Boolean> enable,
-                           List<MetricProducer> producers, List<MetricReader> readers) {
+                           List<MetricProducer> producers) {
         this.profile = profile;
         this.enable = Map.copyOf(enable);
         for (MetricProducer producer : producers) {
@@ -38,7 +34,6 @@ public final class MetricSelection {
                 }
             }
         }
-        readers.forEach(reader -> asked.addAll(reader.current()));
     }
 
     /**
@@ -55,11 +50,6 @@ public final class MetricSelection {
         }
         MetricDeclaration declaration = declaration(name, perFunction);
         return profile.compareTo(declaration == null ? MetricLevel.ADVANCED : declaration.level()) >= 0;
-    }
-
-    /** Whether a module reads this metric. */
-    public boolean asked(String name) {
-        return asked.contains(name);
     }
 
     public boolean histogram(String name) {

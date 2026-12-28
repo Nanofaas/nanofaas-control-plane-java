@@ -21,18 +21,14 @@ public final class ScalingDecisionCalculator {
                 : currentReplicas;
 
         double maxRatio = 0.0;
+        boolean incomplete = false;
         if (scaling.metrics() != null) {
-            // One observation per metric and evaluation: reading rps advances its dispatch sample, so a
-            // second target of the same metric read again saw a zero delta, and the decision depended
-            // on the order of the targets (#321).
-            java.util.Map<java.util.List<String>, Double> observed = new java.util.HashMap<>();
             for (ScalingMetric metric : scaling.metrics()) {
-                double currentValue = observed.computeIfAbsent(
-                        java.util.Arrays.asList(metric.type(), metric.query()),
-                        _ -> metricsReader.readMetric(spec.name(), metric));
+                var currentValue = metricsReader.readMetric(spec.name(), metric);
+                incomplete |= currentValue.isEmpty();
                 double targetValue = parseTarget(metric.target());
                 if (targetValue > 0) {
-                    maxRatio = Math.max(maxRatio, currentValue / targetValue);
+                    maxRatio = Math.max(maxRatio, currentValue.orElse(0) / targetValue);
                 }
             }
         }
@@ -54,7 +50,8 @@ public final class ScalingDecisionCalculator {
                 desiredReplicas,
                 effectiveReplicas,
                 maxRatio,
-                desiredReplicas < normalizedCurrentReplicas
+                desiredReplicas < normalizedCurrentReplicas,
+                incomplete
         );
     }
 

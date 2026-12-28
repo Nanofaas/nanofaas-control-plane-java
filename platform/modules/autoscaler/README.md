@@ -12,8 +12,8 @@ deployments. Per-function concurrency lives in the `concurrency-control` module.
   `ScalingDecisionCalculator`, bounded by the function's `ScalingConfig`
   min/max and rate-limited by `ScalingCooldownTracker` (upscale/downscale
   cooldowns).
-- RPS is derived by `ScalingMetricsReader` from the `function_dispatch_total`
-  counter.
+- RPS is what the `function_dispatch_total` counter grew by since the previous
+  poll. `ScalingMetricsReader` reads it once at the start of each poll.
 - Cold-start accounting (`ColdStartTracker`) and scaling metrics
   (`TargetLoadMetrics`, `ScalingDecisionMetrics`).
 
@@ -33,6 +33,7 @@ target rather than against `ready`.
 | `recommended < requested`, rollout still catching up and progressing | no-op — never walk back a target we just commanded |
 | `recommended < requested`, no progress for the progress window | reconcile the target down |
 | `recommended == requested` | no-op |
+| a metric is not known, whatever the others recommend | scale up if they ask for it, never down |
 
 That third row is the point: replicas that were requested but never became ready
 cannot be involuntarily reduced just because they are not serving yet.
@@ -45,6 +46,15 @@ snapshot with a 5 s TTL and a staleness bound deliberately shorter than this
 window, so a failing read path makes the scaler skip a cycle rather than mistake
 a frozen observation for a stuck rollout.
 
+The request rate is not known in the first poll after a restart, nor in the
+first one of a function registered again: there is nothing to compare the counter
+with. Not known is not zero. Such a poll removes no replica, publishes no
+`function_scaling_*` value, and restarts the window below. It also starts the
+60-second scale-down cooldown, because after a restart the callers may come back
+later than the second poll. Queue depth and requests in flight are always known,
+so a function that scales only on them can still lose replicas in the first polls
+after a restart.
+
 ### Scale-to-zero stabilization
 
 For `INTERNAL` scaling with `minReplicas: 0`, a zero recommendation must
@@ -52,8 +62,8 @@ persist for 60 seconds before the scaler requests zero replicas. The window
 starts at the first zero recommendation while the requested replica count is
 positive. Every poll must observe no queued or in-flight requests, regardless of
 the selected scaling metric. A positive recommendation, pending work, an
-unavailable replica observation, an evaluation failure, or an already-zero target
-resets the window. A replacement function generation starts its own window.
+unavailable replica observation, a metric that is not known, an evaluation failure,
+or an already-zero target resets the window. A replacement function generation starts its own window.
 
 The scaler checks pending work again inside the wake-up coordinator's protected
 scale-down callback. A blocked or unsuccessful scale-down starts a new window.

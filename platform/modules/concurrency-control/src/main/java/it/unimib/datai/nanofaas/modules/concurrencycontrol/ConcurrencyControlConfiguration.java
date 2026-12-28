@@ -5,20 +5,18 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.SchedulerExecutors;
-import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadCapacityController;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.forecastingapi.HoltUpdate;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.metricsapi.MetricReader;
+import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-
-import java.util.Set;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 
@@ -27,7 +25,7 @@ import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
         "it.unimib.datai.nanofaas.modules.asyncqueue.AsyncQueueConfiguration",
         "it.unimib.datai.nanofaas.modules.syncqueue.SyncQueueConfiguration"
 })
-@ConditionalOnBean({WorkloadMetricsSource.class, WorkloadCapacityController.class, FunctionCatalogView.class, InvocationObservations.class})
+@ConditionalOnBean({WorkloadMetricsSource.class, WorkloadCapacityController.class, FunctionCatalogView.class, MetricReadings.class})
 @EnableConfigurationProperties(ConcurrencyControlProperties.class)
 public class ConcurrencyControlConfiguration {
 
@@ -50,7 +48,7 @@ public class ConcurrencyControlConfiguration {
     /** The governor steers on the count and total of these timers. */
     @Bean
     static MetricReader concurrencyControlReads() {
-        return () -> Set.of("function_latency_ms", "function_e2e_latency_ms");
+        return () -> ConcurrencyGovernor.READS;
     }
 
     @Bean
@@ -70,7 +68,7 @@ public class ConcurrencyControlConfiguration {
 
     @Bean
     ConcurrencyGovernor concurrencyGovernor(FunctionCatalogView registry,
-                                            InvocationObservations metrics,
+                                            MetricReadings readings,
                                             ConcurrencyControlCoordinator coordinator,
                                             ConcurrencyControlProperties properties,
                                             WorkloadMetricsSource metricsSource,
@@ -79,7 +77,7 @@ public class ConcurrencyControlConfiguration {
                                             ObjectProvider<ManagedReplicaControl> deploymentCoordinatorProvider,
                                             SchedulerExecutors schedulerExecutors,
                                             HoltUpdate holt) {
-        return new ConcurrencyGovernor(registry, metrics, coordinator, properties,
+        return new ConcurrencyGovernor(registry, readings, coordinator, properties,
                 deploymentCoordinatorProvider.getIfAvailable(), metricsSource, capacityController,
                 concurrencyMetrics, schedulerExecutors, holt);
     }

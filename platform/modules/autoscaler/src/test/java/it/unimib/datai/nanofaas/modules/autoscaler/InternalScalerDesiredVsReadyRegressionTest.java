@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -108,7 +109,7 @@ class InternalScalerDesiredVsReadyRegressionTest {
         ManagedDeploymentTarget target = new ManagedDeploymentTarget(fn.name(), fn.deploymentMetadata().deploymentBackend());
         when(registry.listRegistered()).thenReturn(List.of(fn));
         // Steady load: queue_depth=10, target=5 -> ratio 2.0 throughout both rounds.
-        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(10.0);
+        when(metricsReader.readMetric("echo", scaling.metrics().get(0))).thenReturn(OptionalDouble.of(10.0));
 
         // Round 1: only 5 replicas ready so far -> recommended = ceil(2.0*5) = 10.
         // This issues the "real" desired target of 10.

@@ -6,18 +6,16 @@ import it.unimib.datai.nanofaas.controlplaneapi.deployment.DeploymentWakeUpContr
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionRegistrationListener;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
-import it.unimib.datai.nanofaas.controlplaneapi.service.InvocationObservations;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.metricsapi.MetricReader;
+import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-
-import java.util.Set;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
@@ -39,8 +37,8 @@ import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 public class AutoscalerConfiguration {
 
     @Bean
-    ScalingMetricsReader scalingMetricsReader(WorkloadMetricsSource scalingMetricsSource, InvocationObservations observations) {
-        return new ScalingMetricsReader(scalingMetricsSource, observations);
+    ScalingMetricsReader scalingMetricsReader(WorkloadMetricsSource scalingMetricsSource, MetricReadings readings) {
+        return new ScalingMetricsReader(scalingMetricsSource, readings);
     }
 
     @Bean
@@ -62,7 +60,7 @@ public class AutoscalerConfiguration {
     /** The request rate is the growth of this counter. */
     @Bean
     static MetricReader scalingReads() {
-        return () -> Set.of("function_dispatch_total");
+        return () -> ScalingMetricsReader.READS;
     }
 
     @Bean
@@ -96,7 +94,6 @@ public class AutoscalerConfiguration {
 
     @Bean
     FunctionRegistrationListener autoscalerLifecycleListener(TargetLoadMetrics targetLoadMetrics,
-                                                             ScalingMetricsReader scalingMetricsReader,
                                                              ScalingDecisionMetrics scalingDecisionMetrics,
                                                              InternalScaler internalScaler) {
         return new FunctionRegistrationListener() {
@@ -109,7 +106,6 @@ public class AutoscalerConfiguration {
             @Override
             public void onRemove(String functionName) {
                 targetLoadMetrics.remove(functionName);
-                scalingMetricsReader.removeFunctionState(functionName);
                 scalingDecisionMetrics.remove(functionName);
                 internalScaler.removeFunctionState(functionName);
             }

@@ -7,10 +7,12 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.controlplane.dispatch.EchoDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
+import it.unimib.datai.nanofaas.metrics.MeterReadings;
 import it.unimib.datai.nanofaas.metrics.MetricSelection;
 import it.unimib.datai.nanofaas.metricsapi.MetricLevel;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.metricsapi.MetricReader;
+import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,8 @@ class DeclaredMetricsTest {
     private FunctionService functions;
     @Autowired
     private MeterRegistry registry;
+    @Autowired
+    private MeterReadings readings;
     @Autowired(required = false)
     private List<MetricProducer> producers = List.of();
     @Autowired(required = false)
@@ -75,10 +79,9 @@ class DeclaredMetricsTest {
 
     @Test
     void everyMetricAModuleReadsExists() {
-        Set<String> registered = registry.getMeters().stream()
-                .map(meter -> meter.getId().getName()).collect(Collectors.toSet());
+        Set<String> asked = readers.stream().flatMap(reader -> reader.current().stream()).collect(Collectors.toSet());
 
-        assertThat(readers.stream().flatMap(reader -> reader.current().stream())).isSubsetOf(registered);
+        assertThat(readings.read(asked).keySet().stream().map(Series::name).collect(Collectors.toSet())).isEqualTo(asked);
     }
 
     /** The HPA rules of the platform chart read these from Prometheus: hide one and scaling stops. */
@@ -101,6 +104,6 @@ class DeclaredMetricsTest {
     }
 
     private MetricSelection selection(MetricLevel profile) {
-        return new MetricSelection(profile, Map.of(), producers, readers);
+        return new MetricSelection(profile, Map.of(), producers);
     }
 }

@@ -11,6 +11,6 @@ import java.util.Set;
  */
 @FunctionalInterface
 public interface MetricReader {
-    /** The exact names the metrics are registered with. */
+    /** The names a module asks {@link MetricReadings} for. */
     Set<String> current();
 }

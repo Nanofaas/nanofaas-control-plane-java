@@ -1,34 +1,41 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Gauge;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventory;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ImageInventorySource;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.FunctionCatalogView;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.metricsapi.MetricReading;
+import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import java.lang.management.ManagementFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import static it.unimib.datai.nanofaas.modules.p2pdiscovery.NodeInformation.*;
 
 /** Reads existing local observations; scheduling and publication decisions belong to the exchange. */
 public final class NodeInformationCollector {
     public record EnvironmentMemory(long totalBytes, long freeBytes) {}
+    private static final String ENVIRONMENT_CPU = "system_cpu_usage";
+    private static final String PROCESS_CPU = "process_cpu_usage";
+    private static final String HEAP_USED = "jvm_memory_used_bytes";
+    private static final String HEAP_MAX = "jvm_memory_max_bytes";
+    static final Set<String> READS = Set.of(ENVIRONMENT_CPU, PROCESS_CPU, HEAP_USED, HEAP_MAX);
     private final FunctionCatalogView catalog;
     private final WorkloadMetricsSource workloads;
     private final ImageInventorySource images;
-    private final MeterRegistry meters;
+    private final MetricReadings readings;
     private final Clock clock;
     private final Supplier<EnvironmentMemory> memory;
 
     public NodeInformationCollector(FunctionCatalogView catalog, WorkloadMetricsSource workloads,
-                                    ImageInventorySource images, MeterRegistry meters, Clock clock,
+                                    ImageInventorySource images, MetricReadings readings, Clock clock,
                                     Supplier<EnvironmentMemory> memory) {
         this.catalog = catalog; this.workloads = workloads; this.images = images;
-        this.meters = meters; this.clock = clock; this.memory = memory;
+        this.readings = readings; this.clock = clock; this.memory = memory;
     }
 
     static EnvironmentMemory visibleMemory() {
@@ -57,10 +64,11 @@ public final class NodeInformationCollector {
     }
 
     public Category<ResourceInfo> collectResources() {
-        Double environmentCpu = ratio("system.cpu.usage");
-        Double processCpu = ratio("process.cpu.usage");
-        Long heapUsed = heap("jvm.memory.used");
-        Long heapMax = heap("jvm.memory.max");
+        MetricReading reading = readings.now(READS);
+        Double environmentCpu = ratio(reading, ENVIRONMENT_CPU);
+        Double processCpu = ratio(reading, PROCESS_CPU);
+        Long heapUsed = heap(reading, HEAP_USED);
+        Long heapMax = heap(reading, HEAP_MAX);
         Long total = null;
         Long used = null;
         try {
@@ -88,26 +96,13 @@ public final class NodeInformationCollector {
                 new ResourceInfo(environmentCpu, used, total, processCpu, heapUsed, heapMax, load), 0);
     }
 
-    private Double ratio(String name) {
-        try {
-            Gauge gauge = meters.find(name).gauge();
-            if (gauge == null) return null;
-            double value = gauge.value();
-            return Double.isFinite(value) && value >= 0 && value <= 1 ? value : null;
-        } catch (RuntimeException _) { return null; }
+    private static Double ratio(MetricReading reading, String name) {
+        double value = reading.sum(name, Map.of()).orElse(-1);
+        return value >= 0 && value <= 1 ? value : null;
     }
 
-    private Long heap(String name) {
-        try {
-            var gauges = meters.find(name).tag("area", "heap").gauges();
-            if (gauges.isEmpty()) return null;
-            double sum = 0;
-            for (Gauge gauge : gauges) {
-                double value = gauge.value();
-                if (!Double.isFinite(value) || value < 0) return null;
-                sum += value;
-            }
-            return sum <= Long.MAX_VALUE ? (long) sum : null;
-        } catch (RuntimeException _) { return null; }
+    private static Long heap(MetricReading reading, String name) {
+        double value = reading.sum(name, Map.of("area", "heap")).orElse(-1);
+        return value >= 0 && value <= Long.MAX_VALUE ? (long) value : null;
     }
 }

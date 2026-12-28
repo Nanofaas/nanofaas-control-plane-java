@@ -50,19 +50,15 @@ Come `execution-runtime`, i due progetti sono presenti in ogni build e non hanno
 
 ```java
 // :metrics-api
-interface MetricReadings {
-    Reading current(MetricKey key);
-    List<Reading> recent(MetricKey key, Duration period);   // dalla più vecchia
+interface MetricReadings { MetricReading now(Set<String> names); }
+final class MetricReading {
+    Long generation(String function);
+    OptionalDouble sum(String name, Map<String, String> labels);
+    Interval since(MetricReading earlier, String function);   // perSecond(contatore), mean(timer)
 }
-record MetricKey(String name, Map<String, String> labels) { }
-record Reading(Status status, double value, Instant at, long generation) { }   // AVAILABLE, STALE, MISSING
 
 // ogni lettore dichiara che cosa gli serve
-interface MetricReader {
-    Set<String> current();
-    Set<String> recent();
-    Duration every();
-}
+interface MetricReader { Set<String> current(); }
 
 // :deployment-provider-api
 interface FunctionUsageSource { FunctionUsage usage(String functionName, Duration timeout); }
@@ -70,7 +66,7 @@ record FunctionUsage(Status status, String reasonCode, List<ReplicaUsage> replic
 record ReplicaUsage(String replicaId, Instant at, double cpuSeconds, long memoryBytes) { }
 ```
 
-`:metrics-api` contiene anche le definizioni comuni, cioè aumento e frequenza al secondo su un elenco di letture. I nomi sono quelli che si vedono su `/actuator/prometheus`, uguali in Java e Rust.
+`:metrics-api` contiene anche le definizioni comuni, cioè aumento, frequenza al secondo e tempo medio tra due letture. **I moduli leggono sul momento, non dalla storia** (deciso al passo 4): il loro periodo è configurabile, e la storia scarta le letture in ritardo proprio quando la macchina è carica. La storia serve alle righe HTTP. Un valore sconosciuto è vuoto, e un modulo che ne ha bisogno per decidere lascia le cose come stanno: l'autoscaler non toglie repliche. I nomi sono quelli che si vedono su `/actuator/prometheus`, uguali in Java e Rust.
 
 **Metriche nuove**, con etichetta `function`:
 
@@ -182,12 +178,11 @@ Ogni passo si unisce da solo, prima in Java e poi in Rust, e ha un piano proprio
 1. **Registro e filtro.** `core/metrics` con il contratto; il profilo agisce solo su ciò che si esporta. In Rust nasce il registro e le famiglie lasciano `management.rs` una alla volta. I livelli si dichiarano come sono oggi: **ogni profilo mostra esattamente ciò che mostra adesso**.
 2. **Consumi su Docker e righe HTTP.** Da qui NanoLab può stimare modelli.
 3. **Podman, containerd, Kubernetes.** Richiede una versione di `containerd-java` (**la pubblicazione richiede conferma**) e il permesso nel chart.
-4. **Spostare i lettori esistenti:** `concurrency-control`, poi `autoscaler`, poi `p2p-discovery`. Si cancellano `LatencyIntervals`, le letture precedenti nei due moduli e `InvocationObservations`, che resta senza utilizzatori. Senza questo passo avremmo solo aggiunto un altro posto. Quali calcoli spariscono e quali restano è nella [ricognizione](2026-12-26-metrics-inventory.md#calcoli-ripetuti).
+4. **Spostare i lettori esistenti** ([piano](../plans/2026-12-27-metrics-readers.md)): `concurrency-control`, poi `autoscaler`, poi `p2p-discovery`. Si cancellano `LatencyIntervals`, le letture precedenti nei due moduli e `InvocationObservations`, che resta senza utilizzatori. Senza questo passo avremmo solo aggiunto un altro posto. Quali calcoli spariscono e quali restano è nella [ricognizione](2026-12-26-metrics-inventory.md#calcoli-ripetuti).
 5. **Rivedere i contenuti dei profili**, da solo e per ultimo, perché cambia ciò che gli utenti vedono. Proposta: da `basic` escono i tempi e i byte HTTP di Netty, doppioni di `http_server_requests_seconds`, e le quattro metriche interne dello scheduler, che né NanoLab né il chart leggono; `gateway_service_target_load` vi entra, così le regole del chart funzionano con i valori predefiniti. Nessun nome viene eliminato.
 
 ## Rischi che restano
 
-- **Ritardo.** Dopo il passo 4, frequenze e medie possono avere fino a un periodo di ritardo rispetto a oggi.
 - **Picchi non visti.** La memoria massima è la più alta tra le letture, non il vero picco.
 - **Repliche che spariscono.** Si perde la CPU usata dopo la loro ultima lettura, al più un periodo.
 - **Kubelet in ritardo.** Se tra due letture non ha aggiornato la misura, quel consumo è `null`: si vede, non si inventa. Va misurato su k3s quanto spesso accade.

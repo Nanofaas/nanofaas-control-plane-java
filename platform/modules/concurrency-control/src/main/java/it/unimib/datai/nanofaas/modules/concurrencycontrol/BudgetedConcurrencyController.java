@@ -22,40 +22,30 @@ public class BudgetedConcurrencyController {
 
     private final SloDemandEstimator estimator;
     private final ConcurrencyBudgetAllocator allocator;
-    private final LatencyIntervals intervals;
 
     public BudgetedConcurrencyController() {
-        this(new SloDemandEstimator(), new ConcurrencyBudgetAllocator(), new LatencyIntervals());
+        this(new SloDemandEstimator(), new ConcurrencyBudgetAllocator());
     }
 
-    BudgetedConcurrencyController(
-            SloDemandEstimator estimator,
-            ConcurrencyBudgetAllocator allocator,
-            LatencyIntervals intervals
-    ) {
+    BudgetedConcurrencyController(SloDemandEstimator estimator, ConcurrencyBudgetAllocator allocator) {
         this.estimator = estimator;
         this.allocator = allocator;
-        this.intervals = intervals;
     }
 
     /**
      * @param observations one per function under this mode, in any order
      * @return what each function was granted, by name
      */
-    public Map<String, Integer> apply(
+    Map<String, Integer> apply(
             List<FunctionObservation> observations,
             int budget,
             WorkloadCapacityController capacityController,
-            ConcurrencyControlMetrics concurrencyMetrics,
-            long nowEpochMs
+            ConcurrencyControlMetrics concurrencyMetrics
     ) {
         List<ConcurrencyDemand> demands = new ArrayList<>(observations.size());
         for (FunctionObservation observation : observations) {
-            FunctionSpec spec = observation.spec();
-            LatencyIntervals.Interval interval = intervals.sample(
-                    spec.name(), observation.latencyCount(), observation.latencyTotalMs(), nowEpochMs);
-            demands.add(estimator.estimate(
-                    spec, interval.meanLatencyMs(), interval.throughputRps(), observation.inFlight()));
+            demands.add(estimator.estimate(observation.spec(), observation.service().meanMs(),
+                    observation.service().perSecond(), observation.inFlight()));
         }
 
         Map<String, Integer> granted = allocator.allocate(demands, budget);
@@ -71,15 +61,9 @@ public class BudgetedConcurrencyController {
 
     void removeFunctionState(String functionName) {
         estimator.removeFunctionState(functionName);
-        intervals.removeFunctionState(functionName);
     }
 
     /** One function's inputs for a tick. */
-    public record FunctionObservation(
-            FunctionSpec spec,
-            int inFlight,
-            long latencyCount,
-            double latencyTotalMs
-    ) {
+    record FunctionObservation(FunctionSpec spec, int inFlight, LatencyInterval service) {
     }
 }

@@ -40,7 +40,7 @@ class HiddenHpaMetricWarningTest {
     @Test
     void saysWhenTheBuildDoesNotRecordTheMetricAtAll(CapturedOutput output) {
         var withoutQueue = new HiddenHpaMetricWarning(new MetricSelection(MetricLevel.ADVANCED, Map.of(),
-                List.of(MetricProducer.of(MetricLevel.BASIC, "function_dispatch_total")), List.of()));
+                List.of(MetricProducer.of(MetricLevel.BASIC, "function_dispatch_total"))));
 
         withoutQueue.onRegister(spec(new ScalingConfig(ScalingStrategy.HPA, 1, 2,
                 List.of(new ScalingMetric("queue_depth", "5", null), new ScalingMetric("rps", "5", null)))));
@@ -77,7 +77,7 @@ class HiddenHpaMetricWarningTest {
     private static HiddenHpaMetricWarning warning(Map<String, Boolean> enable) {
         return new HiddenHpaMetricWarning(new MetricSelection(MetricLevel.BASIC, enable,
                 List.of(MetricProducer.of(MetricLevel.BASIC, "function_queue_depth", "function_inFlight",
-                        "function_dispatch_total")), List.of()));
+                        "function_dispatch_total"))));
     }
 
     private static FunctionSpec spec(ScalingConfig scaling) {
