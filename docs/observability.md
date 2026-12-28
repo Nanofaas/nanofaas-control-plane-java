@@ -190,8 +190,8 @@ of 15 seconds are computed on the line between the measurements before and after
 Rows of the history below therefore come up to half a minute late, and the CPU of a
 row can be a few hundredths of a core away from the truth when the load changes
 quickly. Use `step=30s` to fit a model. A pod that has just started is unknown until
-its kubelet measures it, and so are the CPU and memory of its function: expect one to
-three unknown rows each time the function gains a replica.
+its kubelet measures it, usually within the same half minute; when that takes longer,
+the row is `null` instead of a guess.
 
 CPU counts from the first reading of a function after the control plane started.
 What its replicas had used before is left out, so a restart does not look like a peak
