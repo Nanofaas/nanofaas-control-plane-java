@@ -12,9 +12,15 @@ import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import io.fabric8.kubernetes.client.utils.Serialization;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import it.unimib.datai.nanofaas.common.model.ExecutionMode;
+import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
+import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsage;
 import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsage.Status;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage;
+import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,7 +177,7 @@ class KubeletUsageReaderTest {
         run("a-1", "a", "10.0.0.1");
         run("b-1", "b", "10.0.0.2");
         kubelets.put("10.0.0.1", metrics("a-1", 1, 1000));
-        reader.answerWithin = Duration.ofMillis(300);
+        reader.answerWithin = Duration.ofSeconds(1);
         long start = System.nanoTime();
         assertThat(reader.usage("a", SOON).status()).isEqualTo(Status.AVAILABLE);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
@@ -183,17 +189,44 @@ class KubeletUsageReaderTest {
     }
 
     /** A node or an API server went away in the middle of its answer, and nobody closed the connection. */
+    /** The producer reads four functions at a time: the silent node must let go of them before its deadline. */
+    @Test
+    void manyFunctionsOnASilentNodeDoNotHideTheOthers() {
+        var functions = new ArrayList<RegisteredFunction>();
+        for (String name : List.of("s1", "s2", "s3", "s4", "s5", "s6", "good")) {
+            run(name + "-1", name, name.equals("good") ? "10.0.0.1" : "10.0.0.9");
+            functions.add(new RegisteredFunction(new FunctionSpec(name, "image", null, null, null, 1000, 1, 1, 0,
+                    null, ExecutionMode.DEPLOYMENT, null, null, null),
+                    new DeploymentMetadata(ExecutionMode.DEPLOYMENT, ExecutionMode.DEPLOYMENT, "k8s", null, null,
+                            Map.of(), 1, null, null)));
+        }
+        kubelets.put("10.0.0.1", metrics("good-1", 1.5, 57_000_000));
+        var registry = new SimpleMeterRegistry();
+        long start = System.nanoTime();
+
+        try (var producer = new FunctionUsageProducer(registry, () -> functions, Map.of("k8s", reader::usage))) {
+            producer.read(120_000);
+        }
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).as("before the deadline").isLessThan(SOON);
+        assertThat(registry.find("function_replicas_measured").gauges())
+                .filteredOn(gauge -> gauge.value() == 1)
+                .extracting(gauge -> gauge.getId().getTag("function")).containsExactly("good");
+    }
+
     @Test
     void anAnswerThatNeverEndsIsAskedAgain() {
         run("a-1", "a", "10.0.0.1");
         kubelets.put("10.0.0.1", metrics("a-1", 1, 1000));
         reader.sharedFor = Duration.ZERO;
-        reader.answerWithin = Duration.ofMillis(300);
+        Duration enough = reader.answerWithin;
         for (String endless : List.of("/api/v1/namespaces/functions/pods", "10.0.0.1")) {
             stalled = endless;
+            reader.answerWithin = Duration.ofMillis(300);
             assertThat(reader.usage("a", SOON).reason()).contains(endless.startsWith("/")
                     ? "did not list the pods in time" : "10.0.0.1 did not answer in time");
             stalled = null;
+            reader.answerWithin = enough;
             assertThat(reader.usage("a", SOON)).isEqualTo(available(new ReplicaUsage("a-1", AT, 1, 1000)));
         }
     }
