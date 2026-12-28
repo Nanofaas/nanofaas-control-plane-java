@@ -127,12 +127,13 @@ class KubeletUsageReaderTest {
         kubelets.put("10.0.0.1", """
                 # HELP container_cpu_usage_seconds_total [STABLE] Cumulative cpu time consumed by the container in core-seconds
                 # TYPE container_cpu_usage_seconds_total counter
+                """ + metrics("a-1", 1.5, 5000) + """
                 container_cpu_usage_seconds_total{container="proxy",namespace="functions",pod="a-1"} 100 1798448412298
                 container_cpu_usage_seconds_total{container="function",namespace="other",pod="a-1"} 200 1798448412298
                 container_memory_working_set_bytes{container="proxy",namespace="functions",pod="a-1"} 100 1798448412298
                 container_memory_working_set_bytes{container="function",namespace="other",pod="a-1"} 200 1798448412298
                 pod_cpu_usage_seconds_total{namespace="functions",pod="a-1"} 300 1798448412298
-                """ + metrics("a-1", 1.5, 5000));
+                """);
         assertThat(reader.usage("a", SOON)).isEqualTo(available(new ReplicaUsage("a-1", AT, 1.5, 5000)));
     }
 
