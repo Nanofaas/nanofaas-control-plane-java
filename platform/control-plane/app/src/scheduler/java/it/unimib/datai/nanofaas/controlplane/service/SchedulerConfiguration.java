@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.controlplane.service;
 
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+import it.unimib.datai.nanofaas.controlplane.metrics.WorkloadMetricNames;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.CapacityView;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.DispatchCapacity;
 import it.unimib.datai.nanofaas.executionruntimeapi.DispatchOwnership;
@@ -14,6 +15,8 @@ import it.unimib.datai.nanofaas.executionruntimeapi.SchedulerControl;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy;
 import it.unimib.datai.nanofaas.executionruntimeapi.SchedulingTicket;
 import it.unimib.datai.nanofaas.controlplane.service.EngineInvocationEnqueuer.AdmissionProfile;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.scheduler.EngineDispatch;
 import it.unimib.datai.nanofaas.scheduler.EngineReadiness;
 import it.unimib.datai.nanofaas.scheduler.PendingWorkStore;
@@ -45,6 +48,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import java.util.concurrent.atomic.AtomicLong;
+
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
+
 
 /**
  * Composes both scheduling strategies (or however many are on the classpath) around ONE
@@ -179,6 +186,29 @@ public class SchedulerConfiguration {
     public EngineWorkloadMetricsSource schedulerWorkloadMetricsSource(SchedulerEngine engine,
             DispatchCapacity capacityRegistry) {
         return new EngineWorkloadMetricsSource(engine, capacityRegistry);
+    }
+
+    @Bean
+    static MetricProducer workloadGauges() {
+        return MetricProducer.of(BASIC, WorkloadMetricNames.QUEUE_DEPTH, WorkloadMetricNames.IN_FLIGHT,
+                WorkloadMetricNames.DISPATCHABLE_BACKLOG);
+    }
+
+    /**
+     * The switch timer has a histogram because its pause budget is a p99. It carries no function
+     * tag, so its buckets are a fixed cost whatever the number of functions.
+     */
+    @Bean
+    static MetricProducer schedulerMetrics() {
+        return () -> List.of(
+                MetricDeclaration.of(WorkloadMetricNames.EFFECTIVE_CONCURRENCY, ADVANCED),
+                MetricDeclaration.of("scheduler_pending", BASIC),
+                MetricDeclaration.of("scheduler_claimed", BASIC),
+                MetricDeclaration.of("scheduler_submitting", BASIC),
+                MetricDeclaration.of("scheduler_delayed", BASIC),
+                MetricDeclaration.of("scheduler_active", BASIC),
+                MetricDeclaration.of("scheduler_switch_total", BASIC),
+                MetricDeclaration.timer("scheduler_switch_duration", BASIC, ADVANCED));
     }
 
     @Bean

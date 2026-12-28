@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
+import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
 import it.unimib.datai.nanofaas.runtimeconfigapi.RuntimeConfigExtension;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.AdmissionLimitsControl;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -12,6 +13,8 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
+
 @AutoConfiguration
 public class RuntimeConfigConfiguration {
 
@@ -23,6 +26,12 @@ public class RuntimeConfigConfiguration {
     @Bean
     RuntimeConfigRegistry runtimeConfigRegistry(java.util.List<RuntimeConfigExtension> extensions) {
         return new RuntimeConfigRegistry(extensions);
+    }
+
+    @Bean
+    static MetricProducer runtimeConfigLevels() {
+        return MetricProducer.of(ADVANCED, "controlplane_runtime_config_revision",
+                "controlplane_runtime_config_updates_total", "controlplane_runtime_config_apply_duration_seconds");
     }
 
     @Bean

@@ -2,9 +2,11 @@ package it.unimib.datai.nanofaas.modules.autoscaler;
 
 import it.unimib.datai.nanofaas.autoscalerapi.ScalingDecision;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -36,6 +38,14 @@ class ScalingDecisionMetricsTest {
         assertEquals(18.0, gauge("function_scaling_recommended_replicas"));
         assertEquals(5.0, gauge("function_scaling_desired_replicas"));
         assertEquals(1.0, gauge("function_scaling_limited"));
+    }
+
+    @Test
+    void everyGaugeDeclaresItsLevel() {
+        record(new ScalingDecision(1, 3, 3, 3, 3.0, false));
+
+        assertThat(registry.getMeters()).extracting(meter -> meter.getId().getName()).isSubsetOf(
+                AutoscalerConfiguration.scalingDecisionLevels().metrics().stream().map(MetricDeclaration::name).toList());
     }
 
     @Test

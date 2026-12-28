@@ -1,11 +1,14 @@
 package it.unimib.datai.nanofaas.controlplane.config;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,7 +29,8 @@ class SoakMetricsConfigurationTest {
     );
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(OwnersConfiguration.class, SoakMetricsConfiguration.class);
+            .withUserConfiguration(OwnersConfiguration.class, MetricsProfileConfiguration.class,
+                    SoakMetricsConfiguration.class);
 
     @Test
     void registersRealOwnerValuesOnlyForSoak() {
@@ -81,10 +85,13 @@ class SoakMetricsConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @EnableConfigurationProperties(MetricsProperties.class)
     static class OwnersConfiguration {
         @Bean
-        MeterRegistry meterRegistry() {
-            return new SimpleMeterRegistry();
+        MeterRegistry meterRegistry(MeterFilter profile) {
+            MeterRegistry registry = new SimpleMeterRegistry();
+            registry.config().meterFilter(profile);
+            return registry;
         }
 
         @Bean

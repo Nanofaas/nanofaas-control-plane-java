@@ -4,6 +4,8 @@ import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsage;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
@@ -28,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 @SuppressWarnings("ReferenceEquality") // Proxy identity determines which replaced owner is closed.
-public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider, AutoCloseable {
+public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider, FunctionUsageSource, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(LocalManagedDeploymentProvider.class);
 
@@ -68,6 +70,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
     private final LocalDeploymentSettings settings;
     private final EndpointProbe endpointProbe;
     private final ManagedReplicaPoolFactory proxyFactory;
+    private final ReplicaUsageReader usageReader;
     private final Map<String, FunctionState> states = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
@@ -79,6 +82,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         this.adapter = adapter;
         this.endpointProbe = endpointProbe;
         this.proxyFactory = proxyFactory;
+        this.usageReader = new ReplicaUsageReader(adapter);
     }
 
     @Override
@@ -420,6 +424,7 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
      */
     @Override
     public void close() {
+        usageReader.close();
         for (FunctionState state : states.values()) {
             safeClose(state.proxy);
         }
@@ -552,6 +557,13 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         int applied = (int) replicas.stream()
                 .filter(replica -> limits.equals(state.appliedLimits.get(replica.containerName()))).count();
         return new ResourceStatus(limits, replicas.size(), applied);
+    }
+
+    @Override
+    public FunctionUsage usage(String functionName, Duration timeout) {
+        FunctionState state = states.get(functionName);
+        return state == null ? FunctionUsage.unavailable(notDeployed(functionName).getMessage())
+                : usageReader.read(state.replicas.values().stream().map(ReplicaState::containerName).toList(), timeout);
     }
 
     /**

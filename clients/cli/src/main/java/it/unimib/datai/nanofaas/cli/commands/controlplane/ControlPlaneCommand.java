@@ -8,10 +8,11 @@ import picocli.CommandLine.ParentCommand;
 @Command(
         name = "control-plane",
         mixinStandardHelpOptions = true,
-        description = "Inspect the control-plane build and API contract.",
+        description = "Inspect the control-plane build, API contract and metrics.",
         subcommands = {
                 ControlPlaneInfoCommand.class,
-                ControlPlaneContractCommand.class
+                ControlPlaneContractCommand.class,
+                ControlPlaneMetricsCommand.class
         }
 )
 public class ControlPlaneCommand {

@@ -1,0 +1,6 @@
+plugins {
+    id 'java-library'
+}
+
+// What a module needs to publish metrics and to read those of others. Every module may use it,
+// so it depends on nothing.

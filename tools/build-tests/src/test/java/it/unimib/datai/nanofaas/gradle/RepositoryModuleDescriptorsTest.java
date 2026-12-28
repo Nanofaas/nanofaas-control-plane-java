@@ -43,6 +43,8 @@ class RepositoryModuleDescriptorsTest {
             Map.entry(":scheduler-api", "platform/libs/scheduler/api"),
             Map.entry(":execution-runtime", "platform/control-plane/core/execution-runtime"),
             Map.entry(":execution-runtime-api", "platform/control-plane/core/execution-runtime/api"),
+            Map.entry(":metrics", "platform/control-plane/core/metrics"),
+            Map.entry(":metrics-api", "platform/control-plane/core/metrics/api"),
             Map.entry(":container-deployment-runtime", "platform/libs/deployment/container-runtime"),
             Map.entry(":deployment-provider-api", "platform/control-plane/core/deployment-api"));
 

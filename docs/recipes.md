@@ -433,8 +433,8 @@ Build through `assembleRecipe` instead.
 
 In native, Spring decides which components exist while the executable is built (Spring AOT),
 not at startup. For example, the runtime-config admin API needs
-`nanofaas.admin.runtime-config.enabled=true`, the soak gauges need
-`nanofaas.metrics.profile=soak`, and each image validator needs its `default-backend`.
+`nanofaas.admin.runtime-config.enabled=true`, and each image validator needs its
+`default-backend`. The metrics profile is not such a choice: it can change at startup.
 
 - **What the build reads.** A native control plane's build hands `controlPlane.config` to that
   step. The executable therefore contains the components the recipe's configuration selects,

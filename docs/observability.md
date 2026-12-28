@@ -4,6 +4,9 @@
 
 ### Metrics profiles
 
+Each metric declares a level next to the code that records it. The profile
+picks the levels Prometheus is shown.
+
 `nanofaas.metrics.profile` selects a cumulative metrics profile:
 
 | Profile | Metrics enabled |
@@ -23,15 +26,48 @@ histogram, the `function_init_duration_ms`, `function_queue_wait_ms` and
 `sync_queue_*` series (the global `function=""` series stay). Queries on those
 return nothing under the default profile.
 
+#### Choosing single metrics
+
+`management.metrics.enable.<name>` shows (`true`) or hides (`false`) one metric
+or one dotted group, whatever the profile. `<name>` is the name in the code:
+`function_latency_ms`, `http.server`. These rules apply in order:
+
+1. The setting for the metric, or for its closest dotted group.
+2. `management.metrics.enable.all=false` hides everything else.
+   `all=true` changes nothing: the profile still decides.
+3. The level of the metric, compared with the profile.
+
+Pass these settings on the command line
+(`--management.metrics.enable.function_latency_ms=false`), in a configuration file
+or in `SPRING_APPLICATION_JSON`. A plain environment variable does not work for a
+name with underscores: Spring reads
+`MANAGEMENT_METRICS_ENABLE_FUNCTION_LATENCY_MS` as `function.latency.ms`, which is
+no metric, and reports nothing.
+
+`management.metrics.distribution.percentiles-histogram.<name>` decides about the
+buckets of a metric in the same way, and also wins over the profile.
+
+A module can read a metric that Prometheus is not shown. For example,
+`concurrency-control` reads `function_latency_ms`: hiding it does not affect the
+module. The control plane keeps recording it and leaves it out of the scrape. A
+metric that is neither shown nor read by a module is not recorded.
+
+The Kubernetes HPA reads `function_queue_depth`, `function_inFlight` and
+`function_dispatch_total` from Prometheus. If a function scales on one that is
+hidden, or that a build without a queue module does not record, the control plane
+logs a warning when the function is registered.
+
+A metric without a declared level appears from `advanced`. The control plane logs
+its name once.
+
 Timers named `*_ms` are exported by Prometheus in **seconds**, as
 `<name>_seconds_count`, `<name>_seconds_sum` and, with a histogram,
 `<name>_seconds_bucket`: `function_latency_ms` is scraped as
 `function_latency_ms_seconds_*`.
 
-Selecting `soak` also enables every `advanced` histogram. The SOAK gauges are
-registered only when the effective profile is `soak`; they are absent for an
-unset profile, `basic`, and `advanced`. All nine gauges are aggregate and
-unlabelled, so each has cardinality `1` per process.
+Selecting `soak` also enables every `advanced` histogram. Only `soak` shows the
+SOAK gauges: five from the control plane and one from the Java SDK. They are
+aggregate and unlabelled, so each has cardinality `1` per process.
 
 | Component | Metric | Unit | Authoritative owner | Settlement/release event | Cardinality |
 |---|---|---|---|---|---|
@@ -92,6 +128,79 @@ The four common per-function workload gauges above have one provider,
 `EngineWorkloadMetricsSource`, whichever queue module or scheduling strategy is
 selected. Dashboards, HPA rules, and autoscaling should use those names
 independently of the selected queue module.
+
+### CPU and memory of functions
+
+What the replicas of a managed function use, added up by the control plane. All
+six are `advanced`:
+
+| Metric | Meaning |
+|---|---|
+| `function_cpu_seconds_total{function}` | CPU time used by all replicas, also by those already gone |
+| `function_memory_working_set_bytes{function}` | Memory in use, without the file cache the kernel can drop |
+| `function_memory_working_set_max_bytes{function}` | The same, for the replica that uses most |
+| `function_replicas_measured{function}` | Replicas that were read |
+| `function_cpu_limit_cores{function}` | CPU limit of one replica, absent when there is none |
+| `function_memory_limit_bytes{function}` | Memory limit of one replica, absent when there is none |
+
+The control plane asks the deployment provider every 15 seconds, and only when at
+least one of the six is shown to Prometheus or kept in the history below. When a
+replica cannot be read, memory becomes `NaN` and the CPU counter stays where it
+was; the next complete reading includes what was missed. The log names the reason
+once.
+
+`container-deployment-provider` reads them from Docker, with both of its runtime
+adapters. The other providers do not report them yet: the control plane logs it
+once and `function_replicas_measured` stays at 0.
+
+CPU counts from the first reading of a function after the control plane started.
+What its replicas had used before is left out, so a restart does not look like a peak
+to Prometheus. A replica that appears later counts in full.
+
+### The last ten minutes over HTTP
+
+The control plane can keep the last ten minutes of chosen metrics and give them as
+rows, for a model or a script that has no Prometheus. Name them as Prometheus
+exposes them; nothing is kept by default:
+
+```yaml
+nanofaas:
+  metrics:
+    keep: [function_cpu_seconds_total, function_memory_working_set_bytes, function_success_total]
+```
+
+`NANOFAAS_METRICS_KEEP` takes the same list, separated by commas. The profile does
+not matter: a metric can be kept and still be hidden from Prometheus.
+
+```bash
+curl "localhost:8080/v1/metrics?name=function_cpu_seconds_total&name=function_success_total&function=word-stats"
+nanofaas control-plane metrics --name function_cpu_seconds_total --name function_success_total \
+  --label function=word-stats --period 5m --step 15s
+```
+
+- `name` is repeated for each column, up to 20. `period` (default and maximum `10m`)
+  and `step` (default `15s`) are seconds or minutes. The history is read every five
+  seconds, so `step` is a multiple of `5s`, or of `15s` when one column is the CPU or
+  memory of a function.
+- Every other parameter is a label, so labels called `name`, `period` or `step`
+  cannot be asked for. Labels that match exactly win, so
+  `sync_queue_depth` without `function` is the total. Labels that match several
+  series are refused.
+- In each row, a counter is the increase between `from` and `to`; any other metric is
+  its value at `to`. Rows end at multiples of `step`, so all columns of a row describe
+  the same interval.
+- `null` means unknown: a reading failed or came more than 0.75 seconds late, or no
+  series of that name has the labels asked for. It never means zero.
+- `configurationChanged` is `true` when the function was registered again, or its
+  image, environment, concurrency settings, CPU limit or memory limit changed inside
+  the interval. Leave those rows out when fitting a model. Replicas are replaced
+  while a new image rolls out, so the rows right after it may still mix the two.
+
+The history is in memory and restarts with the control plane. It holds up to 5000
+series, about 10 MB; the log says when more are asked for.
+
+`scripts/function_usage_check.py` compares these numbers with the cgroup of a real
+container.
 
 ### Sync Queue Metrics
 

@@ -1,4 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
+import it.unimib.datai.nanofaas.modules.offload.OneShotConfiguration;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.*;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.*;
 import it.unimib.datai.nanofaas.p2papi.*;
@@ -343,6 +345,8 @@ class OneShotTimingQualificationTest {
             var deadline = f.meters.get("nanofaas_oneshot_auction_seconds").tag("status", "DEADLINE").timer();
             assertThat(deadline.count()).isEqualTo(1);
             assertThat(deadline.totalTime(TimeUnit.NANOSECONDS)).isEqualTo(70);
+            assertThat(f.meters.getMeters()).extracting(meter -> meter.getId().getName()).isSubsetOf(
+                    OneShotConfiguration.oneShotLevels().metrics().stream().map(MetricDeclaration::name).toList());
         }
     }
 

@@ -3,7 +3,8 @@ def platformContracts = [
     ':control-plane-api': [':common', ':deployment-provider-api', ':execution-runtime-api'],
     ':execution-runtime-api': [':common'],
     ':scheduler-api': [':execution-runtime-api'],
-    ':deployment-provider-api': [':common']
+    ':deployment-provider-api': [':common'],
+    ':metrics-api': []
 ]
 def moduleProjects = findProject(':control-plane-modules')?.subprojects ?: []
 def moduleContracts = moduleProjects.collectEntries { module ->
@@ -61,6 +62,9 @@ gradle.projectsEvaluated {
     if (edges[':core-services'] != ([':common', ':control-plane-api'] as Set)) {
         failures << ":core-services must depend only on :common and :control-plane-api, found ${edges[':core-services']}"
     }
+    if (edges[':metrics'] != ([':control-plane-api', ':metrics-api'] as Set)) {
+        failures << ":metrics must depend only on :control-plane-api and :metrics-api, found ${edges[':metrics']}"
+    }
     def schedulerDependencies = reached(':execution-runtime').intersect([':scheduler', ':scheduler-api'])
     if (!schedulerDependencies.empty) {
         failures << ":execution-runtime reaches forbidden production projects ${schedulerDependencies}"
@@ -86,7 +90,7 @@ gradle.projectsEvaluated {
             }
         }
         def forbidden = reached(module.path).findAll { dependency ->
-            dependency in [':control-plane', ':core-services', ':execution-runtime', ':scheduler'] ||
+            dependency in [':control-plane', ':core-services', ':execution-runtime', ':metrics', ':scheduler'] ||
                     (dependency.startsWith(':control-plane-modules:') && dependency != module.path) ||
                     (id in backends && dependency == ':control-plane-api')
         }

@@ -20,8 +20,8 @@ import com.github.dockerjava.core.command.PullImageResultCallback;
 import com.github.dockerjava.transport.DockerHttpClient;
 import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.common.model.ResourceSpec;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,8 +31,6 @@ import java.util.Map;
 import java.util.OptionalInt;
 
 final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoCloseable {
-
-    private static final JsonMapper JSON = new JsonMapper();
 
     private final DockerClient client;
 
@@ -181,19 +179,22 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
     }
 
     private long memoryStatistic(String containerName, String name) {
-        // Not statsCmd: docker-java cannot ask for one-shot, and without it the daemon takes a second
-        // to compare two samples.
-        var request = DockerHttpClient.Request.builder().method(DockerHttpClient.Request.Method.GET)
-                .path("/containers/" + containerName + "/stats?stream=false&one-shot=true").build();
-        try (var response = ((DockerClientImpl) client).getHttpClient().execute(request)) {
-            JsonNode body = JSON.readTree(response.getBody());
-            JsonNode bytes = body.path("memory_stats").path(name);
-            if (!bytes.canConvertToLong()) {
-                throw new IllegalStateException("Docker does not report the memory of container '" + containerName
-                        + "': " + body.path("message").asString("it is not running"));
-            }
-            return bytes.asLong();
+        JsonNode body = DockerStats.read(http(), containerName);
+        JsonNode bytes = body.path("memory_stats").path(name);
+        if (!bytes.canConvertToLong()) {
+            throw new IllegalStateException("Docker does not report the memory of container '" + containerName
+                    + "': " + body.path("message").asString("it is not running"));
         }
+        return bytes.asLong();
+    }
+
+    @Override
+    public ReplicaUsage usage(String containerName) {
+        return DockerStats.usage(http(), containerName);
+    }
+
+    private DockerHttpClient http() {
+        return ((DockerClientImpl) client).getHttpClient();
     }
 
     @Override

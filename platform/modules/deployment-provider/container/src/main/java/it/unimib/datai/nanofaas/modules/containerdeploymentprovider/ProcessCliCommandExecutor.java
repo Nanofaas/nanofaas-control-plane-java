@@ -38,28 +38,36 @@ final class ProcessCliCommandExecutor implements CliCommandExecutor {
         processBuilder.redirectErrorStream(true);
         try {
             Process process = processBuilder.start();
-            // Drained while the child runs: a child whose output fills the pipe blocks on its write
-            // and never exits, so reading only after waitFor turns a success into a timeout.
-            CompletableFuture<String> output = new CompletableFuture<>();
-            Thread.ofVirtual().start(() -> output.complete(readOutput(process)));
-            long deadline = System.nanoTime() + timeout.toNanos();
-            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                return timedOut(process, output, "");
-            }
             try {
-                // A grandchild can hold the pipe open after the child exits; the deadline covers that too.
-                String text = output.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-                return new ExecutionResult(process.exitValue(), text);
-            } catch (TimeoutException _) {
-                return timedOut(process, output, " reading its output");
-            } catch (ExecutionException impossible) {
-                return ExecutionResult.failure(1, impossible.getMessage());
+                return result(process);
+            } finally {
+                process.destroyForcibly(); // Still running only when the caller was interrupted.
             }
         } catch (IOException e) {
             return ExecutionResult.failure(1, e.getMessage());
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return ExecutionResult.failure(1, "Interrupted while running command");
+        }
+    }
+
+    private ExecutionResult result(Process process) throws InterruptedException {
+        // Drained while the child runs: a child whose output fills the pipe blocks on its write
+        // and never exits, so reading only after waitFor turns a success into a timeout.
+        CompletableFuture<String> output = new CompletableFuture<>();
+        Thread.ofVirtual().start(() -> output.complete(readOutput(process)));
+        long deadline = System.nanoTime() + timeout.toNanos();
+        if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+            return timedOut(process, output, "");
+        }
+        try {
+            // A grandchild can hold the pipe open after the child exits; the deadline covers that too.
+            String text = output.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            return new ExecutionResult(process.exitValue(), text);
+        } catch (TimeoutException _) {
+            return timedOut(process, output, " reading its output");
+        } catch (ExecutionException impossible) {
+            return ExecutionResult.failure(1, impossible.getMessage());
         }
     }
 

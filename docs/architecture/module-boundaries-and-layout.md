@@ -15,6 +15,7 @@ The platform separates host contracts, optional capabilities and shared implemen
 | `platform/control-plane/core/api` (`:control-plane-api`) | Host extension contracts, workload observations and capacity control. |
 | `shared/java/common` | Control-plane model and support code. The pinned SDK provides the shared Java libraries. |
 | `platform/control-plane/core/execution-runtime` | Mandatory execution state and lifecycle. The nested `api/` provides `:execution-runtime-api`. Both projects are present in every server build. |
+| `platform/control-plane/core/metrics` | Mandatory selection of the metrics Prometheus is shown (`:metrics`). The nested `api/` provides `:metrics-api`, where modules declare the metrics they record or read. |
 | `platform/libs/scheduler` | `:scheduler` owns the pending store, active index and worker lifecycle in `it.unimib.datai.nanofaas.scheduler`. Strategies compile against `:scheduler-api` in the nested `api/` directory. |
 | `platform/modules/deployment-provider/` | Container directory of the deployment family (README only, no build file). The backends live in `k8s/`, `container/` and `containerd/` under their unchanged IDs. |
 | `platform/modules/forecasting/api` (`:forecasting-api`), `platform/modules/p2p-discovery/api` (`:p2p-api`) | Consumer contracts for the named capabilities, inside the module that owns them. `api` denotes what consumers may reference. |

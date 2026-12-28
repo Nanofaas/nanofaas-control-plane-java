@@ -3,10 +3,12 @@ package it.unimib.datai.nanofaas.modules.autoscaler;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.*;
+import it.unimib.datai.nanofaas.metricsapi.MetricDeclaration;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TargetLoadMetricsTest {
@@ -61,6 +63,8 @@ class TargetLoadMetricsTest {
                 .gauge();
         assertNotNull(cap);
         assertEquals(3.0, cap.value());
+        assertThat(registry.getMeters()).extracting(meter -> meter.getId().getName()).isSubsetOf(
+                AutoscalerConfiguration.targetLoadLevel().metrics().stream().map(MetricDeclaration::name).toList());
 
         metrics.remove("echo");
 

@@ -73,6 +73,7 @@ The core and the mandatory execution runtime also have their own API projects.
 | --- | --- | --- |
 | Control plane | `:control-plane-api` | Catalog, registration hooks, replica control, capacity, invocation routing and workload observations |
 | Execution runtime | `:execution-runtime-api` | Attempt and generation identifiers, shared work, retries and completion ownership |
+| Metrics | `:metrics-api` | Level of each metric a module records, and the metrics it reads |
 | Scheduler | `:scheduler-api` | Queue ordering strategies, scheduling index and tickets |
 | Kubernetes, container and containerd | `:deployment-provider-api` | Deployment, targets, reservations, image inventory and validation |
 | Async queue | `:async-queue-api` | Reserved. Its strategy implements the scheduler contract. |
@@ -203,6 +204,45 @@ tests for both queue modules assert this bean's presence directly).
 `autoscaler` requires one of `async-queue` or `sync-queue`; its workload metrics
 source is the same single, engine-backed bean. The Gradle module selector
 rejects an autoscaler selection without a queue provider.
+
+### Metrics a module records or reads
+
+Micrometer is the registry. The mandatory `:metrics` project decides which
+metrics Prometheus is shown. A module declares two things in its configuration,
+with the types of `:metrics-api`:
+
+```java
+@Bean
+static MetricProducer runtimeConfigLevels() {
+    return MetricProducer.of(ADVANCED, "controlplane_runtime_config_revision");
+}
+
+@Bean
+static MetricReader concurrencyControlReads() {
+    return () -> Set.of("function_latency_ms", "function_e2e_latency_ms");
+}
+```
+
+- `MetricProducer` gives the level of the metrics the module records.
+  `MetricDeclaration.timer` also says from which profile the timer has a
+  histogram, and `MetricDeclaration.perFunction` gives the series of single
+  functions a different level from the total.
+- `MetricReader` names the metrics the module reads from the registry. They are
+  recorded even when Prometheus is not shown them.
+
+Names are the ones used to register the metric, and a dotted name covers its
+group. The methods are `static` because Spring reads them before the registry
+exists. Two different declarations of the same metric stop the startup.
+`DeclaredMetricsTest` fails when a metric present after a call has no level.
+See [observability](observability.md) for the profiles and the settings.
+
+A deployment provider that can measure its replicas implements
+`FunctionUsageSource` of `:deployment-provider-api` next to
+`ManagedDeploymentProvider`. It returns the CPU seconds and the memory of each
+replica, or says why it cannot. `FunctionUsageProducer` in `:metrics` adds them up,
+publishes the `function_cpu_*` and `function_memory_*` metrics and is the only
+caller. `usage` must not change anything and must return within the timeout it is
+given.
 
 ### Workload metrics
 
@@ -851,7 +891,7 @@ Prometheus exports `_seconds_bucket`, `_seconds_count`, and `_seconds_sum` with
 bounded `function`, `path` (`sync`/`async`) and `outcome`
 (`success`/`error`/`timeout`) labels. Timeout outcomes use the engine's `TIMEOUT`
 or `*_TIMEOUT` error codes. The existing terminal duration has millisecond
-resolution. The timer is diagnostic and is denied by the `basic` profile.
+resolution. The timer is diagnostic: the `basic` profile does not record it.
 
 This is server-side conclusion latency, not async ACK latency or client-observed
 network latency. Rejected admissions and idempotent replays do not create new

@@ -77,6 +77,7 @@ nanofaas exec get <execution-id>
 nanofaas deploy --file function.yaml
 nanofaas control-plane info
 nanofaas control-plane contract
+nanofaas control-plane metrics --name <metric> [--label <label>=<value>] [--period 10m] [--step 15s]
 nanofaas control-plane config get [namespace]
 nanofaas control-plane config validate <namespace> -f values.yaml
 nanofaas control-plane config patch <namespace> -f values.yaml
@@ -100,6 +101,8 @@ change the desired replica count of a managed deployment. `fn resources get`/`se
 running replicas, without restarting them. `control-plane info`
 prints the build identity and the capabilities derived from the OpenAPI
 contract; `control-plane contract` prints that contract unchanged.
+`control-plane metrics` prints the last ten minutes of the metrics the control plane
+keeps (see [observability](observability.md#the-last-ten-minutes-over-http)).
 `control-plane config get|validate|patch` administer hot runtime configuration:
 `validate` checks values without applying them, and `patch` is an
 optimistic-concurrency update that reports `409` on a stale revision.

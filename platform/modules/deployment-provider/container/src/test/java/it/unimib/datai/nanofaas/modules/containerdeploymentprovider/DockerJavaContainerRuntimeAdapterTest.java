@@ -121,6 +121,9 @@ class DockerJavaContainerRuntimeAdapterTest {
         when(response.getBody()).thenReturn(body("{\"memory_stats\":{\"usage\":5664768,\"limit\":67108864}}"));
         assertThat(adapter.memoryLimitBytes("nanofaas-echo-r1")).isEqualTo(64L << 20);
 
+        when(response.getBody()).thenReturn(getClass().getResourceAsStream("/docker-stats.json"));
+        assertThat(adapter.usage("nanofaas-echo-r1").memoryBytes()).isEqualTo(34598912L - 503808);
+
         // What a stopped container answers.
         when(response.getBody()).thenAnswer(_ -> body("{\"memory_stats\":{}}"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryLimitBytes("nanofaas-echo-r1"))
@@ -131,7 +134,7 @@ class DockerJavaContainerRuntimeAdapterTest {
         when(response.getBody()).thenReturn(body("{\"message\":\"No such container: x\"}"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("No such container");
-        verify(response, org.mockito.Mockito.times(5)).close();
+        verify(response, org.mockito.Mockito.times(6)).close();
     }
 
     private static java.io.InputStream body(String json) {
