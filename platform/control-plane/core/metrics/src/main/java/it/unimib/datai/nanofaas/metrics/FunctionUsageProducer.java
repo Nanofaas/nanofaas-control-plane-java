@@ -47,6 +47,10 @@ public final class FunctionUsageProducer implements AutoCloseable {
     /** What this producer publishes, under the names Prometheus gets too. */
     public static final Set<String> NAMES = Set.of(CPU, MEMORY, MEMORY_MAX, MEASURED, CPU_LIMIT, MEMORY_LIMIT);
 
+    /** What is measured, so only known at a tick once the measurements around it are there. */
+    private static final Set<String> AT_A_TICK = Set.of(CPU, MEMORY, MEMORY_MAX, MEASURED);
+    private static final int WAIT_TICKS = MetricHistory.ticks(UsageTimeline.WAIT);
+
     private static final Logger log = LoggerFactory.getLogger(FunctionUsageProducer.class);
     private static final String FUNCTION = "function";
     private static final Duration ANSWER_WITHIN = Duration.ofSeconds(4);
@@ -56,8 +60,10 @@ public final class FunctionUsageProducer implements AutoCloseable {
     /** The last reading of a function. The registry reads it from other threads. */
     private static final class Usage {
         private final Map<String, Meter> meters = new HashMap<>();
-        private Map<String, Double> cpuByReplica = Map.of();
-        private Future<Answer> running;
+        private final UsageTimeline timeline = new UsageTimeline();
+        /** The ticks whose total is not known yet, from the oldest. */
+        private final Map<Long, UsageTimeline.Moment> awaited = new LinkedHashMap<>();
+        private Future<FunctionUsage> running;
         private boolean failing;
         private volatile double cpuSeconds = Double.NaN;
         private volatile double memory = Double.NaN;
@@ -67,7 +73,30 @@ public final class FunctionUsageProducer implements AutoCloseable {
         private volatile double memoryLimit = Double.NaN;
     }
 
-    private record Answer(FunctionUsage usage, long endedAt) { }
+    /**
+     * What a reading adds to the history.
+     *
+     * @param known   the values that became known, by the tick they are of
+     * @param awaited the oldest tick each series is still unknown at
+     */
+    public record Reading(Map<Long, Map<Series, Sample>> known, Map<Series, Long> awaited) {
+        public Reading {
+            known = Map.copyOf(known);
+            awaited = Map.copyOf(awaited);
+        }
+
+        public Reading only(Set<String> names) {
+            var some = new HashMap<Long, Map<Series, Sample>>();
+            known.forEach((tick, samples) -> some.put(tick, only(samples, names)));
+            return new Reading(some, only(awaited, names));
+        }
+
+        private static <T> Map<Series, T> only(Map<Series, T> all, Set<String> names) {
+            var some = new HashMap<>(all);
+            some.keySet().removeIf(series -> !names.contains(series.name()));
+            return some;
+        }
+    }
 
     private final MeterRegistry registry;
     private final FunctionCatalogView functions;
@@ -99,13 +128,12 @@ public final class FunctionUsageProducer implements AutoCloseable {
     }
 
     /**
-     * Reads every function, publishes the result and returns what belongs in the history: complete
-     * readings that ended soon enough to be of this moment. One thread calls it, and it answers
-     * within the timeout whatever the backends do.
+     * Reads every function at a tick of the {@link MetricHistory}, publishes the result and returns what
+     * belongs in the history. One thread calls it, and it answers within the timeout whatever the
+     * backends do.
      */
-    public Map<Series, Sample> read() {
-        long started = System.nanoTime();
-        long deadline = started + timeout.toNanos();
+    public Reading read(long tick) {
+        long deadline = System.nanoTime() + timeout.toNanos();
         var managed = new LinkedHashMap<String, RegisteredFunction>();
         for (RegisteredFunction function : functions.listRegistered()) {
             function.managedDeploymentTarget().ifPresent(target -> {
@@ -121,29 +149,49 @@ public final class FunctionUsageProducer implements AutoCloseable {
             }
             return removed;
         });
-        var samples = new HashMap<Series, Sample>();
+        var known = new HashMap<Long, Map<Series, Sample>>();
+        var awaited = new HashMap<Series, Long>();
+        known.put(tick, new HashMap<>());
         managed.forEach((name, function) -> {
             Usage usage = usages.get(name);
-            Answer answer = answer(usage, deadline);
-            boolean known = update(usage, name, answer == null ? null : answer.usage())
-                    && inTime(name, answer.endedAt() - started);
+            update(usage, name, tick, answer(usage, deadline));
             readLimits(usage, function);
             publish(usage, name);
-            sample(usage, name, known, samples);
+            sampleLimits(usage, name, known.get(tick));
+            sampleTotals(usage, name, tick, known, awaited);
         });
-        return samples;
+        return new Reading(known, awaited);
     }
 
-    /** Whether a reading that took so long is still of this moment. */
-    private static boolean inTime(String function, long nanos) {
-        if (nanos <= MetricHistory.LATE.toNanos()) {
-            return true;
+    /** From the oldest, so that a tick never becomes known before the ones it is compared with. */
+    private static void sampleTotals(Usage usage, String function, long tick,
+                                     Map<Long, Map<Series, Sample>> known, Map<Series, Long> awaited) {
+        var labels = Map.of(FUNCTION, function);
+        for (var moments = usage.awaited.entrySet().iterator(); moments.hasNext();) {
+            var moment = moments.next();
+            var total = moment.getValue().total();
+            if (total.isEmpty() && tick - moment.getKey() < WAIT_TICKS) {
+                AT_A_TICK.forEach(name -> awaited.put(new Series(name, labels), moment.getKey()));
+                return;
+            }
+            moments.remove();
+            total.ifPresentOrElse(used -> {
+                usage.failing = false;
+                known.computeIfAbsent(moment.getKey(), _ -> new HashMap<>()).putAll(Map.of(
+                        new Series(CPU, labels), new Sample(used.cpuSeconds(), true),
+                        new Series(MEMORY, labels), new Sample(used.memoryBytes(), false),
+                        new Series(MEMORY_MAX, labels), new Sample(used.memoryMaxBytes(), false),
+                        new Series(MEASURED, labels), new Sample(used.replicas(), false)));
+            }, () -> unknown(usage, function, "no measurement in " + UsageTimeline.WAIT.toSeconds() + " seconds"));
         }
-        if (log.isDebugEnabled()) {
-            log.debug("The CPU and memory of function {} came after {} ms: too late for the history",
-                    LogSanitizer.singleLine(function), nanos / 1_000_000);
+    }
+
+    private static void unknown(Usage usage, String function, String reason) {
+        if (!usage.failing) {
+            usage.failing = true;
+            log.warn("The CPU and memory of function {} are unknown: {}", LogSanitizer.singleLine(function),
+                    LogSanitizer.singleLine(reason));
         }
-        return false;
     }
 
     private static void readLimits(Usage usage, RegisteredFunction function) {
@@ -154,14 +202,8 @@ public final class FunctionUsageProducer implements AutoCloseable {
                 ? Double.NaN : limits.memoryMiB() * MEBIBYTE;
     }
 
-    private static void sample(Usage usage, String function, boolean known, Map<Series, Sample> samples) {
+    private static void sampleLimits(Usage usage, String function, Map<Series, Sample> samples) {
         var labels = Map.of(FUNCTION, function);
-        if (known) {
-            samples.put(new Series(CPU, labels), new Sample(usage.cpuSeconds, true));
-            samples.put(new Series(MEMORY, labels), new Sample(usage.memory, false));
-            samples.put(new Series(MEMORY_MAX, labels), new Sample(usage.memoryMax, false));
-            samples.put(new Series(MEASURED, labels), new Sample(usage.measured, false));
-        }
         if (!Double.isNaN(usage.cpuLimit)) {
             samples.put(new Series(CPU_LIMIT, labels), new Sample(usage.cpuLimit, false));
         }
@@ -180,66 +222,45 @@ public final class FunctionUsageProducer implements AutoCloseable {
         } else if (usage.running == null || usage.running.isDone()) {
             usage.running = executor.submit(() -> {
                 var left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
-                return new Answer(source.usage(function, left), System.nanoTime());
+                return source.usage(function, left);
             });
         }
     }
 
-    private Answer answer(Usage usage, long deadline) {
+    /** Null when the backend does not measure. */
+    private FunctionUsage answer(Usage usage, long deadline) {
         if (usage.running == null) {
             return null;
         }
         try {
             return usage.running.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (TimeoutException _) {
-            return failed("no answer in " + timeout.toMillis() + " ms");
+            return FunctionUsage.unavailable("no answer in " + timeout.toMillis() + " ms");
         } catch (ExecutionException failure) {
-            return failed(String.valueOf(failure.getCause()));
+            return FunctionUsage.unavailable(String.valueOf(failure.getCause()));
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-            return failed("the control plane is stopping");
+            return FunctionUsage.unavailable("the control plane is stopping");
         }
     }
 
-    private static Answer failed(String reason) {
-        return new Answer(FunctionUsage.unavailable(reason), 0);
-    }
-
-    /** Whether the whole function was measured. */
-    private static boolean update(Usage usage, String function, FunctionUsage answer) {
+    private static void update(Usage usage, String function, long tick, FunctionUsage answer) {
+        // A clock set back must not leave a tick waiting for a moment still to come.
+        usage.awaited.keySet().removeIf(awaited -> awaited >= tick);
         if (answer == null || answer.status() != Status.AVAILABLE) {
-            if (answer != null && !usage.failing) {
-                usage.failing = true;
-                log.warn("The CPU and memory of function {} are unknown: {}", LogSanitizer.singleLine(function),
-                        LogSanitizer.singleLine(answer.reason()));
+            if (answer != null) {
+                unknown(usage, function, answer.reason());
             }
             usage.memory = Double.NaN;
             usage.memoryMax = Double.NaN;
             usage.measured = answer == null ? 0 : answer.replicas().size();
-            return false;
+            return;
         }
-        usage.failing = false;
-        // The first reading is where counting starts. Adding what running replicas had used before
-        // would make Prometheus see it all again after every restart of the control plane.
-        boolean first = Double.isNaN(usage.cpuSeconds);
-        double total = first ? 0 : usage.cpuSeconds;
-        var cpuByReplica = new HashMap<String, Double>();
-        long memory = 0;
-        long memoryMax = 0;
-        for (ReplicaUsage replica : answer.replicas()) {
-            double before = usage.cpuByReplica.getOrDefault(replica.replicaId(), first ? replica.cpuSeconds() : 0.0);
-            // A replica that restarted counts from zero again.
-            total += replica.cpuSeconds() >= before ? replica.cpuSeconds() - before : replica.cpuSeconds();
-            cpuByReplica.put(replica.replicaId(), replica.cpuSeconds());
-            memory += replica.memoryBytes();
-            memoryMax = Math.max(memoryMax, replica.memoryBytes());
-        }
-        usage.cpuByReplica = cpuByReplica;
-        usage.cpuSeconds = total;
-        usage.memory = memory;
-        usage.memoryMax = memoryMax;
+        usage.awaited.put(tick, usage.timeline.add(MetricHistory.at(tick), answer.replicas()));
+        usage.cpuSeconds = usage.timeline.cpuSeconds();
+        usage.memory = answer.replicas().stream().mapToLong(ReplicaUsage::memoryBytes).sum();
+        usage.memoryMax = answer.replicas().stream().mapToLong(ReplicaUsage::memoryBytes).max().orElse(0);
         usage.measured = answer.replicas().size();
-        return true;
     }
 
     /**

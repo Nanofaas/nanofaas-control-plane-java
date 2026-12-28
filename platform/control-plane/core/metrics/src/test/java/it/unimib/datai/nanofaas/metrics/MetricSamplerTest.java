@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.metrics;
 
+import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer.Reading;
 import it.unimib.datai.nanofaas.metricsapi.Sample;
 import it.unimib.datai.nanofaas.metricsapi.Series;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongFunction;
 
 import static java.time.Duration.ofMinutes;
 import static java.time.Duration.ofSeconds;
@@ -20,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class MetricSamplerTest {
     private static final Instant T = Instant.parse("2026-12-27T14:05:00Z");
+    private static final Series MEMORY = new Series("memory", Map.of());
 
     private final MetricHistory history = new MetricHistory();
     private final AtomicInteger calls = new AtomicInteger();
@@ -27,14 +30,15 @@ class MetricSamplerTest {
     private final List<Instant> usageReadAt = new ArrayList<>();
     private Instant now = T.plusMillis(1300);
     private RuntimeException failure;
+    private LongFunction<Reading> usage = tick -> new Reading(Map.of(tick, Map.of(MEMORY, new Sample(7, false))), Map.of());
     private final MetricSampler sampler = new MetricSampler(() -> now, timer, history, () -> {
         if (failure != null) {
             throw failure;
         }
         return Map.of(new Series("calls_total", Map.of()), new Sample(calls.addAndGet(10), true));
-    }, () -> {
+    }, tick -> {
         usageReadAt.add(now);
-        return Map.of(new Series("memory", Map.of()), new Sample(7, false));
+        return usage.apply(tick);
     }, Map::of);
 
     @Test
@@ -113,6 +117,20 @@ class MetricSamplerTest {
         assertThat(usageReadAt).containsExactly(T.plusSeconds(15), T.plusSeconds(30));
         assertThat(history.rows(List.of("memory", "calls_total"), Map.of(), ofMinutes(10), ofSeconds(15)))
                 .singleElement().satisfies(row -> assertThat(row.values()).containsExactly(7.0, 30.0));
+    }
+
+    @Test
+    void whatIsKnownLaterCompletesItsTick() {
+        usage = tick -> new Reading(Map.of(tick - 3, Map.of(MEMORY, new Sample(7, false))), Map.of(MEMORY, tick));
+        sampler.start();
+        for (int seconds = 5; seconds <= 45; seconds += 5) {
+            fire(T.plusSeconds(seconds));
+        }
+        var names = List.of("memory");
+        assertThat(history.rows(names, Map.of(), ofMinutes(10), ofSeconds(15))).singleElement().satisfies(row -> {
+            assertThat(row.to()).isEqualTo(T.plusSeconds(30));
+            assertThat(row.values()).containsExactly(7.0);
+        });
     }
 
     @Test

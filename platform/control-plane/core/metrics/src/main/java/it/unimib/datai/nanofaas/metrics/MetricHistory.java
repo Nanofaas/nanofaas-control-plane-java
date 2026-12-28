@@ -71,11 +71,19 @@ public final class MetricHistory {
         private Readings() {
             Arrays.fill(values, Double.NaN);
         }
+
+        private void put(long tick, Sample sample) {
+            values[slot(tick)] = sample.value();
+            counter = sample.counter();
+            written = Math.max(written, tick);
+        }
     }
 
     private final Map<String, Map<Map<String, String>, Readings>> byName = new HashMap<>();
     private final long[] ticks = new long[SLOTS];
     private final List<Map<String, Configuration>> functions = new ArrayList<>(Collections.nCopies(SLOTS, Map.of()));
+    /** The oldest tick at which a series is unknown and may still become known. */
+    private Map<Readings, Long> awaited = Map.of();
     private long first = -1;
     private long last = -1;
     private int size;
@@ -110,9 +118,7 @@ public final class MetricHistory {
         samples.forEach((series, sample) -> {
             Readings readings = readings(series);
             if (readings != null) {
-                readings.values[slot] = sample.value();
-                readings.counter = sample.counter();
-                readings.written = tick;
+                readings.put(tick, sample);
             }
         });
         Map<String, Configuration> before = last < 0 ? Map.of() : functions.get(slot(last));
@@ -120,6 +126,35 @@ public final class MetricHistory {
         ticks[slot] = tick;
         first = first < 0 ? tick : first;
         last = tick;
+    }
+
+    /**
+     * Adds what became known of earlier ticks, and says from which tick on each series is still
+     * unknown: no row reaches it until then, so a row never changes. To be called before
+     * {@link #record} for the same tick, or a reader in between would see that tick without a value.
+     */
+    public synchronized void complete(Map<Long, Map<Series, Sample>> known, Map<Series, Long> awaitedNow) {
+        long newest = last;
+        known.forEach((tick, samples) -> samples.forEach((series, sample) -> {
+            Readings readings = byName.getOrDefault(series.name(), Map.of()).get(series.labels());
+            if (readings != null && ticks[slot(tick)] == tick && unseen(readings, tick, newest)) {
+                readings.put(tick, sample);
+            }
+        }));
+        var next = new HashMap<Readings, Long>();
+        awaitedNow.forEach((series, tick) -> {
+            Readings readings = readings(series);
+            if (readings != null && unseen(readings, tick, newest)) {
+                readings.written = Math.max(readings.written, tick);
+                next.put(readings, tick);
+            }
+        });
+        awaited = next;
+    }
+
+    /** Whether no row has reached that tick: the clock may have been set back. */
+    private boolean unseen(Readings readings, long tick, long newest) {
+        return tick > newest || tick >= awaited.getOrDefault(readings, Long.MAX_VALUE);
     }
 
     private Readings readings(Series series) {
@@ -143,8 +178,8 @@ public final class MetricHistory {
     }
 
     /**
-     * The rows of {@code period} up to the last reading, from the oldest. Each starts on a multiple
-     * of {@code step}, so the same row asked twice has the same values.
+     * The rows of {@code period} up to the last reading of every name, from the oldest. Each starts on
+     * a multiple of {@code step}, so the same row asked twice has the same values.
      *
      * @throws NoSuchElementException   when no name has a series with these labels
      * @throws IllegalArgumentException when a name has several, and names the labels to add
@@ -157,7 +192,11 @@ public final class MetricHistory {
                     + new TreeMap<>(asked));
         }
         int length = ticks(step);
-        long end = last / length * length;
+        long end = last;
+        for (Readings column : columns) {
+            end = column == null ? end : Math.min(end, awaited.getOrDefault(column, Long.MAX_VALUE) - 1);
+        }
+        end = end / length * length;
         var rows = new ArrayList<Row>();
         for (long from = end - (long) ticks(period) / length * length; from < end; from += length) {
             if (from >= first) {
@@ -231,7 +270,7 @@ public final class MetricHistory {
         return configuration == null ? null : configuration.generation();
     }
 
-    private static Instant at(long tick) {
+    static Instant at(long tick) {
         return Instant.EPOCH.plus(TICK.multipliedBy(tick));
     }
 

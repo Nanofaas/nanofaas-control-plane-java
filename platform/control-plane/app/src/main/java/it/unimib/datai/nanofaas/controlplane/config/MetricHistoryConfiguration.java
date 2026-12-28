@@ -7,11 +7,10 @@ import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer;
+import it.unimib.datai.nanofaas.metrics.FunctionUsageProducer.Reading;
 import it.unimib.datai.nanofaas.metrics.MeterReadings;
 import it.unimib.datai.nanofaas.metrics.MetricHistory;
 import it.unimib.datai.nanofaas.metrics.MetricHistory.Configuration;
-import it.unimib.datai.nanofaas.metricsapi.Sample;
-import it.unimib.datai.nanofaas.metricsapi.Series;
 import it.unimib.datai.nanofaas.metrics.MetricSampler;
 import it.unimib.datai.nanofaas.metrics.MetricSelection;
 import it.unimib.datai.nanofaas.metricsapi.MetricProducer;
@@ -87,7 +86,7 @@ class MetricHistoryConfiguration {
         var timer = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name("metrics-history").factory());
         var sampler = new MetricSampler(InstantSource.system(), timer, history,
                 () -> kept.isEmpty() ? Map.of() : metrics.read(kept),
-                () -> readUsage ? keptUsage(usage, settings.keep()) : Map.of(),
+                tick -> readUsage ? usage.read(tick).only(settings.keep()) : new Reading(Map.of(), Map.of()),
                 () -> configurations(functions, generations));
         if (!kept.isEmpty() || readUsage) {
             sampler.start();
@@ -103,12 +102,6 @@ class MetricHistoryConfiguration {
     static boolean usageHasReaders(MetricSelection selection, boolean exposed, Set<String> keep) {
         return FunctionUsageProducer.NAMES.stream()
                 .anyMatch(name -> keep.contains(name) || exposed && selection.shown(name, true));
-    }
-
-    private static Map<Series, Sample> keptUsage(FunctionUsageProducer usage, Set<String> keep) {
-        var samples = usage.read();
-        samples.keySet().removeIf(series -> !keep.contains(series.name()));
-        return samples;
     }
 
     /** Takes no function lock: one is held for as long as a deployment takes. */
