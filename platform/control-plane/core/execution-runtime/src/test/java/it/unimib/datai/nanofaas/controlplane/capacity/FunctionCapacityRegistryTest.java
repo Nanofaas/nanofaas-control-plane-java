@@ -12,8 +12,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,8 +99,8 @@ class FunctionCapacityRegistryTest {
         var state = registry.register("echo", 2);
         assertThat(registry.runIfIdle(state.generation(), () -> false)).isFalse();
         assertThat(state.canDispatch()).isTrue();
-        assertThatThrownBy(() -> registry.runIfIdle(state.generation(), () -> {
-            throw new IllegalStateException("provider failed");
+        var generation = state.generation();
+        assertThatThrownBy(() -> registry.runIfIdle(generation, () -> { throw new IllegalStateException("provider failed");
         })).isInstanceOf(IllegalStateException.class).hasMessage("provider failed");
         assertThat(state.canDispatch()).isTrue();
         registry.runIfIdle(state.generation(), () -> {
@@ -577,7 +575,7 @@ class FunctionCapacityRegistryTest {
                 holding.countDown();
                 try {
                     release.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException interrupted) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
                 return null;
@@ -666,7 +664,7 @@ class FunctionCapacityRegistryTest {
                     observedAbsent.countDown();
                     try {
                         resume.await(10, java.util.concurrent.TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException _) {
                         Thread.currentThread().interrupt();
                     }
                 }

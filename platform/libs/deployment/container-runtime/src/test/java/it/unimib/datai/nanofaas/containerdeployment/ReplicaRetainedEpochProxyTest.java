@@ -30,13 +30,13 @@ class ReplicaRetainedEpochProxyTest {
             proxy.updateBackends(List.of(url(first), url(second)));
             var initial = proxy.beginQuiesce();
             assertThat(proxy.resume(initial, initial.admissionEpoch())).isTrue();
-            assertThat(invoke(client, proxy, "old", initial.admissionEpoch()).statusCode()).isEqualTo(504);
+            assertThat(invoke(proxy, "old", initial.admissionEpoch()).statusCode()).isEqualTo(504);
             var next = proxy.beginQuiesce();
             assertThat(proxy.awaitQuiesced(Duration.ofMillis(100))).isFalse();
             assertThat(proxy.resume(next, next.admissionEpoch())).isFalse();
             assertThat(proxy.resumeRetained(next, next.admissionEpoch())).isTrue();
             // Work accepted before rotation may use the free replica of the current pool.
-            assertThat(invoke(client, proxy, "queued-before-rotation", initial.admissionEpoch()).statusCode()).isEqualTo(200);
+            assertThat(invoke(proxy, "queued-before-rotation", initial.admissionEpoch()).statusCode()).isEqualTo(200);
             assertThat(calls.get()).isEqualTo(2);
             var retirement = proxy.beginQuiesce();
             assertThat(proxy.awaitQuiesced(Duration.ofMillis(100))).isFalse();
@@ -72,7 +72,7 @@ class ReplicaRetainedEpochProxyTest {
         return server;
     }
 
-    private static HttpResponse<String> invoke(HttpClient client, DirectReplicaFixture proxy, String id, String epoch) throws Exception {
+    private static HttpResponse<String> invoke(DirectReplicaFixture proxy, String id, String epoch) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(proxy.endpointUrl())).header("X-Execution-Id", id)
                 .header("X-Dispatch-Attempt", "1").header("X-NanoFaaS-Replica-Epoch", epoch);
         return proxy.send(request.POST(HttpRequest.BodyPublishers.ofString("{\"input\":null}")).build());

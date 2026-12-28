@@ -34,8 +34,7 @@ class ExecutionStoreEvictionTest {
     }
 
     private ExecutionStore store(ExecutionStoreProperties props) {
-        ExecutionStore store = ExecutionFixtures.store(props, ticker);
-        return store;
+        return ExecutionFixtures.store(props, ticker);
     }
 
     private void advance(Duration duration) {

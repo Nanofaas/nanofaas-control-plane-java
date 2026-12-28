@@ -89,8 +89,8 @@ class AuctionReferenceReplayTest {
         for (int f = 0; f < 2; f++) ledger.apply(AuctionMessage.bid(SellerLedgerTest.envelope("a", "a-run", 1, "memory" + f), "seller",
                 new AuctionMessage.Bid("f" + f, "v" + f, 3, 0, 0, true)));
         var closed = ledger.apply(AuctionMessage.close(SellerLedgerTest.envelope("seller", "s-run", 1, "close"), "seller"));
-        assertThat(closed.state().desiredReplicas().get("f0")).isEqualTo(memory.get("additionalReplicas").get(1).get(0).asInt());
-        assertThat(closed.state().desiredReplicas().get("f1")).isEqualTo(memory.get("additionalReplicas").get(1).get(1).asInt());
+        assertThat(closed.state().desiredReplicas()).containsEntry("f0", memory.get("additionalReplicas").get(1).get(0).asInt());
+        assertThat(closed.state().desiredReplicas()).containsEntry("f1", memory.get("additionalReplicas").get(1).get(1).asInt());
         assertThat(closed.state().assignments()).isEmpty();
         assertThat(closed.emit()).isEmpty();
     }

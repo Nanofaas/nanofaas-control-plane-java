@@ -26,7 +26,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -128,7 +127,7 @@ class MockK8sDeploymentReplicaSetFlowTest {
     }
 
     @Test
-    void deploymentReplicaSetPodFlow_updatesReadyReplicasAndScaling() {
+    void deploymentReplicaSetPodFlowUpdatesReadyReplicasAndScaling() {
         resourceManager.provision(spec());
 
         Deployment deployment = client.apps().deployments().inNamespace("default").withName("fn-echo").get();
@@ -172,7 +171,7 @@ class MockK8sDeploymentReplicaSetFlowTest {
     }
 
     @Test
-    void deploymentWithZeroMinReplicas_scalesToOneAndReportsReadyStatus() {
+    void deploymentWithZeroMinReplicasScalesToOneAndReportsReadyStatus() {
         resourceManager.provision(spec(0));
 
         Deployment deployment = client.apps().deployments().inNamespace("default").withName("fn-echo").get();

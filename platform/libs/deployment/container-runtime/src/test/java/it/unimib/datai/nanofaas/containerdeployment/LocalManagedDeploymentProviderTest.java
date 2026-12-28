@@ -21,6 +21,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 class LocalManagedDeploymentProviderTest {
     @Test
@@ -32,8 +38,8 @@ class LocalManagedDeploymentProviderTest {
         when(adapter.runContainer(any()))
                 .thenReturn(new ManagedContainer("nanofaas-echo-r1", 1, "http://localhost:1234", true))
                 .thenThrow(failure);
-        org.mockito.Mockito.doThrow(failure).when(adapter).removeContainer("nanofaas-echo-r1");
-        org.mockito.Mockito.doThrow(closeFailure).when(proxy).close();
+        doThrow(failure).when(adapter).removeContainer("nanofaas-echo-r1");
+        doThrow(closeFailure).when(proxy).close();
         var provider = new LocalManagedDeploymentProvider("test-runtime",
                 new LocalDeploymentSettings(Duration.ofSeconds(1), Duration.ofMillis(10)),
                 adapter, mock(EndpointProbe.class), factoryReturning(proxy));
@@ -55,9 +61,10 @@ class LocalManagedDeploymentProviderTest {
         var provider = new LocalManagedDeploymentProvider("test-runtime",
                 new LocalDeploymentSettings(Duration.ofSeconds(1), Duration.ofMillis(10)),
                 adapter, mock(EndpointProbe.class), factoryReturning(proxy));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.provision(spec()))
+        var spec = spec();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.provision(spec))
                 .isInstanceOf(IllegalStateException.class);
-        verify(adapter, org.mockito.Mockito.never()).removeContainer(anyString());
+        verify(adapter, never()).removeContainer(anyString());
     }
 
     @ParameterizedTest
@@ -119,7 +126,7 @@ class LocalManagedDeploymentProviderTest {
         provider.provision(spec);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> provider.setReplicas("echo",0)).isInstanceOf(IllegalStateException.class);
         verify(proxy).beginDrain("http://127.0.0.1:1234");
-        verify(adapter,org.mockito.Mockito.never()).removeContainer(anyString());
+        verify(adapter,never()).removeContainer(anyString());
         when(proxy.awaitDrained(anyString(),any())).thenReturn(true);
         provider.setReplicas("echo",0); verify(adapter).removeContainer("nanofaas-echo-r1");
     }
@@ -142,7 +149,7 @@ class LocalManagedDeploymentProviderTest {
 
         provider.reconcile(wide, 2, Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, "nanofaas-echo"));
 
-        verify(proxy, org.mockito.Mockito.atLeastOnce())
+        verify(proxy, atLeastOnce())
                 .updateLimits(Integer.MAX_VALUE, 1 << 30, Duration.ofMillis(30_000));
     }
 
@@ -154,8 +161,8 @@ class LocalManagedDeploymentProviderTest {
 
         provider.setReplicas("echo", 3);
 
-        verify(adapter, org.mockito.Mockito.times(2)).runContainer(org.mockito.ArgumentMatchers.argThat(c -> c.containerName().equals("nanofaas-echo-r2")));
-        verify(adapter, org.mockito.Mockito.times(1)).runContainer(org.mockito.ArgumentMatchers.argThat(c -> c.containerName().equals("nanofaas-echo-r3")));
+        verify(adapter, times(2)).runContainer(argThat(c -> c.containerName().equals("nanofaas-echo-r2")));
+        verify(adapter, times(1)).runContainer(argThat(c -> c.containerName().equals("nanofaas-echo-r3")));
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(3);
     }
 
@@ -190,14 +197,14 @@ class LocalManagedDeploymentProviderTest {
         var adapter = mock(ContainerRuntimeAdapter.class);
         var provider = recoveredWithAFailedRollout(adapter);
         provider.updateSpec(updated());
-        org.mockito.Mockito.clearInvocations(adapter);
+        clearInvocations(adapter);
         var base = updated();
         var next = new FunctionSpec(base.name(), "example:v2", base.command(), base.env(), base.resources(),
                 base.timeoutMs(), base.concurrency(), base.queueSize(), base.maxRetries(), null, base.executionMode(),
                 base.runtimeMode(), null, base.scalingConfig());
         provider.updateSpec(next);
         provider.updateSpec(next);
-        verify(adapter, org.mockito.Mockito.times(3)).runContainer(org.mockito.ArgumentMatchers.argThat(c ->
+        verify(adapter, times(3)).runContainer(argThat(c ->
                 "example:v2".equals(c.image()) && c.labels().containsKey("io.nanofaas.template")));
     }
 
@@ -209,8 +216,8 @@ class LocalManagedDeploymentProviderTest {
 
         provider.updateSpec(updated());
 
-        verify(adapter, org.mockito.Mockito.times(2)).runContainer(org.mockito.ArgumentMatchers.argThat(c -> c.containerName().equals("nanofaas-echo-r2")));
-        verify(adapter).runContainer(org.mockito.ArgumentMatchers.argThat(c -> c.containerName().equals("nanofaas-echo-r1")
+        verify(adapter, times(2)).runContainer(argThat(c -> c.containerName().equals("nanofaas-echo-r2")));
+        verify(adapter).runContainer(argThat(c -> c.containerName().equals("nanofaas-echo-r1")
                 && "1".equals(c.env().get("ROLLED"))));
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(3);
     }

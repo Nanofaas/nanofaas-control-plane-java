@@ -28,7 +28,7 @@ class FixedRoundTopologyTest {
             network.put(id, this);
         }
         PeerEndpoint endpoint() { return new PeerEndpoint(id, id + "-run", URI.create("http://" + id + ":8080")); }
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(endpoint()); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(endpoint()); }
         public List<PeerEndpoint> activeNeighbors() { return neighbors.stream().map(n -> network.get(n).endpoint()).toList(); }
         public PeerSubscription subscribe(String topic, PeerReceiver receiver) {
             this.receiver = receiver;
@@ -52,7 +52,7 @@ class FixedRoundTopologyTest {
             default -> ids.stream().filter(other -> !other.equals(id)).toList();
         })).toList();
         var nodes = wires.stream().map(w -> new EpochCoordinator(w, (epoch, from, until) -> {
-            var base = EpochProtocolTest.input(w.id, epoch, from, until);
+            var base = EpochProtocolTest.input(w.id, from, until);
             double load = w.id.equals("a") ? 7 : w.id.equals("c") ? 2 : 0;
             var problem = new LocalProblem(LocalProblem.Model.LSP, 2, List.of(
                     new LocalProblem.Function("f", load, 1, 1, 1, 1, .9, .1, 0, 0, 0, 0)));
@@ -60,7 +60,7 @@ class FixedRoundTopologyTest {
                     base.identities().get("f").generation(), from, until), ForecastSnapshot.Status.AVAILABLE,
                     load, 1, "oracle", Instant.now()));
             return new EpochInput(problem, base.identities(), forecasts, 1);
-        }, EpochProtocolTest.settings(10), EpochProtocolTest.health())).toList();
+        }, EpochProtocolTest.settings(10), EpochProtocolTest.clock())).toList();
         try {
             nodes.forEach(EpochCoordinator::start);
             var from = Instant.now().plusSeconds(10);

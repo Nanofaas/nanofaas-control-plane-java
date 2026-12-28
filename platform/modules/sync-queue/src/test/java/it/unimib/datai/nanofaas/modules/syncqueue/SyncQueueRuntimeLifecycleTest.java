@@ -21,7 +21,6 @@ import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueConfiguration;
 import it.unimib.datai.nanofaas.controlplane.service.EngineSyncQueueGateway;
 import it.unimib.datai.nanofaas.syncqueueapi.SyncQueueRejectedException;
-import it.unimib.datai.nanofaas.controlplane.service.ExecutionCompletionHandler;
 import it.unimib.datai.nanofaas.controlplaneapi.scheduler.InvocationDispatch;
 import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 import it.unimib.datai.nanofaas.controlplane.service.SchedulerConfiguration;

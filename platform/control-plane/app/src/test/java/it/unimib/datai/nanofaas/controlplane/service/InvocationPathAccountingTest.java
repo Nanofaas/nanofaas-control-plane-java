@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.QueueFullException;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.controlplaneapi.service.AdmissionGateway;
@@ -32,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 
 /**
  * With sync-queue off and async-queue on - the configuration every comparison runs -
@@ -62,7 +63,7 @@ class InvocationPathAccountingTest {
         metrics = new Metrics(registry, new FunctionCapacityRegistry());
         ExecutionStore executionStore = ExecutionFixtures.store();
         when(enqueuer.supportsAsync()).thenReturn(true);
-        org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE);
+        lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.FUNCTION_QUEUE);
         when(syncQueueGateway.enabled()).thenReturn(false);
         invocationService = TestWaiterCapacity.service(
                 functionService, enqueuer, executionStore, ExecutionFixtures.keysOf(executionStore),
@@ -146,7 +147,7 @@ class InvocationPathAccountingTest {
         invocationService.invokeSyncReactive("mixed-fn", request, null, null, 50)
                 .onErrorResume(e -> reactor.core.publisher.Mono.empty())
                 .subscribe();
-        org.mockito.Mockito.doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
+        doThrow(new AdmissionRejectedException(AdmissionRejectedException.Pressure.CAPACITY,
                         Map.of("Retry-After", "2", "X-Queue-Reject-Reason", "depth")))
                 .when(syncQueueGateway).enqueueOrThrow(any());
         var rejected = invocationService.invokeSyncReactive("mixed-fn", request, null, null, 50);

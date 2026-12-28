@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExecutionRecordStateTransitionTest {
 
     @Test
-    void validTransition_queued_to_running() {
+    void validTransitionQueuedToRunning() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         assertThat(executionRecord.state()).isEqualTo(ExecutionState.QUEUED);
 
@@ -22,7 +22,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void validTransition_running_to_success() {
+    void validTransitionRunningToSuccess() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
 
@@ -32,7 +32,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void validTransition_running_to_error() {
+    void validTransitionRunningToError() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
 
@@ -43,7 +43,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void markError_retainsTerminalHeadersAfterCallerMutatesMap() {
+    void markErrorRetainsTerminalHeadersAfterCallerMutatesMap() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         Map<String, String> headers = new HashMap<>(Map.of(
                 "X-NanoFaaS-Terminal-Execution-Id", "remote-exec-1"));
@@ -61,7 +61,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void validTransition_running_to_timeout() {
+    void validTransitionRunningToTimeout() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
 
@@ -70,7 +70,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void validTransition_running_to_queued_viaResetForRetry() {
+    void validTransitionRunningToQueuedViaResetForRetry() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
 
@@ -82,7 +82,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void validTransition_queued_to_success() {
+    void validTransitionQueuedToSuccess() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         assertThat(executionRecord.state()).isEqualTo(ExecutionState.QUEUED);
 
@@ -92,7 +92,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void invalidTransition_success_to_running_isIgnored() {
+    void invalidTransitionSuccessToRunningIsIgnored() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
         executionRecord.markSuccess("output");
@@ -103,7 +103,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void invalidTransition_error_to_success_isIgnored() {
+    void invalidTransitionErrorToSuccessIsIgnored() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
         executionRecord.markError(new ErrorInfo("ERR", "failed"));
@@ -114,7 +114,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void invalidTransition_timeout_to_success_isIgnored() {
+    void invalidTransitionTimeoutToSuccessIsIgnored() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
         ExecutionFixtures.timeOut(executionRecord);
@@ -126,7 +126,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void snapshot_returnsConsistentView() {
+    void snapshotReturnsConsistentView() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
 
@@ -138,7 +138,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void markColdStart_setsFieldsInSnapshot() {
+    void markColdStartSetsFieldsInSnapshot() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
         executionRecord.markColdStart(350);
@@ -149,7 +149,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void markDispatchedAt_setsFieldInSnapshot() {
+    void markDispatchedAtSetsFieldInSnapshot() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
         executionRecord.markDispatchedAt();
@@ -159,7 +159,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void resetForRetry_clearsColdStartFields() {
+    void resetForRetryClearsColdStartFields() {
         ExecutionRecord executionRecord = createRecord("exec-1");
         executionRecord.markRunning();
         executionRecord.markColdStart(200);
@@ -174,7 +174,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void markSuccess_withStatusCodeAndHeaders_reflectedInSnapshot() {
+    void markSuccessWithStatusCodeAndHeadersReflectedInSnapshot() {
         ExecutionRecord executionRecord = createRecord("exec-1");
 
         executionRecord.markSuccess("body", 201, Map.of("Location", "/x"), "base64");
@@ -186,7 +186,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void markSuccess_withoutStatusCode_snapshotHasNullEnvelopeFields() {
+    void markSuccessWithoutStatusCodeSnapshotHasNullEnvelopeFields() {
         ExecutionRecord executionRecord = createRecord("exec-1");
 
         executionRecord.markSuccess("body");
@@ -198,7 +198,7 @@ class ExecutionRecordStateTransitionTest {
     }
 
     @Test
-    void resetForRetry_afterMarkSuccess_isIgnored_envelopeUnchanged() {
+    void resetForRetryAfterMarkSuccessIsIgnoredEnvelopeUnchanged() {
         // Terminal states are final (see class javadoc): resetForRetry() after
         // markSuccess() must be a no-op, same as any other post-terminal transition
         // attempt, so a completed envelope is never silently discarded either.

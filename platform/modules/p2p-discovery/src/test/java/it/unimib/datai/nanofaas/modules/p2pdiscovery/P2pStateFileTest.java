@@ -163,7 +163,7 @@ class P2pStateFileTest {
                 Files.writeString(dir.resolve("p2p.yaml1234.tmp"), "state path p2p.yaml1"),
                 Files.writeString(dir.resolve("p2p.yaml.~5.~1234.tmp"), "state path p2p.yaml.~5"));
         new P2pStateFile(p).removeStaleTempFiles();
-        assertThat(others).allSatisfy(file -> assertThat(file).exists());
+        for (Path file : others) assertThat(file).exists();
     }
 
     @Test

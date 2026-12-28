@@ -65,7 +65,7 @@ class WaitEstimatorTest {
     }
 
     @Test
-    void removeFunctionState_clearsPerFunctionEvents() {
+    void removeFunctionStateClearsPerFunctionEvents() {
         WaitEstimator estimator = new WaitEstimator(Duration.ofSeconds(10), 3);
         Instant now = Instant.parse("2026-02-01T00:00:10Z");
         estimator.recordDispatch("fn", now.minusSeconds(9));

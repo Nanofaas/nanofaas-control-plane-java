@@ -49,9 +49,9 @@ class LogicalReadinessTest {
         var label = Instant.EPOCH;
         var grant = new Assignment("grant", "a", "a-run", "b", "b-run", "f", "v", 7, 3, 1, 2, false);
         try (var buyer = new ReplicaPlanActuator(control(3, 2), () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)),
-                a, () -> label.plusSeconds(3600), () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1));
+                a, new EpochClock(() -> label.plusSeconds(3600), () -> false), Duration.ofSeconds(2), Duration.ofSeconds(1));
              var seller = new ReplicaPlanActuator(control(7, 1), () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)),
-                     b, () -> label.minusSeconds(3600), () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                     b, new EpochClock(() -> label.minusSeconds(3600), () -> false), Duration.ofSeconds(2), Duration.ofSeconds(1))) {
             sellerRef.set(seller);buyer.start();seller.start();
             buyer.prepare(logical(ReplicaPlanActuatorTest.assignedOutcome("a", label, grant))).block();
             seller.prepare(logical(ReplicaPlanActuatorTest.assignedOutcome("b", label, grant))).block();
@@ -114,9 +114,9 @@ class LogicalReadinessTest {
         };
         var label = Instant.EPOCH;
         try (var buyer = new ReplicaPlanActuator(control(3, 2), () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)),
-                a, () -> label.plusSeconds(3600), () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1));
+                a, new EpochClock(() -> label.plusSeconds(3600), () -> false), Duration.ofSeconds(2), Duration.ofSeconds(1));
              var seller = new ReplicaPlanActuator(control(7, 2), () -> List.of(ReplicaPlanActuatorTest.registered("f", 1)),
-                     b, () -> label.minusSeconds(3600), () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                     b, new EpochClock(() -> label.minusSeconds(3600), () -> false), Duration.ofSeconds(2), Duration.ofSeconds(1))) {
             buyer.start();seller.start();
             buyer.prepare(logical(ReplicaPlanActuatorTest.assignedOutcome("a", label, grant))).block();
             seller.prepare(logical(ReplicaPlanActuatorTest.assignedOutcome("b", label, grant))).block();

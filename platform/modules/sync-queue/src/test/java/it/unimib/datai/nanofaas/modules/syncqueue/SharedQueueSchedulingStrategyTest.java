@@ -36,7 +36,7 @@ class SharedQueueSchedulingStrategyTest {
     }
 
     @Test
-    void id_isSharedQueue() {
+    void idIsSharedQueue() {
         assertThat(new SharedQueueSchedulingStrategy().id()).isEqualTo("shared-queue");
     }
 

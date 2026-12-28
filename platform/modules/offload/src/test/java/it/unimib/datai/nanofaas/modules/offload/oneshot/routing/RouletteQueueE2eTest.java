@@ -126,8 +126,10 @@ class RouletteQueueE2eTest {
         var dispatch20 = Map.<String, Object>of("event", "DISPATCH", "monotonicNanos", 20L);
 
         assertAttempt(List.of(dispatch20, queued10));
-        assertThrows(AssertionError.class, () -> assertAttempt(List.of(dispatch20, queued30)));
-        assertThrows(AssertionError.class, () -> assertAttempt(List.of(queued10, queued10, dispatch20)));
+        var late = List.of(dispatch20, queued30);
+        assertThrows(AssertionError.class, () -> assertAttempt(late));
+        var repeated = List.of(queued10, queued10, dispatch20);
+        assertThrows(AssertionError.class, () -> assertAttempt(repeated));
     }
 
     static void assertAttempt(List<Map<String, Object>> events) {

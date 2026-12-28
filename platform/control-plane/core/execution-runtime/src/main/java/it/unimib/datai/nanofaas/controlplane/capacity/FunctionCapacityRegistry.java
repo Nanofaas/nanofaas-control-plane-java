@@ -77,17 +77,7 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
                 entry.lifecycleOwned |= lifecycleOwned;
                 FunctionCapacityState current = entry.state;
                 if (current == null || !current.isActive()) {
-                    if (current != null && current.inFlight() > 0) {
-                        // Retire the old generation: it keeps its slots and drains on release.
-                        entry.draining.put(entry.generation, current);
-                    }
-                    FunctionGeneration newGeneration =
-                            new FunctionGeneration(functionName, NEXT_GENERATION.getAndIncrement());
-                    registered = new FunctionCapacityState(newGeneration, configuredConcurrency,
-                            () -> onStateDrained(functionName, entry, newGeneration));
-                    entry.state = registered;
-                    entry.generation = newGeneration;
-                    entry.published = registered;
+                    registered = openGeneration(functionName, entry, configuredConcurrency);
                 } else {
                     // An update (FunctionService replays registration) may raise a full generation.
                     boolean wasDispatchable = current.canDispatch();
@@ -107,6 +97,22 @@ public final class FunctionCapacityRegistry implements DispatchCapacity {
         // Fire outside the entry lock: listeners may take other locks.
         if (opened) notifyCapacityAvailable(functionName);
         return registered;
+    }
+
+    /** Replaces the entry's generation with a new one. The caller holds the entry's lock. */
+    private FunctionCapacityState openGeneration(String functionName, Entry entry, int configuredConcurrency) {
+        FunctionCapacityState current = entry.state;
+        if (current != null && current.inFlight() > 0) {
+            // Retire the old generation: it keeps its slots and drains on release.
+            entry.draining.put(entry.generation, current);
+        }
+        var generation = new FunctionGeneration(functionName, NEXT_GENERATION.getAndIncrement());
+        var opened = new FunctionCapacityState(generation, configuredConcurrency,
+                () -> onStateDrained(functionName, entry, generation));
+        entry.state = opened;
+        entry.generation = generation;
+        entry.published = opened;
+        return opened;
     }
 
     /**

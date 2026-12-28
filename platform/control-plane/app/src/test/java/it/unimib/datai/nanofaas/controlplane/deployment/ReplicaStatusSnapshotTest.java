@@ -34,7 +34,7 @@ class ReplicaStatusSnapshotTest {
     // ------------------------------------------------------------------ item 3: observation states
 
     @Test
-    void observe_reportsUnavailableOnAColdStartInsteadOfBlockingOnAFirstFetch() {
+    void observeReportsUnavailableOnAColdStartInsteadOfBlockingOnAFirstFetch() {
         MutableInstantSource clock = new MutableInstantSource(0);
         AtomicInteger fetches = new AtomicInteger();
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
@@ -54,7 +54,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void observe_walksFreshThenStaleThenUnavailableOnAControlledClock() {
+    void observeWalksFreshThenStaleThenUnavailableOnAControlledClock() {
         MutableInstantSource clock = new MutableInstantSource(0);
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
         snapshot.observe(TARGET, t -> new ReplicaStatus(3, 3));
@@ -83,7 +83,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void observe_recoversAsSoonAsTheProviderAnswersAgain() {
+    void observeRecoversAsSoonAsTheProviderAnswersAgain() {
         MutableInstantSource clock = new MutableInstantSource(0);
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
         snapshot.observe(TARGET, t -> new ReplicaStatus(3, 3));
@@ -96,7 +96,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void observe_servesFreshValueFromCacheWithoutRefetching() {
+    void observeServesFreshValueFromCacheWithoutRefetching() {
         MutableInstantSource clock = new MutableInstantSource(0);
         AtomicInteger fetches = new AtomicInteger();
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
@@ -113,7 +113,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void observe_refetchesOnlyAfterTheTtlBoundary() {
+    void observeRefetchesOnlyAfterTheTtlBoundary() {
         MutableInstantSource clock = new MutableInstantSource(0);
         AtomicInteger fetches = new AtomicInteger();
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
@@ -130,7 +130,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void observe_keepsLastKnownGoodWhenTheRefreshFails_neverZero() {
+    void observeKeepsLastKnownGoodWhenTheRefreshFailsNeverZero() {
         MutableInstantSource clock = new MutableInstantSource(0);
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
         ReplicaStatus previous = new ReplicaStatus(3, 3);
@@ -146,7 +146,7 @@ class ReplicaStatusSnapshotTest {
     // ------------------------------------------------- item 1/acceptance: one slow backend, others move
 
     @Test
-    void observe_neverBlocksTheLoopOnAProviderThatDoesNotRespondWhileOthersDo() {
+    void observeNeverBlocksTheLoopOnAProviderThatDoesNotRespondWhileOthersDo() {
         MutableInstantSource clock = new MutableInstantSource(0);
         CountDownLatch slowEntered = new CountDownLatch(1);
         CountDownLatch releaseSlow = new CountDownLatch(1);
@@ -179,7 +179,7 @@ class ReplicaStatusSnapshotTest {
     // ------------------------------------------------------------------ item 1: bounded queue
 
     @Test
-    void observe_rejectsRefreshesPastTheQueueBoundInsteadOfQueueingThemOrRunningThemOnTheCaller() {
+    void observeRejectsRefreshesPastTheQueueBoundInsteadOfQueueingThemOrRunningThemOnTheCaller() {
         MutableInstantSource clock = new MutableInstantSource(0);
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -238,16 +238,17 @@ class ReplicaStatusSnapshotTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ReplicaRefreshLimits(1, 1, 1, 1, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, Duration.ZERO, Runnable::run, Runnable::run, ReplicaRefreshLimits.DEFAULTS.freshnessDeadline()))
+        var deadline = ReplicaRefreshLimits.DEFAULTS.freshnessDeadline();
+        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, Duration.ZERO, Runnable::run, Runnable::run, deadline))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, negative, Runnable::run, Runnable::run, ReplicaRefreshLimits.DEFAULTS.freshnessDeadline()))
+        assertThatThrownBy(() -> new ReplicaStatusSnapshot(instants, negative, Runnable::run, Runnable::run, deadline))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     // ------------------------------------------------------------------ item 2: single flight
 
     @Test
-    void observe_sharesOneRefreshPerFunctionGeneration() {
+    void observeSharesOneRefreshPerFunctionGeneration() {
         MutableInstantSource clock = new MutableInstantSource(0);
         AtomicInteger fetches = new AtomicInteger();
         CountDownLatch refreshEntered = new CountDownLatch(1);
@@ -332,7 +333,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void invalidate_forcesARefetchOnTheNextObservation() {
+    void invalidateForcesARefetchOnTheNextObservation() {
         MutableInstantSource clock = new MutableInstantSource(0);
         AtomicInteger fetches = new AtomicInteger();
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
@@ -433,7 +434,7 @@ class ReplicaStatusSnapshotTest {
     // ------------------------------------------------------------------ item 4: freshness path
 
     @Test
-    void refresh_alwaysFetchesFreshIgnoringTheCacheAndItsTtl() {
+    void refreshAlwaysFetchesFreshIgnoringTheCacheAndItsTtl() {
         MutableInstantSource clock = new MutableInstantSource(0);
         AtomicInteger fetches = new AtomicInteger();
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);
@@ -445,7 +446,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void refresh_releasesTheCallerAtItsDeadlineWhenTheProviderNeverAnswers() {
+    void refreshReleasesTheCallerAtItsDeadlineWhenTheProviderNeverAnswers() {
         // RED before P10: refresh() joined the fetch with no bound at all, so a hung provider held
         // the wake-up worker forever (the 3s preemptive bound below never returned).
         MutableInstantSource clock = new MutableInstantSource(0);
@@ -464,7 +465,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void refresh_doesNotQueueBehindTheSlowPeriodicRefreshPool() throws Exception {
+    void refreshDoesNotQueueBehindTheSlowPeriodicRefreshPool() throws Exception {
         withOccupiedPeriodicPool(Duration.ofSeconds(2), snapshot -> {
             ReplicaStatus fresh = assertTimeoutPreemptively(Duration.ofSeconds(2),
                     () -> snapshot.refresh(TARGET, t -> new ReplicaStatus(4, 4)));
@@ -478,7 +479,7 @@ class ReplicaStatusSnapshotTest {
      * periodic queue: a refresh nobody has started yet is no reason to queue behind it.
      */
     @Test
-    void refresh_afterAnObservationStartedAPeriodicRefreshDoesNotQueueBehindIt() throws Exception {
+    void refreshAfterAnObservationStartedAPeriodicRefreshDoesNotQueueBehindIt() throws Exception {
         withOccupiedPeriodicPool(Duration.ofSeconds(1), snapshot -> {
             assertThat(snapshot.observe(TARGET, t -> new ReplicaStatus(4, 4)))
                     .isInstanceOf(ReplicaObservation.Unavailable.class);
@@ -510,7 +511,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void refresh_failsWhenTheFreshnessExecutorIsSaturatedRatherThanRunningOnTheCaller() throws Exception {
+    void refreshFailsWhenTheFreshnessExecutorIsSaturatedRatherThanRunningOnTheCaller() throws Exception {
         MutableInstantSource clock = new MutableInstantSource(0);
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -553,7 +554,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void refresh_doesNotHandBackAValueTheGenerationGuardRejected() {
+    void refreshDoesNotHandBackAValueTheGenerationGuardRejected() {
         // The guard keeps a superseded fetch out of the CACHE, but a caller blocked on that same
         // fetch was still handed the old incarnation's replica count. A forced-fresh read spanning
         // a deprovision and re-registration must fail rather than answer for a function that no
@@ -580,7 +581,7 @@ class ReplicaStatusSnapshotTest {
     // ------------------------------------------------------------------ item 5: shutdown, metrics
 
     @Test
-    void close_stopsTheOwnedPoolsAndRetiresEveryEntry() {
+    void closeStopsTheOwnedPoolsAndRetiresEveryEntry() {
         MutableInstantSource clock = new MutableInstantSource(0);
         ReplicaStatusSnapshot snapshot = new ReplicaStatusSnapshot(clock.instantSource(), TTL,
                 ReplicaRefreshLimits.DEFAULTS);
@@ -602,7 +603,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void close_leavesAnInjectedExecutorToItsOwner() {
+    void closeLeavesAnInjectedExecutorToItsOwner() {
         MutableInstantSource clock = new MutableInstantSource(0);
         try (ExecutorService executor = Executors.newFixedThreadPool(1)) {
             ReplicaStatusSnapshot snapshot = snapshot(clock, executor);
@@ -613,7 +614,7 @@ class ReplicaStatusSnapshotTest {
     }
 
     @Test
-    void bindTo_publishesQueueActiveRejectionAgeAndDurationWithoutPerFunctionCardinality() {
+    void bindToPublishesQueueActiveRejectionAgeAndDurationWithoutPerFunctionCardinality() {
         MutableInstantSource clock = new MutableInstantSource(0);
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ReplicaStatusSnapshot snapshot = snapshot(clock, Runnable::run);

@@ -39,7 +39,8 @@ class CniAttachmentNetworkTest {
         var order = inOrder(records, network);
         order.verify(records).put(eq(SPACE), eq(ID), any());
         order.verify(network).attach(ID, "net", 123);
-        assertThatThrownBy(() -> restart().detach(ID, "wrong", 0)).isInstanceOf(IllegalStateException.class);
+        var restarted = restart();
+        assertThatThrownBy(() -> restarted.detach(ID, "wrong", 0)).isInstanceOf(IllegalStateException.class);
         verify(network, never()).detach(any(), any(), anyInt());
         doThrow(new IllegalStateException("DEL failed")).doNothing().when(network).detach(ID, "net", 0);
         assertThatThrownBy(() -> restart().detach(ID, "net", 0)).hasMessage("DEL failed");
@@ -52,7 +53,8 @@ class CniAttachmentNetworkTest {
     @Test
     void failedWritePreventsAdd() throws Exception {
         doThrow(new IOException("full")).when(records).put(eq(SPACE), eq(ID), any());
-        assertThatThrownBy(() -> restart().attach(ID, "net", 123)).isInstanceOf(UncheckedIOException.class);
+        var restarted = restart();
+        assertThatThrownBy(() -> restarted.attach(ID, "net", 123)).isInstanceOf(UncheckedIOException.class);
         verifyNoInteractions(network);
     }
 

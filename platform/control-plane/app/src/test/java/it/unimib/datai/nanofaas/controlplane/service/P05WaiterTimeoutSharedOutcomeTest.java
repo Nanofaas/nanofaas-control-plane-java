@@ -101,7 +101,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     }
 
     @Test
-    void aShortWaiterArrivingBeforeALongWaiter_leavesTheRealSuccessForBoth() throws Exception {
+    void aShortWaiterArrivingBeforeALongWaiterLeavesTheRealSuccessForBoth() throws Exception {
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         CoordinatorHarness h = harnessWithBackend(backend);
 
@@ -129,7 +129,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     }
 
     @Test
-    void anErrorBackendAnswer_stillReachesTheLongWaiterAndTheReplay() throws Exception {
+    void anErrorBackendAnswerStillReachesTheLongWaiterAndTheReplay() throws Exception {
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         CoordinatorHarness h = harnessWithBackend(backend);
 
@@ -153,7 +153,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     }
 
     @Test
-    void whenEveryWaiterTimesOut_theSharedExecutionStillConcludesForTheReplay() {
+    void whenEveryWaiterTimesOutTheSharedExecutionStillConcludesForTheReplay() {
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         CoordinatorHarness h = harnessWithBackend(backend);
 
@@ -176,7 +176,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     }
 
     @Test
-    void anOffloadedFailureAfterAShortWaiterTimeout_stillConcludesTheLocalAttempt() {
+    void anOffloadedFailureAfterAShortWaiterTimeoutStillConcludesTheLocalAttempt() {
         IdempotencyStore keys = ExecutionFixtures.keys();
         ExecutionStore store = ExecutionFixtures.store(keys);
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
@@ -241,7 +241,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     }
 
     @Test
-    void aShortWaiterTimeoutAcrossARetry_leavesTheRealSuccessForTheLongWaiterAndReplay() throws Exception {
+    void aShortWaiterTimeoutAcrossARetryLeavesTheRealSuccessForTheLongWaiterAndReplay() throws Exception {
         IdempotencyStore keys = ExecutionFixtures.keys();
         ExecutionStore store = ExecutionFixtures.store(keys);
         Metrics metrics = new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry());
@@ -300,7 +300,7 @@ class P05WaiterTimeoutSharedOutcomeTest {
     }
 
     @Test
-    void anExecutionLevelDeadline_concludesEveryObserverWithTheSameTerminal() {
+    void anExecutionLevelDeadlineConcludesEveryObserverWithTheSameTerminal() {
         CompletableFuture<DispatchResult> backend = new CompletableFuture<>();
         CoordinatorHarness h = harnessWithBackend(backend);
 

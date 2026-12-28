@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.common.model.InvocationResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplane.execution.MutableClock;
 import it.unimib.datai.nanofaas.controlplaneapi.routing.RemoteInvocationException;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
@@ -54,7 +53,7 @@ class ExecutionCompletionHandlerTimingTest {
     }
 
     @Test
-    void perAttemptWait_serviceTime_andTotalDuration_areRecordedSeparatelyAcrossRetries() {
+    void perAttemptWaitServiceTimeAndTotalDurationAreRecordedSeparatelyAcrossRetries() {
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(true);
         FunctionSpec spec = spec("fn", 3);
         MutableClock clock = new MutableClock(1_000_000L, 0L);
@@ -88,7 +87,7 @@ class ExecutionCompletionHandlerTimingTest {
     }
 
     @Test
-    void aTimeoutRecordsOneTotalConclusion_andNoCensoredServiceEvenOnLateCallbacks() {
+    void aTimeoutRecordsOneTotalConclusionAndNoCensoredServiceEvenOnLateCallbacks() {
         FunctionSpec spec = spec("fn", 3);
         MutableClock clock = new MutableClock(1_000_000L, 0L);
         ExecutionRecord executionRecord = ExecutionFixtures.record("exec", task("exec", spec, clock), clock.source());
@@ -118,7 +117,7 @@ class ExecutionCompletionHandlerTimingTest {
     }
 
     @Test
-    void aRetryThatCannotBeScheduled_stillRecordsTheInvocationTotal() {
+    void aRetryThatCannotBeScheduledStillRecordsTheInvocationTotal() {
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(false); // queue full
         FunctionSpec spec = spec("fn", 3);
         MutableClock clock = new MutableClock(1_000_000L, 0L);

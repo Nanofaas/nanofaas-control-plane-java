@@ -1,6 +1,7 @@
 package it.unimib.datai.nanofaas.modules.containerdeploymentprovider;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -50,7 +51,7 @@ final class ImageInventoryCommand {
         }
     }
 
-    private static byte[] read(Process process, InputStream stream, int maxBytes) throws Exception {
+    private static byte[] read(Process process, InputStream stream, int maxBytes) throws IOException {
         try (stream; ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096];
             int count;

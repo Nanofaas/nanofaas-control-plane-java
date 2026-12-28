@@ -2,9 +2,6 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 
 import it.unimib.datai.nanofaas.deploymentproviderapi.PartialDeprovisionException;
 import org.junit.jupiter.api.Test;
-import java.net.URI;
-import java.net.http.*;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.concurrent.*;
 
@@ -39,7 +36,7 @@ class ContainerdDeprovisionRecoveryTest {
     @Test
     void everyReplicaIsAttemptedAndProxyClosesOnPartialDeletion() {
         RecoveryFixture state = new RecoveryFixture();
-        try (var session = state.open(); HttpClient http = HttpClient.newHttpClient()) {
+        try (var session = state.open()) {
             var deployment = session.provider().provision(spec());
             session.provider().setReplicas("echo", 3);
             state.removalFailures.put(id(1), 1);

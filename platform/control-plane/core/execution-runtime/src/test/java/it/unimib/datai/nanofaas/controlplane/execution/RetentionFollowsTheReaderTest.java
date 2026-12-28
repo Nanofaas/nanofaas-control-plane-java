@@ -44,8 +44,7 @@ class RetentionFollowsTheReaderTest {
     private final Ticker ticker = clock::get;
 
     private ExecutionStore store() {
-        ExecutionStore store = ExecutionFixtures.store(PROPS, ticker);
-        return store;
+        return ExecutionFixtures.store(PROPS, ticker);
     }
 
     private void advance(Duration duration) {

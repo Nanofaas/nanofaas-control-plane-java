@@ -29,11 +29,11 @@ class ReplicaEpochProxyTest {
             proxy.updateBackends(List.of("http://127.0.0.1:" + server.getAddress().getPort()));
             var initial = proxy.beginQuiesce();
             assertThat(proxy.resume(initial, initial.admissionEpoch())).isTrue();
-            assertThat(invoke(client, proxy, "work", initial.admissionEpoch()).statusCode()).isEqualTo(504);
+            assertThat(invoke(proxy, "work", initial.admissionEpoch()).statusCode()).isEqualTo(504);
             var next = proxy.beginQuiesce();
             assertThat(proxy.awaitQuiesced(Duration.ofMillis(100))).isFalse();
             assertThat(proxy.resume(next, next.admissionEpoch())).isFalse();
-            assertThat(invoke(client, proxy, "early", next.admissionEpoch()).statusCode()).isEqualTo(504);
+            assertThat(invoke(proxy, "early", next.admissionEpoch()).statusCode()).isEqualTo(504);
             assertThat(calls.get()).isEqualTo(1);
             released.set(true);
             assertThat(proxy.awaitQuiesced(Duration.ofSeconds(2))).isTrue();
@@ -61,7 +61,7 @@ class ReplicaEpochProxyTest {
         return server;
     }
 
-    private static HttpResponse<String> invoke(HttpClient client, DirectReplicaFixture proxy, String id, String epoch) throws Exception {
+    private static HttpResponse<String> invoke(DirectReplicaFixture proxy, String id, String epoch) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(proxy.endpointUrl()))
                 .header("X-Execution-Id", id).header("X-Dispatch-Attempt", "1");
         if (epoch != null) request.header("X-NanoFaaS-Replica-Epoch", epoch);

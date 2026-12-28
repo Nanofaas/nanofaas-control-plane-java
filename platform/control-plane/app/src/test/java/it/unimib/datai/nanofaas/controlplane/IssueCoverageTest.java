@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IssueCoverageTest {
     @Test
-    void issue001_structureExists() {
+    void issue001StructureExists() {
         Path root = repoRoot();
         assertTrue(Files.isDirectory(root.resolve("platform/control-plane")));
         assertFalse(Files.exists(root.resolve("platform/function-runtime")));
@@ -18,20 +18,20 @@ class IssueCoverageTest {
     }
 
     @Test
-    void issue002_buildConfigExists() {
+    void issue002BuildConfigExists() {
         Path root = repoRoot();
         assertTrue(Files.exists(root.resolve("build.gradle")));
         assertTrue(Files.exists(root.resolve("gradle.properties")));
     }
 
     @Test
-    void issue003_dockerfilesExist() {
+    void issue003DockerfilesExist() {
         Path root = repoRoot();
         assertTrue(Files.exists(root.resolve("platform/control-plane/app/Dockerfile")));
     }
 
     @Test
-    void issue004_javaOwnsPackagingOnly() {
+    void issue004JavaOwnsPackagingOnly() {
         Path root = repoRoot();
         assertTrue(Files.isRegularFile(root.resolve("packaging/Dockerfile.jvm")));
         assertTrue(Files.isRegularFile(root.resolve("packaging/Dockerfile.native")));
@@ -39,7 +39,7 @@ class IssueCoverageTest {
     }
 
     @Test
-    void issue005_openApiExists() {
+    void issue005OpenApiExists() {
         assertTrue(Files.exists(repoRoot().resolve("openapi/core.yaml")));
     }
 

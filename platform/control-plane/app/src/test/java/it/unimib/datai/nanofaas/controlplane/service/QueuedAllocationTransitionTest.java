@@ -6,8 +6,6 @@ import com.sun.net.httpserver.HttpServer;
 import it.unimib.datai.nanofaas.common.model.*;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
 import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
-import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.controlplaneapi.routing.InvocationRouter;
 import it.unimib.datai.nanofaas.executionruntimeapi.PlannedInvocationRoute;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;

@@ -107,10 +107,9 @@ public class SharedQueueSchedulingStrategy implements SchedulingStrategy {
             return null;
         }
 
-        /** Order-preserving no-op: the engine already skips the blocked generation until its next
-         * wake. */
         @Override
         public void defer(TicketId id) {
+            // Keeps the order: the engine already skips the blocked generation until its next wake.
         }
 
         @Override

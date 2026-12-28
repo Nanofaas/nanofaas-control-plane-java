@@ -18,7 +18,7 @@ final class ContainerdImageInventorySource implements ImageInventorySource {
             var entries = images.stream().map(image -> new ImageInventory.Entry(null,
                     List.of(image.name()), image.digest(), null)).toList();
             return new ImageInventory("containerd", scope, Instant.now(), ImageInventory.Status.AVAILABLE, null, entries);
-        } catch (RuntimeException e) { return unavailable(scope, "BACKEND_ERROR"); }
+        } catch (RuntimeException _) { return unavailable(scope, "BACKEND_ERROR"); }
     }
     private static ImageInventory unavailable(String scope, String reason) {
         return new ImageInventory("containerd", scope, Instant.now(), ImageInventory.Status.UNAVAILABLE, reason, List.of());

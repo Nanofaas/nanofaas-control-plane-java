@@ -48,9 +48,10 @@ public final class FunctionUsageProducer implements AutoCloseable {
     public static final Set<String> NAMES = Set.of(CPU, MEMORY, MEMORY_MAX, MEASURED, CPU_LIMIT, MEMORY_LIMIT);
 
     private static final Logger log = LoggerFactory.getLogger(FunctionUsageProducer.class);
-    private static final Duration TIMEOUT = Duration.ofSeconds(4);
+    private static final String FUNCTION = "function";
+    private static final Duration ANSWER_WITHIN = Duration.ofSeconds(4);
     private static final int AT_A_TIME = 4;
-    private static final double MEBIBYTE = 1024 * 1024;
+    private static final double MEBIBYTE = 1024.0 * 1024.0;
 
     /** The last reading of a function. The registry reads it from other threads. */
     private static final class Usage {
@@ -80,7 +81,7 @@ public final class FunctionUsageProducer implements AutoCloseable {
     /** Reads through {@code sources}, which are listed by the id of their backend. */
     public FunctionUsageProducer(MeterRegistry registry, FunctionCatalogView functions,
                                  Map<String, FunctionUsageSource> sources) {
-        this(registry, functions, sources, TIMEOUT);
+        this(registry, functions, sources, ANSWER_WITHIN);
     }
 
     FunctionUsageProducer(MeterRegistry registry, FunctionCatalogView functions,
@@ -124,33 +125,49 @@ public final class FunctionUsageProducer implements AutoCloseable {
         managed.forEach((name, function) -> {
             Usage usage = usages.get(name);
             Answer answer = answer(usage, deadline);
-            boolean known = update(usage, name, answer == null ? null : answer.usage());
-            if (known && answer.endedAt() - started > MetricHistory.LATE.toNanos()) {
-                known = false;
-                log.debug("The CPU and memory of function {} came after {} ms: too late for the history",
-                        LogSanitizer.singleLine(name), (answer.endedAt() - started) / 1_000_000);
-            }
-            var resources = function.effectiveSpec().resources();
-            ResourceQuantity limits = resources == null ? null : resources.limits();
-            usage.cpuLimit = limits == null || limits.cpu() == null ? Double.NaN : limits.cpu().doubleValue();
-            usage.memoryLimit = limits == null || limits.memoryMiB() == null
-                    ? Double.NaN : limits.memoryMiB() * MEBIBYTE;
+            boolean known = update(usage, name, answer == null ? null : answer.usage())
+                    && inTime(name, answer.endedAt() - started);
+            readLimits(usage, function);
             publish(usage, name);
-            var labels = Map.of("function", name);
-            if (known) {
-                samples.put(new Series(CPU, labels), new Sample(usage.cpuSeconds, true));
-                samples.put(new Series(MEMORY, labels), new Sample(usage.memory, false));
-                samples.put(new Series(MEMORY_MAX, labels), new Sample(usage.memoryMax, false));
-                samples.put(new Series(MEASURED, labels), new Sample(usage.measured, false));
-            }
-            if (!Double.isNaN(usage.cpuLimit)) {
-                samples.put(new Series(CPU_LIMIT, labels), new Sample(usage.cpuLimit, false));
-            }
-            if (!Double.isNaN(usage.memoryLimit)) {
-                samples.put(new Series(MEMORY_LIMIT, labels), new Sample(usage.memoryLimit, false));
-            }
+            sample(usage, name, known, samples);
         });
         return samples;
+    }
+
+    /** Whether a reading that took so long is still of this moment. */
+    private static boolean inTime(String function, long nanos) {
+        if (nanos <= MetricHistory.LATE.toNanos()) {
+            return true;
+        }
+        if (log.isDebugEnabled()) {
+            log.debug("The CPU and memory of function {} came after {} ms: too late for the history",
+                    LogSanitizer.singleLine(function), nanos / 1_000_000);
+        }
+        return false;
+    }
+
+    private static void readLimits(Usage usage, RegisteredFunction function) {
+        var resources = function.effectiveSpec().resources();
+        ResourceQuantity limits = resources == null ? null : resources.limits();
+        usage.cpuLimit = limits == null || limits.cpu() == null ? Double.NaN : limits.cpu().doubleValue();
+        usage.memoryLimit = limits == null || limits.memoryMiB() == null
+                ? Double.NaN : limits.memoryMiB() * MEBIBYTE;
+    }
+
+    private static void sample(Usage usage, String function, boolean known, Map<Series, Sample> samples) {
+        var labels = Map.of(FUNCTION, function);
+        if (known) {
+            samples.put(new Series(CPU, labels), new Sample(usage.cpuSeconds, true));
+            samples.put(new Series(MEMORY, labels), new Sample(usage.memory, false));
+            samples.put(new Series(MEMORY_MAX, labels), new Sample(usage.memoryMax, false));
+            samples.put(new Series(MEASURED, labels), new Sample(usage.measured, false));
+        }
+        if (!Double.isNaN(usage.cpuLimit)) {
+            samples.put(new Series(CPU_LIMIT, labels), new Sample(usage.cpuLimit, false));
+        }
+        if (!Double.isNaN(usage.memoryLimit)) {
+            samples.put(new Series(MEMORY_LIMIT, labels), new Sample(usage.memoryLimit, false));
+        }
     }
 
     /** Leaves a call that never came back alone: one thread is enough for it. */
@@ -174,11 +191,11 @@ public final class FunctionUsageProducer implements AutoCloseable {
         }
         try {
             return usage.running.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        } catch (TimeoutException late) {
+        } catch (TimeoutException _) {
             return failed("no answer in " + timeout.toMillis() + " ms");
         } catch (ExecutionException failure) {
             return failed(String.valueOf(failure.getCause()));
-        } catch (InterruptedException stopped) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return failed("the control plane is stopping");
         }
@@ -233,25 +250,25 @@ public final class FunctionUsageProducer implements AutoCloseable {
         var meters = usage.meters;
         if (!Double.isNaN(usage.cpuSeconds)) {
             meters.computeIfAbsent(CPU, _ -> FunctionCounter.builder("function_cpu_seconds_total", usage, u -> u.cpuSeconds)
-                    .tag("function", function).register(registry));
+                    .tag(FUNCTION, function).register(registry));
         }
         meters.computeIfAbsent(MEMORY, _ -> Gauge.builder("function_memory_working_set_bytes", usage, u -> u.memory)
-                .tag("function", function).register(registry));
+                .tag(FUNCTION, function).register(registry));
         meters.computeIfAbsent(MEMORY_MAX, _ -> Gauge.builder("function_memory_working_set_max_bytes", usage, u -> u.memoryMax)
-                .tag("function", function).register(registry));
+                .tag(FUNCTION, function).register(registry));
         meters.computeIfAbsent(MEASURED, _ -> Gauge.builder("function_replicas_measured", usage, u -> u.measured)
-                .tag("function", function).register(registry));
+                .tag(FUNCTION, function).register(registry));
         if (Double.isNaN(usage.cpuLimit)) {
             remove(meters, CPU_LIMIT);
         } else {
             meters.computeIfAbsent(CPU_LIMIT, _ -> Gauge.builder("function_cpu_limit_cores", usage, u -> u.cpuLimit)
-                    .tag("function", function).register(registry));
+                    .tag(FUNCTION, function).register(registry));
         }
         if (Double.isNaN(usage.memoryLimit)) {
             remove(meters, MEMORY_LIMIT);
         } else {
             meters.computeIfAbsent(MEMORY_LIMIT, _ -> Gauge.builder("function_memory_limit_bytes", usage, u -> u.memoryLimit)
-                    .tag("function", function).register(registry));
+                    .tag(FUNCTION, function).register(registry));
         }
     }
 

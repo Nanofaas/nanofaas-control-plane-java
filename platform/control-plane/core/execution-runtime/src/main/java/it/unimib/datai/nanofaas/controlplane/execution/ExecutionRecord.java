@@ -449,6 +449,13 @@ public class ExecutionRecord {
         return true;
     }
 
+    /** Whether this execution is still at that attempt, on that generation of its function. */
+    public boolean isAt(int attempt, FunctionGeneration generation) {
+        synchronized (this) {
+            return !isTerminal() && task.attempt() == attempt && generation.equals(currentGeneration());
+        }
+    }
+
     public synchronized boolean isTerminal() {
         return isTerminalState(state);
     }

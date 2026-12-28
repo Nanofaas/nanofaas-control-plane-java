@@ -80,7 +80,7 @@ public final class MetricHistory {
         }
     }
 
-    private final Map<String, Map<Map<String, String>, Readings>> kept = new HashMap<>();
+    private final Map<String, Map<Map<String, String>, Readings>> byName = new HashMap<>();
     private final long[] ticks = new long[SLOTS];
     private final List<Map<String, Configuration>> functions = new ArrayList<>(Collections.nCopies(SLOTS, Map.of()));
     private long first = -1;
@@ -95,7 +95,7 @@ public final class MetricHistory {
     public synchronized void record(long tick, Map<Series, Sample> samples, Map<String, Configuration> functionsNow) {
         if (tick <= last - KEPT_TICKS) {
             log.warn("The clock went back: the metrics history starts again");
-            kept.clear();
+            byName.clear();
             size = 0;
             Arrays.fill(ticks, -1);
             first = -1;
@@ -105,7 +105,7 @@ public final class MetricHistory {
             return;
         }
         int slot = slot(tick);
-        kept.values().removeIf(byLabels -> {
+        byName.values().removeIf(byLabels -> {
             byLabels.values().removeIf(readings -> {
                 readings.values[slot] = Double.NaN;
                 boolean old = tick - readings.written >= KEPT_TICKS;
@@ -130,7 +130,7 @@ public final class MetricHistory {
     }
 
     private Readings readings(Series series) {
-        var byLabels = kept.get(series.name());
+        var byLabels = byName.get(series.name());
         Readings known = byLabels == null ? null : byLabels.get(series.labels());
         if (known != null) {
             return known;
@@ -145,7 +145,7 @@ public final class MetricHistory {
         }
         size++;
         var created = new Readings();
-        kept.computeIfAbsent(series.name(), name -> new HashMap<>()).put(series.labels(), created);
+        byName.computeIfAbsent(series.name(), name -> new HashMap<>()).put(series.labels(), created);
         return created;
     }
 
@@ -213,7 +213,7 @@ public final class MetricHistory {
 
     /** The series with exactly these labels or, failing that, the only one that has them all. */
     private Readings series(String name, Map<String, String> asked) {
-        var byLabels = kept.getOrDefault(name, Map.of());
+        var byLabels = byName.getOrDefault(name, Map.of());
         Readings exact = byLabels.get(asked);
         if (exact != null) {
             return exact;

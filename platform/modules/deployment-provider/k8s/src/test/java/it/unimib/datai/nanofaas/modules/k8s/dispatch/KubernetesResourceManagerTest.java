@@ -84,7 +84,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_createsDeploymentAndService() {
+    void provisionCreatesDeploymentAndService() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -102,7 +102,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_serviceCreationFailure_removesNewDeployment() {
+    void provisionServiceCreationFailureRemovesNewDeployment() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         server.expect().post()
@@ -118,7 +118,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_serviceCreationFailure_preservesExistingDeployment() {
+    void provisionServiceCreationFailurePreservesExistingDeployment() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         KubernetesDeploymentBuilder deploymentBuilder = new KubernetesDeploymentBuilder(
@@ -143,7 +143,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_hpaCreationFailure_removesNewServiceAndDeployment() {
+    void provisionHpaCreationFailureRemovesNewServiceAndDeployment() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         server.expect().post()
@@ -161,7 +161,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_createsHpaForHpaStrategy() {
+    void provisionCreatesHpaForHpaStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
 
@@ -175,7 +175,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_doesNotCreateHpaForInternalStrategy() {
+    void provisionDoesNotCreateHpaForInternalStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -187,7 +187,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_doesNotCreateHpaForNoneStrategy() {
+    void provisionDoesNotCreateHpaForNoneStrategy() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.NONE, 2, 10, List.of());
 
         resourceManager.provision(spec(scaling));
@@ -202,7 +202,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void deprovision_deletesAllResources() {
+    void deprovisionDeletesAllResources() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         resourceManager.provision(spec(scaling));
@@ -220,7 +220,7 @@ class KubernetesResourceManagerTest {
 
     /** #298: a failed delete after another succeeded is partial, and the rest is still attempted. */
     @Test
-    void deprovision_attemptsEveryDeleteAndReportsWhatIsLeft() {
+    void deprovisionAttemptsEveryDeleteAndReportsWhatIsLeft() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         resourceManager.provision(spec(scaling));
@@ -239,7 +239,7 @@ class KubernetesResourceManagerTest {
 
     /** #298: when nothing could be deleted, nothing was lost: an ordinary failure, so the caller may restore. */
     @Test
-    void deprovision_thatDeletesNothingFailsOrdinarily() {
+    void deprovisionThatDeletesNothingFailsOrdinarily() {
         resourceManager.provision(spec(new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)))));
         for (String path : List.of(
@@ -259,7 +259,7 @@ class KubernetesResourceManagerTest {
 
     /** #361: recovery gives an existing Deployment the persisted spec's environment. */
     @Test
-    void reconcile_restoresThePersistedTimeoutOnAnExistingDeployment() {
+    void reconcileRestoresThePersistedTimeoutOnAnExistingDeployment() {
         var scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         var old = spec(scaling);
@@ -282,12 +282,12 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void replicaStatus_isZeroWhenDeploymentNotFound() {
+    void replicaStatusIsZeroWhenDeploymentNotFound() {
         assertEquals(0, resourceManager.getReplicaStatus("nonexistent").readyReplicas());
     }
 
     @Test
-    void getReplicaStatus_readsDesiredAndReadyFromOneDeployment() {
+    void getReplicaStatusReadsDesiredAndReadyFromOneDeployment() {
         resourceManager.provision(spec(new ScalingConfig(
                 ScalingStrategy.INTERNAL,
                 1,
@@ -323,7 +323,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_isIdempotent() {
+    void provisionIsIdempotent() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -336,7 +336,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_updatesExistingResourcesWithoutDeletingFirst() {
+    void provisionUpdatesExistingResourcesWithoutDeletingFirst() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -356,7 +356,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_updatesExistingHpaWithoutDeletingFirst() {
+    void provisionUpdatesExistingHpaWithoutDeletingFirst() {
         ScalingConfig hpa = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
 
@@ -373,7 +373,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void provision_deletesStaleHpaWhenStrategyChangesFromHpa() {
+    void provisionDeletesStaleHpaWhenStrategyChangesFromHpa() {
         ScalingConfig hpa = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         ScalingConfig internal = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
@@ -390,7 +390,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_deletesStaleHpaWhenNotHpaManaged() {
+    void reconcileDeletesStaleHpaWhenNotHpaManaged() {
         ScalingConfig hpa = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         ScalingConfig internal = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
@@ -407,7 +407,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_preservesExistingDeploymentAndService() throws Exception {
+    void reconcilePreservesExistingDeploymentAndService() throws Exception {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         resourceManager.provision(spec(scaling));
@@ -438,7 +438,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_createsMissingDeploymentAndService() {
+    void reconcileCreatesMissingDeploymentAndService() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 2, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -451,7 +451,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_patchesNonHpaDeploymentToDesiredReplicasIncludingZero() {
+    void reconcilePatchesNonHpaDeploymentToDesiredReplicasIncludingZero() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
         resourceManager.provision(spec(scaling));
@@ -464,7 +464,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_hpaManagedLeavesReplicasAloneAndRecreatesMissingHpa() {
+    void reconcileHpaManagedLeavesReplicasAloneAndRecreatesMissingHpa() {
         ScalingConfig hpa = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         resourceManager.provision(spec(hpa));
@@ -485,7 +485,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_preservesExistingHpa() throws Exception {
+    void reconcilePreservesExistingHpa() throws Exception {
         ScalingConfig hpa = new ScalingConfig(ScalingStrategy.HPA, 1, 5,
                 List.of(new ScalingMetric("cpu", "80", null)));
         resourceManager.provision(spec(hpa));
@@ -504,7 +504,7 @@ class KubernetesResourceManagerTest {
     }
 
     @Test
-    void reconcile_failsOnMalformedPersistedNames() {
+    void reconcileFailsOnMalformedPersistedNames() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 
@@ -517,18 +517,20 @@ class KubernetesResourceManagerTest {
 
     /** #308: the record from another namespace must not address this namespace's same-named resources. */
     @Test
-    void verifyDeploymentObjects_rejectsARecordThisConfigurationDoesNotAddress() {
+    void verifyDeploymentObjectsRejectsARecordThisConfigurationDoesNotAddress() {
+        var otherNamespace = objects("other-ns", "fn-echo", "fn-echo");
         assertThrows(IllegalArgumentException.class,
-                () -> resourceManager.verifyDeploymentObjects("echo", objects("other-ns", "fn-echo", "fn-echo")));
+                () -> resourceManager.verifyDeploymentObjects("echo", otherNamespace));
+        var otherDeployment = objects("default", "fn-other", "fn-echo");
         assertThrows(IllegalArgumentException.class,
-                () -> resourceManager.verifyDeploymentObjects("echo", objects("default", "fn-other", "fn-echo")));
+                () -> resourceManager.verifyDeploymentObjects("echo", otherDeployment));
         resourceManager.verifyDeploymentObjects("echo", objects("default", "fn-echo", "fn-echo"));
         // A registration from before deployment objects were recorded has nothing to compare.
         resourceManager.verifyDeploymentObjects("echo", Map.of());
     }
 
     @Test
-    void reconcile_failsOnMismatchedPersistedNames() {
+    void reconcileFailsOnMismatchedPersistedNames() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
                 List.of(new ScalingMetric("queue_depth", "5", null)));
 

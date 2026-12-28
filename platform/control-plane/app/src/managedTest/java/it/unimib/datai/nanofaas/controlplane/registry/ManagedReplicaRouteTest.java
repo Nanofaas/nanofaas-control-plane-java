@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,7 +53,7 @@ class ManagedReplicaRouteTest {
                         throw new IllegalStateException("test did not release the provider response");
                     }
                     return new ReplicaStatus(9, 0);
-                } catch (InterruptedException ignored) {
+                } catch (InterruptedException _) {
                     // Finish the provider request even when the owner cancels its task.
                 }
             }
@@ -120,7 +119,7 @@ class ManagedReplicaRouteTest {
                     .expectStatus().isEqualTo(409)
                     .expectBody().jsonPath("$.error").isEqualTo("REPLICA_CONTROL_OWNED");
             assertThat(Files.readAllBytes(path)).isEqualTo(original);
-            verify(provider, never()).setReplicas(eq("fn"), eq(1));
+            verify(provider, never()).setReplicas("fn", 1);
             verify(provider, never()).updateSpec(any());
         }
     }

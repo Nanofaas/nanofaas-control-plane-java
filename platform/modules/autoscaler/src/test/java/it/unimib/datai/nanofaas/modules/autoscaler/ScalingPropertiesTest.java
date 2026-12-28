@@ -9,55 +9,55 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScalingPropertiesTest {
 
     @Test
-    void pollIntervalMsOrDefault_nullReturnsDefault() {
+    void pollIntervalMsOrDefaultNullReturnsDefault() {
         ScalingProperties props = new ScalingProperties(null, null, null);
         assertEquals(5000, props.pollIntervalMsOrDefault());
     }
 
     @Test
-    void pollIntervalMsOrDefault_zeroReturnsDefault() {
+    void pollIntervalMsOrDefaultZeroReturnsDefault() {
         ScalingProperties props = new ScalingProperties(0L, null, null);
         assertEquals(5000, props.pollIntervalMsOrDefault());
     }
 
     @Test
-    void pollIntervalMsOrDefault_positiveReturnsValue() {
+    void pollIntervalMsOrDefaultPositiveReturnsValue() {
         ScalingProperties props = new ScalingProperties(10000L, null, null);
         assertEquals(10000, props.pollIntervalMsOrDefault());
     }
 
     @Test
-    void defaultMinReplicasOrDefault_nullReturnsDefault() {
+    void defaultMinReplicasOrDefaultNullReturnsDefault() {
         ScalingProperties props = new ScalingProperties(null, null, null);
         assertEquals(1, props.defaultMinReplicasOrDefault());
     }
 
     @Test
-    void defaultMinReplicasOrDefault_zeroReturnsDefault() {
+    void defaultMinReplicasOrDefaultZeroReturnsDefault() {
         ScalingProperties props = new ScalingProperties(null, 0, null);
         assertEquals(1, props.defaultMinReplicasOrDefault());
     }
 
     @Test
-    void defaultMinReplicasOrDefault_positiveReturnsValue() {
+    void defaultMinReplicasOrDefaultPositiveReturnsValue() {
         ScalingProperties props = new ScalingProperties(null, 3, null);
         assertEquals(3, props.defaultMinReplicasOrDefault());
     }
 
     @Test
-    void defaultMaxReplicasOrDefault_nullReturnsDefault() {
+    void defaultMaxReplicasOrDefaultNullReturnsDefault() {
         ScalingProperties props = new ScalingProperties(null, null, null);
         assertEquals(10, props.defaultMaxReplicasOrDefault());
     }
 
     @Test
-    void defaultMaxReplicasOrDefault_zeroReturnsDefault() {
+    void defaultMaxReplicasOrDefaultZeroReturnsDefault() {
         ScalingProperties props = new ScalingProperties(null, null, 0);
         assertEquals(10, props.defaultMaxReplicasOrDefault());
     }
 
     @Test
-    void defaultMaxReplicasOrDefault_positiveReturnsValue() {
+    void defaultMaxReplicasOrDefaultPositiveReturnsValue() {
         ScalingProperties props = new ScalingProperties(null, null, 20);
         assertEquals(20, props.defaultMaxReplicasOrDefault());
     }

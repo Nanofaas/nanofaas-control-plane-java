@@ -19,9 +19,9 @@ class P2pLifecycleTest {
     private P2pService node(String id, List<String> seeds, boolean enabled) {
         var props = new P2pProperties(enabled, id, 0, "127.0.0.1", seeds, null, null,
                 Duration.ofMillis(200), Duration.ofMillis(300), null, null);
-        var settings = new P2pSettings(null, null);
-        var service = new P2pService(props, new PeerTable(settings::effective), settings, new SimpleMeterRegistry());
-        this.settings.put(service, settings);
+        var own = new P2pSettings(null, null);
+        var service = new P2pService(props, new PeerTable(own::effective), own, new SimpleMeterRegistry());
+        settings.put(service, own);
         return service;
     }
 

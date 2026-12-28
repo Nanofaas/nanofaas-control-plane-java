@@ -16,7 +16,7 @@ class CoreArchitectureSourceTest {
     @Test
     void controlPlaneLayoutResolvesFromProjectDir() {
         var app = java.nio.file.Path.of("").toAbsolutePath().normalize();
-        assertThat(app.endsWith("platform/control-plane/app")).isTrue();
+        assertThat(app).endsWithRaw(java.nio.file.Path.of("platform/control-plane/app"));
         var core = app.resolveSibling("core");
         for (String project : java.util.List.of("api", "deployment-api", "services",
                 "execution-runtime", "execution-runtime/api")) {

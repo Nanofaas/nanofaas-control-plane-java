@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.controlplane.dispatch.DispatcherRouter;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionRecord;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionState;
 import it.unimib.datai.nanofaas.controlplane.execution.ExecutionStore;
-import it.unimib.datai.nanofaas.controlplane.execution.IdempotencyStore;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationTask;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,7 +88,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void dispatch_whenExecutionRecordMissing_releasesSlotAndSkipsRouter() {
+    void dispatchWhenExecutionRecordMissingReleasesSlotAndSkipsRouter() {
         InvocationTask missingTask = new InvocationTask(
                 "missing-exec", "fn",
                 functionSpec("fn", ExecutionMode.EXTERNAL),
@@ -106,7 +105,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void dispatch_whenExecutionAlreadyTerminal_releasesSlotAndSkipsRouter() {
+    void dispatchWhenExecutionAlreadyTerminalReleasesSlotAndSkipsRouter() {
         InvocationTask task = task("exec-timeout-before-dispatch", "local-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         executionStore.put(executionRecord);
@@ -120,7 +119,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void dispatch_whenRouterThrowsSynchronously_completesExecutionWithError() throws Exception {
+    void dispatchWhenRouterThrowsSynchronouslyCompletesExecutionWithError() throws Exception {
         InvocationTask task = task("exec-1", "local-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         executionStore.put(executionRecord);
@@ -138,7 +137,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void dispatch_poolMode_routesToPoolDispatcherAndCompletesSuccess() throws Exception {
+    void dispatchPoolModeRoutesToPoolDispatcherAndCompletesSuccess() throws Exception {
         InvocationTask task = task("exec-2", "pool-fn", ExecutionMode.EXTERNAL);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         executionStore.put(executionRecord);
@@ -157,7 +156,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void dispatch_deploymentWaitsForWakeUpBeforeRoutingExternally() throws Exception {
+    void dispatchDeploymentWaitsForWakeUpBeforeRoutingExternally() throws Exception {
         InvocationTask task = task("exec-deployment", "deployment-fn", ExecutionMode.DEPLOYMENT);
         ExecutionRecord executionRecord = ExecutionFixtures.record(task.executionId(), task);
         executionStore.put(executionRecord);
@@ -177,7 +176,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void dispatch_deploymentWakeUpFailureCompletesWithDistinctErrorWithoutRouting() throws Exception {
+    void dispatchDeploymentWakeUpFailureCompletesWithDistinctErrorWithoutRouting() throws Exception {
         FunctionSpec deploymentSpec = functionSpec("deployment-fn", ExecutionMode.DEPLOYMENT, 0);
         InvocationTask task = new InvocationTask(
                 "exec-deployment-failure", "deployment-fn", deploymentSpec,
@@ -202,7 +201,7 @@ class ExecutionCompletionHandlerTest {
     // ─── completeExecution / retry tests ──────────────────────────────────────
 
     @Test
-    void completeExecution_withRetry_doesNotCompleteTheFuture() {
+    void completeExecutionWithRetryDoesNotCompleteTheFuture() {
         ExecutionRecord executionRecord = recordInStore("exec-retry", testSpec, "idem-key");
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(true);
 
@@ -215,7 +214,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void completeExecution_afterMaxRetries_completesTheFuture() {
+    void completeExecutionAfterMaxRetriesCompletesTheFuture() {
         ExecutionRecord executionRecord = recordInStore("exec-max", testSpec, null);
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(true);
 
@@ -245,7 +244,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void completeExecution_withSuccess_completesImmediately() {
+    void completeExecutionWithSuccessCompletesImmediately() {
         ExecutionRecord executionRecord = recordInStore("exec-ok", testSpec, null);
 
         completionHandler.completeExecution("exec-ok", InvocationResult.success("result"));
@@ -256,7 +255,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void completeExecution_withSuccess_readsFieldsUnderLockWithoutSnapshot() {
+    void completeExecutionWithSuccessReadsFieldsUnderLockWithoutSnapshot() {
         CountingExecutionRecord executionRecord = countingRecordInStore("exec-count", testSpec);
 
         completionHandler.completeExecution("exec-count", InvocationResult.success("result"));
@@ -268,7 +267,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void completeExecution_afterTimeout_doesNotOverwriteTimeoutOrEmitSuccessMetrics() {
+    void completeExecutionAfterTimeoutDoesNotOverwriteTimeoutOrEmitSuccessMetrics() {
         ExecutionRecord executionRecord = recordInStore("exec-timeout", testSpec, null);
         executionRecord.markRunning();
         ExecutionFixtures.timeOut(executionRecord);
@@ -282,7 +281,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void retry_preservesExecutionId() {
+    void retryPreservesExecutionId() {
         ExecutionRecord executionRecord = recordInStore("exec-preserve", testSpec, null);
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(true);
 
@@ -293,7 +292,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void retry_clearsIdempotencyKey() {
+    void retryClearsIdempotencyKey() {
         InvocationTask taskWithKey = new InvocationTask(
                 "exec-idem", "testFunc", testSpec,
                 new InvocationRequest("payload", null),
@@ -357,7 +356,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void retryWithQueueFull_completesFutureWithError() {
+    void retryWithQueueFullCompletesFutureWithError() {
         when(enqueuer.enqueue(any(), any(), any())).thenReturn(false);
         ExecutionRecord executionRecord = recordInStore("exec-qfull", testSpec, null);
 
@@ -371,7 +370,7 @@ class ExecutionCompletionHandlerTest {
     }
 
     @Test
-    void retryWithQueueFull_afterSuccessfulRetries_completesFuture() {
+    void retryWithQueueFullAfterSuccessfulRetriesCompletesFuture() {
         when(enqueuer.enqueue(any(), any(), any()))
                 .thenReturn(true)   // first retry succeeds
                 .thenReturn(false); // second retry queue full

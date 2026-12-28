@@ -138,7 +138,7 @@ class InvocationCapacityTest {
         RetainedInputLease.Reference onlyPhysical = admission.canonicalInput().retain();
 
         var canonicalInput = admission.canonicalInput();
-        assertThatThrownBy(() -> canonicalInput.retain())
+        assertThatThrownBy(canonicalInput::retain)
                 .isInstanceOf(IllegalStateException.class);
         assertThat(capacity.inputReservedGlobally()).isEqualTo(60);
 

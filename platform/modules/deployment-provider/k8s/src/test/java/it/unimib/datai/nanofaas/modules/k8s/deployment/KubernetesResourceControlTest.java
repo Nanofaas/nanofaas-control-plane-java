@@ -140,11 +140,13 @@ class KubernetesResourceControlTest {
 
         // Below the template's 256: a pod born later could never have it.
         for (int memory : new int[]{192, 255}) {
-            assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", memory)))
+            var limits = limits("1", memory);
+            assertThatThrownBy(() -> provider.validateLimits("echo", limits))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Kubernetes 1.34").hasMessageContaining("1.33");
         }
         // Below what a running pod has.
-        assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", 384)))
+        var belowThePod = limits("1", 384);
+        assertThatThrownBy(() -> provider.validateLimits("echo", belowThePod))
                 .isInstanceOf(IllegalArgumentException.class);
         provider.validateLimits("echo", limits("2", 512));
         provider.validateLimits("echo", limits("2", 1024));
@@ -164,12 +166,13 @@ class KubernetesResourceControlTest {
 
         assertThatThrownBy(() -> provider.getResourceStatus("echo"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("no reading today");
-        assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", 512)))
+        var limits = limits("1", 512);
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("no reading today");
 
         server.expect().get().withPath("/apis/apps/v1/namespaces/default/deployments/"
                 + deployment().getMetadata().getName()).andReturn(403, denied).always();
-        assertThatThrownBy(() -> provider.validateLimits("echo", limits("1", 512)))
+        assertThatThrownBy(() -> provider.validateLimits("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("no reading today");
     }
 
@@ -227,7 +230,8 @@ class KubernetesResourceControlTest {
                 .withCode(403).withStatus("Failure").withMessage("pods \"p1\" cannot be read").build()).always();
         pod("p2", "250m", "1", "1");
 
-        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256)))
+        var limits = limits("2", 256);
+        assertThatThrownBy(() -> provider.setResources("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1 of 2")
                 .hasMessageEndingWith("pods \"p1\" cannot be read");
 
@@ -240,7 +244,8 @@ class KubernetesResourceControlTest {
         client.resource(build("p1", "250m", "1", "1")).create();
         server.expect().patch().withPath(resizePath("p1")).andReturn(404, "not found").always();
 
-        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256)))
+        var limits = limits("2", 256);
+        assertThatThrownBy(() -> provider.setResources("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Kubernetes 1.33");
     }
 
@@ -252,7 +257,8 @@ class KubernetesResourceControlTest {
                 + " cannot patch resource \"pods/resize\" in API group \"\" in the namespace \"nf\"");
         pod("p2", "250m", "1", "1");
 
-        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256)))
+        var limits = limits("2", 256);
+        assertThatThrownBy(() -> provider.setResources("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Role needs the patch verb")
                 .hasMessageContaining("1 of 2");
 
@@ -268,7 +274,8 @@ class KubernetesResourceControlTest {
                 + " requested: 100000, allocatable: 4000";
         refuse("p1", reason);
 
-        assertThatThrownBy(() -> provider.setResources("echo", limits("100", 256)))
+        var limits = limits("100", 256);
+        assertThatThrownBy(() -> provider.setResources("echo", limits))
                 .isInstanceOf(IllegalStateException.class).hasMessageEndingWith("were not changed: " + reason);
     }
 
@@ -365,7 +372,8 @@ class KubernetesResourceControlTest {
 
     @Test
     void aFunctionThisProcessDoesNotOwnIsAnError() {
-        assertThatThrownBy(() -> provider.setResources("echo", limits("2", 256))).isInstanceOf(IllegalStateException.class);
+        var limits = limits("2", 256);
+        assertThatThrownBy(() -> provider.setResources("echo", limits)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> provider.getResourceStatus("echo")).isInstanceOf(IllegalStateException.class);
     }
 

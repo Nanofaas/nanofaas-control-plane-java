@@ -120,15 +120,7 @@ final class AttemptCompletion {
                     executionRecord.executionId(), currentTask.attempt(), due);
         }
 
-        if (result.success()) {
-            executionRecord.markSuccess(result.output(), result.statusCode(),
-                    result.headers(), result.encoding());
-        } else {
-            executionRecord.markError(result.error(), result.statusCode(), result.headers());
-        }
-        if (dispatchResult.coldStart()) {
-            executionRecord.markColdStart(dispatchResult.initDurationMs() != null ? dispatchResult.initDurationMs() : 0);
-        }
+        markConcluded(executionRecord, dispatchResult);
 
         // Durations are monotonic, not wall-clock diffs: an NTP step between admission and
         // completion must not fabricate a latency sample. Service time is this attempt's
@@ -144,6 +136,19 @@ final class AttemptCompletion {
                 : nanosToMs(executionRecord.attemptEnqueuedAtNanos(), startedAtNanos);
         return Conclusion.of(new FinalCompletion(functionName, result, latencyMs, queueWaitMs,
                 dispatchResult.coldStart(), dispatchResult.initDurationMs(), false, generation));
+    }
+
+    private static void markConcluded(ExecutionRecord executionRecord, DispatchResult dispatchResult) {
+        InvocationResult result = dispatchResult.result();
+        if (result.success()) {
+            executionRecord.markSuccess(result.output(), result.statusCode(),
+                    result.headers(), result.encoding());
+        } else {
+            executionRecord.markError(result.error(), result.statusCode(), result.headers());
+        }
+        if (dispatchResult.coldStart()) {
+            executionRecord.markColdStart(dispatchResult.initDurationMs() != null ? dispatchResult.initDurationMs() : 0);
+        }
     }
 
     /**

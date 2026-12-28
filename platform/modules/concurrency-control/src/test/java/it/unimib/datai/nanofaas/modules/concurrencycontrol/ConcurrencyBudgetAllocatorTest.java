@@ -16,7 +16,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void everyone_gets_what_they_asked_for_when_the_budget_covers_it() {
+    void everyoneGetsWhatTheyAskedForWhenTheBudgetCoversIt() {
         Map<String, Integer> granted = allocator.allocate(
                 List.of(demand("a", 4, 1), demand("b", 6, 1)), 32);
 
@@ -24,7 +24,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void the_budget_is_never_exceeded() {
+    void theBudgetIsNeverExceeded() {
         // The property that makes this mode different: contention is prevented by construction
         // rather than reacted to after the fact.
         Map<String, Integer> granted = allocator.allocate(
@@ -34,7 +34,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void a_modest_function_is_not_cut_to_pay_for_a_greedy_one() {
+    void aModestFunctionIsNotCutToPayForAGreedyOne() {
         // Proportional scaling would take from the small function too. Max-min does not: it is
         // already below its share, so it has nothing to give.
         Map<String, Integer> granted = allocator.allocate(
@@ -45,7 +45,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void what_a_modest_function_leaves_is_redistributed_rather_than_idled() {
+    void whatAModestFunctionLeavesIsRedistributedRatherThanIdled() {
         Map<String, Integer> granted = allocator.allocate(
                 List.of(demand("small", 2, 1), demand("a", 50, 1), demand("b", 50, 1)), 30);
 
@@ -53,7 +53,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void weight_decides_the_split_when_there_is_not_enough_for_everyone() {
+    void weightDecidesTheSplitWhenThereIsNotEnoughForEveryone() {
         Map<String, Integer> granted = allocator.allocate(
                 List.of(demand("gold", 100, 3), demand("bronze", 100, 1)), 40);
 
@@ -63,7 +63,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void floors_are_honoured_before_anything_is_shared_out() {
+    void floorsAreHonouredBeforeAnythingIsSharedOut() {
         Map<String, Integer> granted = allocator.allocate(
                 List.of(
                         new ConcurrencyDemand("guaranteed", 10, 4, 1),
@@ -75,7 +75,7 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void a_budget_smaller_than_the_floors_still_lets_every_function_serve() {
+    void aBudgetSmallerThanTheFloorsStillLetsEveryFunctionServe() {
         // Granting zero is an admission decision wearing a scheduler's clothes. If the budget
         // cannot cover the floors it is too small for the functions registered, and saying so by
         // silencing one of them is the wrong way to report it.
@@ -91,12 +91,12 @@ class ConcurrencyBudgetAllocatorTest {
     }
 
     @Test
-    void an_empty_platform_allocates_nothing() {
+    void anEmptyPlatformAllocatesNothing() {
         assertThat(allocator.allocate(List.of(), 100)).isEmpty();
     }
 
     @Test
-    void a_budget_that_divides_unevenly_is_still_fully_used() {
+    void aBudgetThatDividesUnevenlyIsStillFullyUsed() {
         Map<String, Integer> granted = allocator.allocate(
                 List.of(demand("a", 100, 1), demand("b", 100, 1), demand("c", 100, 1)), 10);
 

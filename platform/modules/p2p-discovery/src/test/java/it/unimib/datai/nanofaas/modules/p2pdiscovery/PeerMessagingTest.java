@@ -15,6 +15,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PeerMessagingTest {
+    /** A wire on which nothing happens: a test overrides only what it looks at. */
+    static class SilentWire implements PeerMessaging.Wire {
+        @Override public Mono<Void> send(String address, String topic, byte[] payload) { return Mono.empty(); }
+        @Override public Mono<byte[]> request(String address, String topic, byte[] payload, Duration timeout) { return Mono.empty(); }
+        @Override public void handle(String topic, PeerCluster.Handler handler) { /* nobody calls back */ }
+    }
+
     /** Records traffic and lets the test inject incoming messages. */
     static final class FakeWire implements PeerMessaging.Wire {
         final List<String> sent = new ArrayList<>();

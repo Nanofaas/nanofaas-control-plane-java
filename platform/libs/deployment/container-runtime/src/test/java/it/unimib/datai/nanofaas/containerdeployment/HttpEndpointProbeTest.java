@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.concurrent.Executor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class HttpEndpointProbeTest {
 
@@ -36,14 +37,16 @@ class HttpEndpointProbeTest {
         server.start();
         try {
             String url = "http://127.0.0.1:" + server.getAddress().getPort();
-            new HttpEndpointProbe().awaitReady(url, Duration.ofNanos(Long.MAX_VALUE), Duration.ofMillis(10));
+            assertThatCode(() -> new HttpEndpointProbe()
+                    .awaitReady(url, Duration.ofNanos(Long.MAX_VALUE), Duration.ofMillis(10)))
+                    .doesNotThrowAnyException();
         } finally {
             server.stop(0);
         }
     }
 
     @Test
-    void isReady_reInterruptsThreadWhenHttpClientSendIsInterrupted() {
+    void isReadyReInterruptsThreadWhenHttpClientSendIsInterrupted() {
         HttpEndpointProbe probe = new HttpEndpointProbe(new InterruptingHttpClient());
 
         try {

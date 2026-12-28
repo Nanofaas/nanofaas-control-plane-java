@@ -55,7 +55,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         try {
             java.net.InetAddress.ofLiteral(host); // validates; the configured form is kept
             return host;
-        } catch (IllegalArgumentException notAnAddress) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }
@@ -114,8 +114,11 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         command.add(spec.containerName());
         command.add("-p");
         String address = publishAddress(bindHost);
-        String host = address == null ? "" : (address.contains(":") ? "[" + address + "]" : address) + ":";
-        command.add(host + hostPort + ":8080");
+        if (address == null) {
+            command.add(hostPort + ":8080");
+        } else {
+            command.add((address.contains(":") ? "[" + address + "]" : address) + ":" + hostPort + ":8080");
+        }
         addResourceFlags(command, spec.resources());
         if (cpuset != null) {
             // Every function on the same cores, so the platform's capacity is something they
@@ -201,9 +204,9 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
     /** {@code docker stats} rounds and has no total of the CPU time: the API of the same Docker does. */
     @Override
     public ReplicaUsage usage(String containerName) {
-        DockerHttpClient docker = docker();
+        DockerHttpClient client = docker();
         try {
-            return DockerStats.usage(docker, containerName);
+            return DockerStats.usage(client, containerName);
         } catch (IllegalStateException failure) {
             askAgain = true;
             throw failure;
@@ -383,9 +386,10 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
      * an absence, it makes reconcile remove a running replica it merely could not observe.
      */
     private Integer publishedPort(String containerName) {
-        ExecutionResult port = null;
+        ExecutionResult port;
+        int attempts = 0;
         // A transient `docker port` miss (CLI hiccup) is retried briefly.
-        for (int attempt = 0; attempt < 3; attempt++) {
+        do {
             port = executor.run(List.of(runtimeAdapter, "port", containerName, "8080/tcp"));
             if (port.isSuccess()) {
                 String output = port.output().strip();
@@ -399,7 +403,8 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
                 }
             }
             if (notPublished(port.output())) return null;
-        }
+            attempts++;
+        } while (attempts < 3);
         throw new IllegalStateException("cannot observe the published port of " + containerName + ": " + port.output());
     }
 

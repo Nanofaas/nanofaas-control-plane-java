@@ -14,7 +14,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 class ArchitectureTest {
 
     @ArchTest
-    static final ArchRule does_not_depend_on_other_modules =
+    static final ArchRule DOES_NOT_DEPEND_ON_OTHER_MODULES =
             noClasses()
                     .that().resideInAPackage("..modules.p2pdiscovery..")
                     .should().dependOnClassesThat(
@@ -23,7 +23,7 @@ class ArchitectureTest {
                     .as("module must not depend on other modules (SPI isolation)");
 
     @ArchTest
-    static final ArchRule only_peer_cluster_touches_scalecube =
+    static final ArchRule ONLY_PEER_CLUSTER_TOUCHES_SCALECUBE =
             noClasses()
                     .that().haveNameNotMatching(".*\\.PeerCluster[\\w$]*")
                     .and().resideInAPackage("..modules.p2pdiscovery..")

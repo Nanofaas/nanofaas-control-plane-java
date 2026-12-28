@@ -14,7 +14,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 class ArchitectureTest {
 
     @ArchTest
-    static final ArchRule does_not_depend_on_other_modules =
+    static final ArchRule DOES_NOT_DEPEND_ON_OTHER_MODULES =
             noClasses()
                     .that().resideInAPackage("..modules.containerddeploymentprovider..")
                     .should().dependOnClassesThat(
@@ -24,7 +24,7 @@ class ArchitectureTest {
                     .as("module must not depend on other modules (SPI isolation)");
 
     @ArchTest
-    static final ArchRule does_not_depend_on_core_implementations =
+    static final ArchRule DOES_NOT_DEPEND_ON_CORE_IMPLEMENTATIONS =
             noClasses()
                     .should().dependOnClassesThat()
                     .resideInAnyPackage("it.unimib.datai.nanofaas.controlplane..", "it.unimib.datai.nanofaas.execution..",

@@ -61,7 +61,7 @@ class AsyncQueueConfigurationTest {
     private final ExecutionStore executionStore = ExecutionFixtures.store();
 
     @Test
-    void schedulerCapacityGenerationListener_marksDrainedQueuedExecutionAsFunctionRemoved() {
+    void schedulerCapacityGenerationListenerMarksDrainedQueuedExecutionAsFunctionRemoved() {
         FunctionCapacityRegistry capacityRegistry = new FunctionCapacityRegistry();
         PendingWorkStore store = new PendingWorkStore(8);
         // Never runnable: the ticket this test admits stays pending (never claimed), so the

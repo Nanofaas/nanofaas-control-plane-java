@@ -60,10 +60,10 @@ class OffloadHopGuardE2eTest {
     private static String cloudUrl;
     private static String edgeUrl;
 
-    private static final List<RecordedRequest> hopBackendRequests = new CopyOnWriteArrayList<>();
-    private static final List<RecordedRequest> rogueRequests = new CopyOnWriteArrayList<>();
+    private static final List<RecordedRequest> HOP_BACKEND_REQUESTS = new CopyOnWriteArrayList<>();
+    private static final List<RecordedRequest> ROGUE_REQUESTS = new CopyOnWriteArrayList<>();
 
-    private static final HttpClient http = HttpClient.newBuilder()
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
@@ -74,7 +74,7 @@ class OffloadHopGuardE2eTest {
         hopBackend.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
-                hopBackendRequests.add(request);
+                HOP_BACKEND_REQUESTS.add(request);
                 Map<String, Object> parsed = MAPPER.readValue(request.getBody().readUtf8(), Map.class);
                 Object headers = parsed.get("headers");
                 String body = MAPPER.writeValueAsString(
@@ -90,7 +90,7 @@ class OffloadHopGuardE2eTest {
         rogue.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
-                rogueRequests.add(request);
+                ROGUE_REQUESTS.add(request);
                 return new MockResponse()
                         .setHeader("Content-Type", "application/json")
                         .setBody("{\"executionId\":\"rogue-1\",\"status\":\"success\","
@@ -163,8 +163,8 @@ class OffloadHopGuardE2eTest {
     @Test
     @SuppressWarnings("unchecked")
     void offloadedRequestIsNotReOffloadedAndHeadersAreReconstructed() throws Exception {
-        int hopBackendBefore = hopBackendRequests.size();
-        int rogueBefore = rogueRequests.size();
+        int hopBackendBefore = HOP_BACKEND_REQUESTS.size();
+        int rogueBefore = ROGUE_REQUESTS.size();
 
         HttpResponse<String> response = send(HttpRequest.newBuilder(
                         URI.create(edgeUrl + "/v1/functions/" + FUNCTION + ":invoke"))
@@ -180,18 +180,18 @@ class OffloadHopGuardE2eTest {
 
         // Re-offload prevention: cloud received the hop marker and executed against its
         // EXTERNAL backend (hopBackend); it did not bounce the request to rogue.
-        assertThat(rogueRequests)
+        assertThat(ROGUE_REQUESTS)
                 .as("the second control plane must not re-offload a request that arrived "
                         + "with the X-NanoFaaS-Offload-Hop marker")
                 .hasSize(rogueBefore);
-        assertThat(hopBackendRequests)
+        assertThat(HOP_BACKEND_REQUESTS)
                 .as("the second control plane should have executed the function against "
                         + "its real EXTERNAL backend")
                 .hasSize(hopBackendBefore + 1);
 
         // Tracing preservation across the offload hop: the trace id the local caller set is
         // the one cloud forwarded to the real backend on the third leg.
-        RecordedRequest backendRequest = hopBackendRequests.get(hopBackendRequests.size() - 1);
+        RecordedRequest backendRequest = HOP_BACKEND_REQUESTS.get(HOP_BACKEND_REQUESTS.size() - 1);
         assertThat(backendRequest.getHeader("X-Trace-Id")).isEqualTo("caller-trace");
 
         // Reconstruction on the second control plane: the handler (here the hopBackend
@@ -209,8 +209,8 @@ class OffloadHopGuardE2eTest {
     @Test
     @SuppressWarnings("unchecked")
     void withoutTheHopMarkerTheSameCloudFunctionWouldOffload() throws Exception {
-        int rogueBefore = rogueRequests.size();
-        int hopBackendBefore = hopBackendRequests.size();
+        int rogueBefore = ROGUE_REQUESTS.size();
+        int hopBackendBefore = HOP_BACKEND_REQUESTS.size();
 
         // Control for the re-offload test: a DIRECT call to cloud's function (no hop marker)
         // must be offloaded to rogue, proving the eager policy is live and that it is the
@@ -224,11 +224,11 @@ class OffloadHopGuardE2eTest {
                 .build());
 
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        assertThat(rogueRequests)
+        assertThat(ROGUE_REQUESTS)
                 .as("a direct call to a cloud function with an eager offload policy must "
                         + "reach the offload target")
                 .hasSize(rogueBefore + 1);
-        assertThat(hopBackendRequests).hasSize(hopBackendBefore); // NOSONAR (java:S3415): actual list, expected size
+        assertThat(HOP_BACKEND_REQUESTS).hasSize(hopBackendBefore); // NOSONAR (java:S3415): actual list, expected size
     }
 
     private static String baseUrl(MockWebServer server) {
@@ -259,7 +259,7 @@ class OffloadHopGuardE2eTest {
 
     private static HttpResponse<String> send(HttpRequest request) throws IOException {
         try {
-            return http.send(request, HttpResponse.BodyHandlers.ofString());
+            return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException(ex);

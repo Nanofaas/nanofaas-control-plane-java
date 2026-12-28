@@ -29,7 +29,8 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
     }
     static final class History {
         final double[] rates;
-        int size, head;
+        int size;
+        int head;
         History(int capacity) { rates = new double[capacity]; }
         void add(double rate) { rates[head] = rate; head = (head + 1) % rates.length; size = Math.min(size + 1, rates.length); }
         double[] chronological() {
@@ -43,10 +44,10 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
     /** {@code history} complete windows are retained per generation; ARI of order p needs 2p+2. */
     public TrendForecastSource(String nodeId, Duration window, Duration maxAge, int maxFunctions, int history,
                                Supplier<Model> model, Clock clock) {
-        super(new Windows(nodeId, window, maxAge, maxFunctions, clock));
         if (history < 4 || history > 100_000) throw new IllegalArgumentException("history must be in [4, 100000] windows");
-        this.history = history; this.model = Objects.requireNonNull(model);
         Objects.requireNonNull(model.get());
+        super(new Windows(nodeId, window, maxAge, maxFunctions, clock));
+        this.history = history; this.model = model;
     }
     static boolean unit(double value) { return Double.isFinite(value) && value > 0 && value <= 1; }
     // One query reads the model once, so its rate and provider name always agree.
@@ -82,8 +83,9 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         if (rates.length == 0) return null;
         long window = Math.multiplyExact(windowSeconds(), 1_000_000_000L);
         long origin = Math.multiplyExact(next, window);
-        long from = nanos(query.start()) - origin, until = nanos(query.end()) - origin;
-        int steps = (int) Math.min(MAX_STEPS, Math.max(1, Math.ceilDiv(until, window)));
+        long from = nanos(query.start()) - origin;
+        long until = nanos(query.end()) - origin;
+        int steps = Math.clamp(Math.ceilDiv(until, window), 1, MAX_STEPS);
         double[] path = switch (selected) {
             case Holt holt -> algorithm == null ? holt(holt, rates, steps)
                     : algorithm.forecast(rates, steps, holt.level(), holt.trend(), holt.damping());
@@ -101,7 +103,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         for (int s = 0; s < path.length; s++) {
             long lo = s == 0 ? from : Math.max(from, s * window);
             long hi = s == path.length - 1 ? until : Math.min(until, (s + 1) * window);
-            if (hi > lo) total += (double) (hi - lo) * path[s];
+            if (hi > lo) total += (hi - lo) * path[s];
         }
         return total / (until - from);
     }
@@ -110,9 +112,11 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         var weights = new HoltUpdate.Weights(model.level(), model.trend(), model.damping());
         var state = new HoltUpdate.State(rates[0], 0);
         for (int i = 1; i < rates.length; i++) state = HOLT.update(weights, state, rates[i]);
-        double level = state.level(), slope = state.trend();
+        double level = state.level();
+        double slope = state.trend();
         double[] path = new double[steps];
-        double damped = 0, factor = 1;
+        double damped = 0;
+        double factor = 1;
         for (int s = 0; s < steps; s++) {
             factor *= model.damping(); damped += factor;
             path[s] = Math.max(0, level + damped * slope);
@@ -120,7 +124,8 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         return path;
     }
     static double[] ari(Ari model, double[] rates, int steps) {
-        int p = model.order(), n = rates.length;
+        int p = model.order();
+        int n = rates.length;
         double[] path = new double[steps];
         double level = rates[n - 1];
         double[] coef = n < 2 * p + 2 ? null : fit(rates, p);
@@ -135,7 +140,7 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
             double change = coef[0];
             for (int j = 0; j < p; j++) change += coef[j + 1] * lags[j];
             // A fitted autoregression can be explosive; the cap keeps it within the recent range.
-            double nextLevel = Math.min(cap, Math.max(0, level + change));
+            double nextLevel = Math.clamp(level + change, 0, cap);
             System.arraycopy(lags, 0, lags, 1, p - 1);
             lags[0] = nextLevel - level;
             level = nextLevel;
@@ -162,16 +167,13 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
         for (int r = 0; r < k; r++) largest = Math.max(largest, system[r][r]);
         for (int r = 0; r < k; r++) system[r][r] += 1e-9 * (1 + largest);
         double[] coef = solve(system);
-        if (coef == null) return null;
-        for (double value : coef) if (!Double.isFinite(value)) return null;
-        return coef;
+        return coef != null && Arrays.stream(coef).allMatch(Double::isFinite) ? coef : null;
     }
     /** Gaussian elimination with partial pivoting on an augmented k x (k+1) system. */
     private static double[] solve(double[][] system) {
         int k = system.length;
         for (int col = 0; col < k; col++) {
-            int pivot = col;
-            for (int r = col + 1; r < k; r++) if (Math.abs(system[r][col]) > Math.abs(system[pivot][col])) pivot = r;
+            int pivot = pivot(system, col);
             double[] swap = system[col]; system[col] = system[pivot]; system[pivot] = swap;
             if (system[col][col] == 0) return null;
             for (int r = col + 1; r < k; r++) {
@@ -186,5 +188,11 @@ public final class TrendForecastSource extends WindowedForecastSource<TrendForec
             solution[r] = sum / system[r][r];
         }
         return solution;
+    }
+    /** The row, from the diagonal down, with the largest value in this column. */
+    private static int pivot(double[][] system, int col) {
+        int pivot = col;
+        for (int r = col + 1; r < system.length; r++) if (Math.abs(system[r][col]) > Math.abs(system[pivot][col])) pivot = r;
+        return pivot;
     }
 }

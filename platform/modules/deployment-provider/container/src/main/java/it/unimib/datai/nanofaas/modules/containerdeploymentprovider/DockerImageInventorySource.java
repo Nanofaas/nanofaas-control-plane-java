@@ -23,7 +23,7 @@ final class DockerImageInventorySource implements ImageInventorySource {
                             ? null : image.getRepoDigests()[0], image.getId())).toList();
             return new ImageInventory("container-local", "local-engine", Instant.now(),
                     ImageInventory.Status.AVAILABLE, null, entries);
-        } catch (RuntimeException e) { return unavailable("BACKEND_ERROR"); }
+        } catch (RuntimeException _) { return unavailable("BACKEND_ERROR"); }
     }
     private static ImageInventory unavailable(String reason) {
         return new ImageInventory("container-local", "local-engine", Instant.now(),

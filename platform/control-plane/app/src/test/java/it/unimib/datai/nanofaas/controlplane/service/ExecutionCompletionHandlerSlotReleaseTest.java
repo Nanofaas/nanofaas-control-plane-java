@@ -32,7 +32,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     private final TestDispatchOwnership ownership = new TestDispatchOwnership();
 
     @Test
-    void completeExecution_duplicateTerminalCallback_releasesDispatchSlotOnlyOnce() {
+    void completeExecutionDuplicateTerminalCallbackReleasesDispatchSlotOnlyOnce() {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
@@ -52,7 +52,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void completeExecution_retryResetsSlotReleaseForNextAttempt() {
+    void completeExecutionRetryResetsSlotReleaseForNextAttempt() {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
@@ -73,7 +73,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void dispatch_staleCallbackAfterRetryReset_doesNotConsumeNextAttemptRelease() {
+    void dispatchStaleCallbackAfterRetryResetDoesNotConsumeNextAttemptRelease() {
         ExecutionStore store = ExecutionFixtures.store();
         CountingEnqueuer enqueuer = new CountingEnqueuer();
         DispatcherRouter dispatcherRouter = mock(DispatcherRouter.class);
@@ -114,7 +114,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void completeExecution_publicCallbackWithStaleAttempt_doesNotMutateNextAttempt() throws Exception {
+    void completeExecutionPublicCallbackWithStaleAttemptDoesNotMutateNextAttempt() throws Exception {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
@@ -145,7 +145,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void completeExecution_withoutAttemptUsesCurrentAttemptInsideCompletionLock() {
+    void completeExecutionWithoutAttemptUsesCurrentAttemptInsideCompletionLock() {
         ExecutionStore store = ExecutionFixtures.store();
         CountingEnqueuer enqueuer = new CountingEnqueuer();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
@@ -212,7 +212,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void completeExecution_afterASyncTimeout_releasesTheSlotAndOnlyThenSettles() {
+    void completeExecutionAfterASyncTimeoutReleasesTheSlotAndOnlyThenSettles() {
         ExecutionStore store = ExecutionFixtures.store();
         DispatcherRouter router = mock(DispatcherRouter.class);
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
@@ -238,7 +238,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void completeExecution_afterAnExecutionTimeout_doesNotOverwriteTheAlreadyConcludedFuture() {
+    void completeExecutionAfterAnExecutionTimeoutDoesNotOverwriteTheAlreadyConcludedFuture() {
         ExecutionStore store = ExecutionFixtures.store();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
                 store, new CountingEnqueuer(), mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));
@@ -264,7 +264,7 @@ class ExecutionCompletionHandlerSlotReleaseTest {
     }
 
     @Test
-    void completeExecution_whileRetryingDoesNotCompleteTheFutureEarly() {
+    void completeExecutionWhileRetryingDoesNotCompleteTheFutureEarly() {
         ExecutionStore store = ExecutionFixtures.store();
         ExecutionCompletionHandler handler = ServiceFixtures.completionHandler(
                 store, new CountingEnqueuer(), mock(DispatcherRouter.class), new Metrics(new SimpleMeterRegistry(), new FunctionCapacityRegistry()));

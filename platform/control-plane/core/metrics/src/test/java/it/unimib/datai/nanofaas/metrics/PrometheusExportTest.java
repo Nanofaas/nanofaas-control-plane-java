@@ -209,7 +209,7 @@ class PrometheusExportTest {
 
             var read = export.read(names);
             assertThat(read).hasSize(2);
-            assertThat(read.get(new Series("requests_active_seconds_count", Map.of()))).isEqualTo(new Sample(1, false));
+            assertThat(read).containsEntry(new Series("requests_active_seconds_count", Map.of()), new Sample(1, false));
             assertThat(read.values()).noneMatch(Sample::counter);
         }
     }

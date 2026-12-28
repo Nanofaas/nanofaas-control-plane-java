@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class Metrics implements InvocationObservations, OffloadMeters {
     private static final String FUNCTION_TAG = "function";
+    private static final String SUCCESS = "success";
+    private static final String ERROR = "error";
+    private static final String TIMEOUT = "timeout";
     private final MeterRegistry registry;
     private final Map<String, FunctionMeters> meters = new ConcurrentHashMap<>();
     /** Current registrations only; removed names must never become a history cache. */
@@ -88,10 +91,13 @@ public class Metrics implements InvocationObservations, OffloadMeters {
                            it.unimib.datai.nanofaas.common.model.InvocationResult result, long nanos) {
         FunctionMeters current = metersOrNull(function);
         if (current == null) return;
-        String code = result.error() == null ? null : result.error().code();
-        String outcome = result.success() ? "success"
-                : code != null && (code.equals("TIMEOUT") || code.endsWith("_TIMEOUT")) ? "timeout" : "error";
-        current.byPath().get(kind).completion().get(outcome).record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+        current.byPath().get(kind).completion().get(outcome(result)).record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+
+    private static String outcome(it.unimib.datai.nanofaas.common.model.InvocationResult result) {
+        if (result.success()) return SUCCESS;
+        String code = result.error() == null ? "" : result.error().code();
+        return code != null && (code.equals("TIMEOUT") || code.endsWith("_TIMEOUT")) ? TIMEOUT : ERROR;
     }
 
     public void enqueue(String function) {
@@ -306,9 +312,9 @@ public class Metrics implements InvocationObservations, OffloadMeters {
                     pathCounter("function_admitted_total", function, kind),
                     pathCounter("function_refused_total", function, kind),
                     pathCounter("function_replayed_total", function, kind),
-                    Map.of("success", completionTimer(function, kind, "success"),
-                           "error", completionTimer(function, kind, "error"),
-                           "timeout", completionTimer(function, kind, "timeout"))));
+                    Map.of(SUCCESS, completionTimer(function, kind, SUCCESS),
+                           ERROR, completionTimer(function, kind, ERROR),
+                           TIMEOUT, completionTimer(function, kind, TIMEOUT))));
         }
         return new FunctionMeters(
                 enqueue,

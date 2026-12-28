@@ -24,7 +24,7 @@ class ContainerdDeploymentProviderConfigurationTest {
             );
 
     @Test
-    void configuration_registersOnlyContainerdProviderAndValidator() {
+    void configurationRegistersOnlyContainerdProviderAndValidator() {
         contextRunner.run(context -> {
             assertThat(context).hasSingleBean(ContainerRuntimeAdapter.class);
             assertThat(context).hasSingleBean(ManagedDeploymentProvider.class);

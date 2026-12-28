@@ -30,7 +30,7 @@ class FunctionControllerReplicaTest {
     private InvocationService invocationService;
 
     @Test
-    void getReplicas_returnsDesiredAndReadyCounts() {
+    void getReplicasReturnsDesiredAndReadyCounts() {
         when(functionService.getReplicaStatus("echo"))
                 .thenReturn(Optional.of(new ReplicaStatus(5, 3)));
 
@@ -47,7 +47,7 @@ class FunctionControllerReplicaTest {
     }
 
     @Test
-    void getReplicas_returns404WhenFunctionNotFound() {
+    void getReplicasReturns404WhenFunctionNotFound() {
         when(functionService.getReplicaStatus("nonexistent")).thenReturn(Optional.empty());
 
         webClient.get()
@@ -59,7 +59,7 @@ class FunctionControllerReplicaTest {
     }
 
     @Test
-    void getReplicas_returns400WhenNotDeploymentMode() {
+    void getReplicasReturns400WhenNotDeploymentMode() {
         when(functionService.getReplicaStatus("echo"))
                 .thenThrow(new IllegalArgumentException("Function 'echo' is not in DEPLOYMENT mode"));
 
@@ -72,7 +72,7 @@ class FunctionControllerReplicaTest {
     }
 
     @Test
-    void setReplicas_returns200WithCorrectBody() {
+    void setReplicasReturns200WithCorrectBody() {
         when(functionService.setReplicas("echo", 5)).thenReturn(Optional.of(5));
 
         webClient.put()
@@ -89,7 +89,7 @@ class FunctionControllerReplicaTest {
     }
 
     @Test
-    void setReplicas_returns404WhenFunctionNotFound() {
+    void setReplicasReturns404WhenFunctionNotFound() {
         when(functionService.setReplicas("nonexistent", 3)).thenReturn(Optional.empty());
 
         webClient.put()
@@ -103,7 +103,7 @@ class FunctionControllerReplicaTest {
     }
 
     @Test
-    void setReplicas_returns400WhenNotDeploymentMode() {
+    void setReplicasReturns400WhenNotDeploymentMode() {
         when(functionService.setReplicas("echo", 3))
                 .thenThrow(new IllegalArgumentException("Function 'echo' is not in DEPLOYMENT mode"));
 
@@ -118,7 +118,7 @@ class FunctionControllerReplicaTest {
     }
 
     @Test
-    void setReplicas_allowsZeroReplicas() {
+    void setReplicasAllowsZeroReplicas() {
         when(functionService.setReplicas("echo", 0)).thenReturn(Optional.of(0));
 
         webClient.put()
@@ -131,7 +131,7 @@ class FunctionControllerReplicaTest {
                 .jsonPath("$.replicas").isEqualTo(0);
     }
     @Test
-    void setReplicas_illegalState_returns503WithMessage() {
+    void setReplicasIllegalStateReturns503WithMessage() {
         when(functionService.setReplicas("echo", 3))
                 .thenThrow(new IllegalStateException("Scaler unavailable"));
 

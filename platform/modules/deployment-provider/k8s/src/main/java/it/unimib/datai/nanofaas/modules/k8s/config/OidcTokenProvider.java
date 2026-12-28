@@ -7,8 +7,10 @@ import io.fabric8.kubernetes.client.utils.OpenIDConnectionUtils;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.util.StringUtils;
 
 import javax.net.ssl.SSLContext;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -58,7 +60,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         }
         try {
             refresh(auth);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             // Only the type: a response or parser message can quote a token.
@@ -78,7 +80,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
             // A NumericDate is any JSON number of seconds, not an int.
             if (!(claims.get("exp") instanceof Number exp)) return true;
             return exp.doubleValue() - EARLY_REFRESH_SECONDS < nowMillis / 1000.0;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return true;
         }
     }
@@ -96,7 +98,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         // With no authority anywhere, the client's default trust applies, as for any HTTPS request.
         try (HttpClient http = builder.build()) {
             String issuer = auth.get("idp-issuer-url");
-            String discovery = get(http, URI.create(issuer.replaceAll("/+$", "") + "/.well-known/openid-configuration"));
+            String discovery = get(http, URI.create(StringUtils.trimTrailingCharacter(issuer, '/') + "/.well-known/openid-configuration"));
             String endpoint = (String) Serialization.unmarshal(discovery, Map.class).get("token_endpoint");
             String clientId = auth.get("client-id");
             String secret = auth.getOrDefault("client-secret", "");
@@ -125,7 +127,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         }
     }
 
-    private String certificateAuthority(Map<String, String> auth) throws Exception {
+    private String certificateAuthority(Map<String, String> auth) throws IOException {
         String own = auth.get("idp-certificate-authority-data");
         if (own != null) return own;
         if (config.getCaCertData() != null && !config.getCaCertData().isEmpty()) return config.getCaCertData();
@@ -135,7 +137,7 @@ final class OidcTokenProvider implements OAuthTokenProvider {
         return null;
     }
 
-    private static String get(HttpClient http, URI uri) throws Exception {
+    private static String get(HttpClient http, URI uri) throws IOException, InterruptedException {
         var response = http.send(HttpRequest.newBuilder(uri).timeout(TIMEOUT).GET().build(), HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) throw new IllegalStateException("discovery " + response.statusCode());
         return response.body();

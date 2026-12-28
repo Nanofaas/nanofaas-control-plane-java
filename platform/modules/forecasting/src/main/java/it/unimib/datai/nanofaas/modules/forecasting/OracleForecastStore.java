@@ -18,6 +18,7 @@ public final class OracleForecastStore implements ForecastSource {
     public static final class RevisionConflict extends RuntimeException {
         public RevisionConflict() { super("forecast revision changed"); }
     }
+    private static final String PROVIDER = "oracle";
     private final AtomicReference<Stored> current = new AtomicReference<>();
     private final Clock clock;
     private final Duration maxAge;
@@ -38,14 +39,12 @@ public final class OracleForecastStore implements ForecastSource {
         Stored before = current.get();
         long revision = before == null ? 0 : before.trace().revision();
         if (expectedRevision != revision) throw new RevisionConflict();
-        if (trace == null || trace.schemaVersion() != 1 || !text(trace.nodeId()) || !"oracle".equals(trace.provider())
+        if (trace == null || trace.schemaVersion() != 1 || !text(trace.nodeId()) || !PROVIDER.equals(trace.provider())
                 || trace.revision() <= expectedRevision || trace.producedAt() == null || trace.entries() == null
                 || trace.entries().size() > MAX_ENTRIES) throw new IllegalArgumentException("invalid trace metadata or size");
         Map<Key, List<Entry>> grouped = new HashMap<>();
         for (Entry row : trace.entries()) {
-            if (row == null || !text(row.function()) || row.generation() < 1 || row.start() == null || row.end() == null
-                    || !row.start().isBefore(row.end()) || !Double.isFinite(row.rate()) || row.rate() < 0 || !"requests/s".equals(row.unit()))
-                throw new IllegalArgumentException("invalid forecast row");
+            if (!valid(row)) throw new IllegalArgumentException("invalid forecast row");
             grouped.computeIfAbsent(new Key(row.function(), row.generation()), ignored -> new ArrayList<>()).add(row);
         }
         grouped.replaceAll((key, rows) -> {
@@ -58,6 +57,10 @@ public final class OracleForecastStore implements ForecastSource {
         if (!current.compareAndSet(before, replacement)) throw new RevisionConflict();
         return summary(trace);
     }
+    private static boolean valid(Entry row) {
+        return row != null && text(row.function()) && row.generation() >= 1 && row.start() != null && row.end() != null
+                && row.start().isBefore(row.end()) && Double.isFinite(row.rate()) && row.rate() >= 0 && "requests/s".equals(row.unit());
+    }
     private static boolean text(String s) { return s != null && !s.isBlank() && s.length() <= 256; }
     @Override public ForecastSnapshot forecast(ForecastQuery query) {
         Stored value = current.get();
@@ -65,8 +68,13 @@ public final class OracleForecastStore implements ForecastSource {
         Trace trace = value.trace();
         Instant now = clock.instant();
         if (trace.producedAt().isAfter(now) || Duration.between(trace.producedAt(), now).compareTo(maxAge) > 0)
-            return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), "oracle", trace.producedAt());
-        List<Entry> rows = value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of());
+            return new ForecastSnapshot(query, ForecastSnapshot.Status.STALE, null, trace.revision(), PROVIDER, trace.producedAt());
+        Double average = average(value.rows().getOrDefault(new Key(query.function(), query.generation()), List.of()), query);
+        if (average == null || !Double.isFinite(average)) return missing(query, value);
+        return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), PROVIDER, trace.producedAt());
+    }
+    /** The rate over the whole window, or null when the rows leave a part of it uncovered. */
+    private static Double average(List<Entry> rows, ForecastQuery query) {
         Instant cursor = query.start();
         // Exact: the rows' decimals times their covered nanoseconds, divided once at the end. A sum of
         // double products turned five rows at 0.1 into 0.10000000000000002, which a one-shot epoch
@@ -80,16 +88,12 @@ public final class OracleForecastStore implements ForecastSource {
             weighted = weighted.add(java.math.BigDecimal.valueOf(row.rate())
                     .multiply(java.math.BigDecimal.valueOf(Duration.between(cursor, until).toNanos())));
             cursor = until;
-            if (cursor.equals(query.end())) {
-                double average = weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
-                if (!Double.isFinite(average)) return missing(query, value);
-                return new ForecastSnapshot(query, ForecastSnapshot.Status.AVAILABLE, average, trace.revision(), "oracle", trace.producedAt());
-            }
+            if (cursor.equals(query.end())) return weighted.divide(total, java.math.MathContext.DECIMAL128).doubleValue();
         }
-        return missing(query, value);
+        return null;
     }
     private static ForecastSnapshot missing(ForecastQuery query, Stored value) {
         return new ForecastSnapshot(query, ForecastSnapshot.Status.MISSING, null, value == null ? 0 : value.trace().revision(),
-                "oracle", value == null ? null : value.trace().producedAt());
+                PROVIDER, value == null ? null : value.trace().producedAt());
     }
 }

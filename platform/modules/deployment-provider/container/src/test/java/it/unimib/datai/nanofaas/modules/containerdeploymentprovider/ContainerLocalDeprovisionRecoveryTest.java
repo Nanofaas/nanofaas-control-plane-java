@@ -259,8 +259,8 @@ class ContainerLocalDeprovisionRecoveryTest {
         String oldPrefix = old.containerNamePrefix("echo");
         assertThat(oldPrefix).startsWith("old-");
 
-        assertThatThrownBy(() -> current.verifyDeploymentObjects("echo",
-                Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, oldPrefix)))
+        var objects = Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, oldPrefix);
+        assertThatThrownBy(() -> current.verifyDeploymentObjects("echo", objects))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(oldPrefix);
         current.verifyDeploymentObjects("echo", Map.of(ProvisionResult.CONTAINER_NAME_PREFIX, current.containerNamePrefix("echo")));
         current.verifyDeploymentObjects("echo", Map.of());

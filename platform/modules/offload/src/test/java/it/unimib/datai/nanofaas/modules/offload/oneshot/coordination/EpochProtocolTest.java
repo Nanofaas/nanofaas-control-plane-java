@@ -12,6 +12,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 class EpochProtocolTest {
     private record BatchKey(String sender, String incarnation, long epoch, int round,
                             AuctionCodec.Phase phase, String target) {}
@@ -32,7 +35,7 @@ class EpochProtocolTest {
         final Set<BatchKey> lostReplies = ConcurrentHashMap.newKeySet();
         Fake(String id,Map<String,Fake> network) { this.id=id;this.network=network;incarnation=id+"-run";network.put(id,this); }
         PeerEndpoint endpoint() { return new PeerEndpoint(id,incarnation,URI.create("http://"+id+":8080")); }
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(endpoint()); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(endpoint()); }
         public List<PeerEndpoint> activeNeighbors() { return network.values().stream().filter(n->n!=this).map(Fake::endpoint).toList(); }
         public Mono<byte[]> request(String peer,String topic,byte[] payload,Duration timeout) {
             return Mono.defer(()-> {
@@ -57,29 +60,29 @@ class EpochProtocolTest {
         }
         public PeerSubscription subscribe(String topic,PeerReceiver receiver) { this.receiver=receiver;return ()->this.receiver=null; }
     }
-    static EpochInput input(String node,long epoch,Instant from,Instant until) {
+    static EpochInput input(String node,Instant from,Instant until) {
         double load=node.equals("a")?7:0;
         return new EpochInput(new LocalProblem(LocalProblem.Model.LSP,2,List.of(new LocalProblem.Function("f",load,1,1,1,1,.9,.1,0,0,0,0))),
             Map.of("f",new AuctionSnapshot.FunctionIdentity("image-v1",node.equals("a")?3:7)),
             Map.of("f",new ForecastSnapshot(new ForecastQuery(node,"f",node.equals("a")?3:7,from,until),ForecastSnapshot.Status.AVAILABLE,load,1,"oracle",Instant.now())),1);
     }
     static EpochSettings settings(int rounds) { return new EpochSettings(Duration.ofSeconds(3),Duration.ofMillis(200),Duration.ofSeconds(1),rounds,2,16,4,.1); }
-    static ClockHealth health() { var health=new ClockHealth(Duration.ofMillis(100),Duration.ofMinutes(1),Instant::now);health.sample(Duration.ZERO,Instant.now());return health; }
+    static EpochClock clock() { var health=new ClockHealth(Duration.ofMillis(100),Duration.ofMinutes(1),Instant::now);health.sample(Duration.ZERO,Instant.now());return new EpochClock(Instant::now,health::healthy); }
     @Test void missingForecastKeepsLocalCapacityAndClosesPeerPhasesWithoutTrading() {
         var network=new ConcurrentHashMap<String,Fake>();
         var transports=List.of(new Fake("a",network),new Fake("b",network),new Fake("c",network));
         var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)-> {
-            var base=input(t.id,epoch,from,until);
+            var base=input(t.id,from,until);
             if(!t.id.equals("a")) return base;
             var forecasts=new HashMap<String,ForecastSnapshot>();
             base.forecasts().forEach((name,f)->forecasts.put(name,new ForecastSnapshot(f.query(),ForecastSnapshot.Status.MISSING,null,0,"ewma",null)));
             return new EpochInput(base.problem(),base.identities(),forecasts,base.revision());
-        },settings(2),health())).toList();
+        },settings(2),clock())).toList();
         nodes.forEach(EpochCoordinator::start);
         try {
             var from=Instant.now().plusSeconds(10);var until=from.plusSeconds(300);
             var results=Mono.zip(nodes.stream().map(n->n.prepare(1,from,until)).toList(),objects->Arrays.stream(objects).map(o->(EpochOutcome)o).toList()).block(Duration.ofSeconds(5));
-            assertThat(results).allSatisfy(r->assertThat(r.status()).withFailMessage(r.reason()).isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED));
+            assertThat(results).hasSameSizeAs(nodes).allSatisfy(r->assertThat(r.status()).withFailMessage(r.reason()).isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED));
             var cold=results.getFirst();
             assertThat(cold.snapshot().desiredReplicas().values()).anyMatch(count->count>0);
             assertThat(cold.snapshot().assignments()).isEmpty();
@@ -101,7 +104,7 @@ class EpochProtocolTest {
                 forecasts.put(f.id(),new ForecastSnapshot(new ForecastQuery("a",f.id(),1,from,until),ForecastSnapshot.Status.MISSING,null,0,"ewma",null));
             }
             return new EpochInput(new LocalProblem(LocalProblem.Model.LSP,512,functions),identities,forecasts,1);
-        },settings(2),health())) {
+        },settings(2),clock())) {
             node.start();
             var from=Instant.now().plusSeconds(10);
             var result=node.prepare(1,from,from.plusSeconds(300)).block(Duration.ofSeconds(5));
@@ -112,12 +115,12 @@ class EpochProtocolTest {
     @Test void threeNodesConvergeWithDuplicateBatchesAndFrozenForecasts() {
         var network=new ConcurrentHashMap<String,Fake>(); var transports=List.of(new Fake("a",network),new Fake("b",network),new Fake("c",network));
         transports.forEach(t -> t.loseFirstGrantReply = true);
-        var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,epoch,from,until),settings(10),health())).toList();
+        var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,from,until),settings(10),clock())).toList();
         nodes.forEach(EpochCoordinator::start);
         try {
             var from=Instant.now().plusSeconds(10);var until=from.plusSeconds(300);
             var results=Mono.zip(nodes.stream().map(n->n.prepare(1,from,until)).toList(),objects->Arrays.stream(objects).map(o->(EpochOutcome)o).toList()).block(Duration.ofSeconds(5));
-            assertThat(results).allSatisfy(r->{ assertThat(r.status()).withFailMessage(r.reason()).isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);assertThat(r.censored()).isFalse();assertThat(r.auctionNanos()).isGreaterThanOrEqualTo(r.solverNanos()); });
+            assertThat(results).hasSameSizeAs(nodes).allSatisfy(r->{ assertThat(r.status()).withFailMessage(r.reason()).isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);assertThat(r.censored()).isFalse();assertThat(r.auctionNanos()).isGreaterThanOrEqualTo(r.solverNanos()); });
             assertThat(results.getFirst().snapshot().assignments().values().stream().mapToLong(Assignment::quantity).sum()).isEqualTo(4);
             for (var transport : transports) {
                 var calls = transport.attempts.stream().filter(c -> ROUND_PHASES.contains(c.batch().phase())).toList();
@@ -142,19 +145,19 @@ class EpochProtocolTest {
             var transports = List.of(new Fake("a", network), new Fake("b", network), new Fake("c", network));
             transports.forEach(t -> t.duplicate = false);
             var nodes = transports.stream().map(t -> new EpochCoordinator(t, (epoch, from, until) -> {
-                var base = input(t.id, epoch, from, until);
+                var base = input(t.id, from, until);
                 var rows = base.problem().functions().stream().map(f -> new LocalProblem.Function(
                         f.id(), f.load() / quantum, f.demandSeconds() * quantum, f.utilization(), f.memoryMiB(),
                         f.alpha(), f.delta(), f.gamma(), f.price(), 0, 0, 0)).toList();
                 return new EpochInput(new LocalProblem(LocalProblem.Model.LSP, base.problem().memoryCapacityMiB(), rows),
                         base.identities(), base.forecasts(), 1, quantum);
-            }, settings(10), health())).toList();
+            }, settings(10), clock())).toList();
             nodes.forEach(EpochCoordinator::start);
             try {
                 var from = Instant.now().plusSeconds(10);
                 var results = Mono.zip(nodes.stream().map(n -> n.prepare(1, from, from.plusSeconds(300))).toList(),
                         objects -> Arrays.stream(objects).map(o -> (EpochOutcome) o).toList()).block(Duration.ofSeconds(5));
-                assertThat(results).allSatisfy(r -> assertThat(r.status()).withFailMessage(r.reason())
+                assertThat(results).hasSameSizeAs(nodes).allSatisfy(r -> assertThat(r.status()).withFailMessage(r.reason())
                         .isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED));
                 var calls = transports.stream().flatMap(t -> t.attempts.stream())
                         .filter(c -> ROUND_PHASES.contains(c.batch().phase())).toList();
@@ -202,11 +205,11 @@ class EpochProtocolTest {
     @Test void roundLimitAndGrantLossAreCensoredOutcomes() {
         for(boolean lose:List.of(false,true)) {
             var network=new ConcurrentHashMap<String,Fake>(); var transports=List.of(new Fake("a",network),new Fake("b",network),new Fake("c",network)); transports.forEach(t->t.loseGrants=lose);
-            var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,epoch,from,until),settings(lose?10:1),health())).toList();nodes.forEach(EpochCoordinator::start);
+            var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)->input(t.id,from,until),settings(lose?10:1),clock())).toList();nodes.forEach(EpochCoordinator::start);
             try {
                 var from=Instant.now().plusSeconds(10);
                 var results=Mono.zip(nodes.stream().map(n->n.prepare(1,from,from.plusSeconds(300))).toList(),objects->Arrays.stream(objects).map(o->(EpochOutcome)o).toList()).block(Duration.ofSeconds(5));
-                assertThat(results).allSatisfy(r->{assertThat(r.censored()).isEqualTo(lose);assertThat(r.status()).isEqualTo(lose?EpochOutcome.Status.FAILED:EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);if(!lose) {assertThat(r.rounds()).isEqualTo(1);assertThat(r.snapshot().status()).isEqualTo("FINALIZED");}});
+                assertThat(results).hasSameSizeAs(nodes).allSatisfy(r->{assertThat(r.censored()).isEqualTo(lose);assertThat(r.status()).isEqualTo(lose?EpochOutcome.Status.FAILED:EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);if(!lose) {assertThat(r.rounds()).isEqualTo(1);assertThat(r.snapshot().status()).isEqualTo("FINALIZED");}});
             } finally { nodes.forEach(EpochCoordinator::close); }
         }
     }    @Test void virtualEpochStartClockFailureAndRejoinInvalidatePreparation() {
@@ -216,12 +219,12 @@ class EpochProtocolTest {
             var health=new ClockHealth(Duration.ofMillis(100),Duration.ofMinutes(1),now::get); health.sample(Duration.ZERO,now.get());
             var from=now.get().plusSeconds(10);
             try(var node=new EpochCoordinator(transport,(epoch,start,end)-> {
-                var input=input("a",epoch,start,end);
+                var input=input("a",start,end);
                 if(fault.equals("deadline")) now.set(from);
                 if(fault.equals("clock")) health.sample(Duration.ofSeconds(1),now.get());
                 if(fault.equals("rejoin")) transport.incarnation="new-run";
                 return input;
-            },settings(10),health,now::get,OneShotAuctionEngine.Options.base())) {
+            },settings(10),new EpochClock(now::get,health::healthy))) {
                 node.start(); var result=node.prepare(1,from,from.plusSeconds(300)).block(Duration.ofSeconds(2));
                 assertThat(result.status()).isEqualTo(fault.equals("deadline")?EpochOutcome.Status.DEADLINE:EpochOutcome.Status.FAILED);
                 assertThat(result.censored()).isTrue();
@@ -231,7 +234,7 @@ class EpochProtocolTest {
     @Test void stopFencesRetainedCallbacksAndNewEpochCanStart() throws Exception {
         var network=new ConcurrentHashMap<String,Fake>(); var transport=new Fake("a",network); new Fake("missing",network);
         var started=new java.util.concurrent.CountDownLatch(1);
-        try(var node=new EpochCoordinator(transport,(epoch,from,until)-> { started.countDown(); return input("a",epoch,from,until); },settings(10),health())) {
+        try(var node=new EpochCoordinator(transport,(epoch,from,until)-> { started.countDown(); return input("a",from,until); },settings(10),clock())) {
             node.start(); var receiver=transport.receiver; var from=Instant.now().plusSeconds(10);
             var result=node.prepare(1,from,from.plusSeconds(300)).toFuture(); assertThat(started.await(1,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             node.stop(); assertThat(result.get(1,java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo(EpochOutcome.Status.FAILED);
@@ -243,20 +246,35 @@ class EpochProtocolTest {
         }
     }
 
+    @Test void anInterruptedEpochSaysItStoppedAndLeavesItsThreadInterrupted() {
+        var network=new ConcurrentHashMap<String,Fake>();
+        new Fake("b",network);
+        var transport=spy(new Fake("a",network));
+        doAnswer(call->{Thread.currentThread().interrupt();return Mono.just(new byte[]{0});}).when(transport).request(any(),any(),any(),any());
+        try(var node=new EpochCoordinator(transport,(epoch,from,until)->input("a",from,until),settings(10),clock())) {
+            node.start();
+            var interrupted=new java.util.concurrent.atomic.AtomicBoolean();
+            var from=Instant.now().plusSeconds(30);
+            var outcome=node.prepare(1,from,from.plusSeconds(300)).doOnNext(_->interrupted.set(Thread.currentThread().isInterrupted())).block();
+            assertThat(outcome.status()).isEqualTo(EpochOutcome.Status.FAILED);
+            assertThat(outcome.reason()).isEqualTo("epoch stopped");
+            assertThat(interrupted).isTrue();
+        }
+    }
     @Test void sharedFractionalGridConvergesButMismatchedPeerUnitsFailClosed() {
         for(boolean mixed:List.of(false,true)) {
             var network=new ConcurrentHashMap<String,Fake>();
             var transports=List.of(new Fake("a",network),new Fake("b",network));
             var nodes=transports.stream().map(t->new EpochCoordinator(t,(epoch,from,until)-> {
-                var base=input(t.id,epoch,from,until);double q=mixed && t.id.equals("a")?1:.5;
+                var base=input(t.id,from,until);double q=mixed && t.id.equals("a")?1:.5;
                 var rows=base.problem().functions().stream().map(f->new LocalProblem.Function(f.id(),f.load()/q,f.demandSeconds()*q,f.utilization(),f.memoryMiB(),f.alpha(),f.delta(),f.gamma(),f.price(),0,0,0)).toList();
                 return new EpochInput(new LocalProblem(LocalProblem.Model.LSP,base.problem().memoryCapacityMiB(),rows),base.identities(),base.forecasts(),1,q);
-            },settings(10),health())).toList();
+            },settings(10),clock())).toList();
             nodes.forEach(EpochCoordinator::start);
             try {
                 var from=Instant.now().plusSeconds(10);
                 var results=Mono.zip(nodes.stream().map(n->n.prepare(1,from,from.plusSeconds(300))).toList(),objects->Arrays.stream(objects).map(o->(EpochOutcome)o).toList()).block(Duration.ofSeconds(5));
-                assertThat(results).allSatisfy(r->{
+                assertThat(results).hasSameSizeAs(nodes).allSatisfy(r->{
                     if(mixed) { assertThat(r.status()).isNotEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);assertThat(r.censored()).isTrue(); }
                     else assertThat(r.status()).withFailMessage(r.reason()).isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);
                 });

@@ -64,7 +64,7 @@ class ModuleBoundaryArchitectureTest {
         String selection = System.getProperty("nanofaas.selectedControlPlaneModules");
         Set<String> selected = selection == null
                 ? production.stream().map(ModuleBoundaryArchitectureTest::moduleOf)
-                        .filter(id -> id != null).collect(Collectors.toSet())
+                        .filter(java.util.Objects::nonNull).collect(Collectors.toSet())
                 : Arrays.stream(selection.split(",")).filter(id -> !id.isBlank()).collect(Collectors.toSet());
         assertSelectedModulesPresent(production, selected);
         assertThat(production.contain(ROOT + "controlplane.service.EngineSyncQueueGateway"))
@@ -171,9 +171,11 @@ class ModuleBoundaryArchitectureTest {
     @Test
     void rejectsMissingSelectedModulesAndUnknownIds() {
         var subjects = new ClassFileImporter().importClasses(AllowedContractFixture.class);
-        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, Set.of("sync-queue")))
+        var syncQueue = Set.of("sync-queue");
+        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, syncQueue))
                 .isInstanceOf(AssertionError.class).hasMessageContaining("sync-queue");
-        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, Set.of("unknown-module")))
+        var unknown = Set.of("unknown-module");
+        assertThatThrownBy(() -> assertSelectedModulesPresent(subjects, unknown))
                 .isInstanceOf(AssertionError.class).hasMessageContaining("unknown-module");
     }
 

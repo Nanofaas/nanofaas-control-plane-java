@@ -371,7 +371,7 @@ public class KubernetesResourceManager {
 
     private static Container functionContainer(Deployment deployment) {
         return deployment.getSpec().getTemplate().getSpec().getContainers().stream()
-                .filter(container -> "function".equals(container.getName()))
+                .filter(container -> FUNCTION_CONTAINER.equals(container.getName()))
                 .findFirst().orElseThrow(() -> new IllegalStateException("Function container missing"));
     }
 
@@ -486,15 +486,8 @@ public class KubernetesResourceManager {
             try {
                 resize(client, pod.getMetadata().getName(), resources);
             } catch (KubernetesClientException failure) {
-                KubernetesClientException cause = failure;
-                if (failure.getCode() == 404) {
-                    try {
-                        if (podOf(client, pod).get() == null) continue;   // scaled down meanwhile
-                    } catch (KubernetesClientException unknown) {
-                        cause = unknown;
-                    }
-                }
-                failures.add(new IllegalStateException(explain(cause), cause));
+                KubernetesClientException cause = failure.getCode() == 404 ? unlessGone(client, pod, failure) : failure;
+                if (cause != null) failures.add(new IllegalStateException(explain(cause), cause));
             }
         }
         if (failures.isEmpty()) return;
@@ -503,6 +496,15 @@ public class KubernetesResourceManager {
                 + " pods of function '" + spec.name() + "' were not changed: " + first.getMessage(), first.getCause());
         failures.stream().skip(1).forEach(refused::addSuppressed);
         throw refused;
+    }
+
+    /** Why a pod was not found, or null when it is gone because the function was scaled down meanwhile. */
+    private KubernetesClientException unlessGone(KubernetesClient client, Pod pod, KubernetesClientException notFound) {
+        try {
+            return podOf(client, pod).get() == null ? null : notFound;
+        } catch (KubernetesClientException unknown) {
+            return unknown;
+        }
     }
 
     /** What to change in a pod: nothing when it already asks for all the desired limits. */

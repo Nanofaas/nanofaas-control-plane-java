@@ -141,6 +141,7 @@ class CapacitySignalWakesTheEngineTest {
 
         @Override
         public void defer(TicketId id) {
+            // one ticket: there is no order to change
         }
 
         @Override

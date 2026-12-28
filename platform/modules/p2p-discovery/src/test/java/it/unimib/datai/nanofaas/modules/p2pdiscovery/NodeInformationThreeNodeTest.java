@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.ArrayList;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class NodeInformationThreeNodeTest {
     @Test void exchangesRealImagesWithReceiveOnlyNodeAndMasksAtRuntime() {
@@ -34,9 +36,9 @@ class NodeInformationThreeNodeTest {
                         it.unimib.datai.nanofaas.common.model.ExecutionMode.EXTERNAL, null, null, null, null);
                 catalog.add(it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction.nonManaged(spec));
                 catalogs.add(catalog);
-                var workload = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource.class);
-                org.mockito.Mockito.when(workload.queueDepth(functionName)).thenReturn(index + 3);
-                org.mockito.Mockito.when(workload.effectiveConcurrency(functionName)).thenReturn(index + 1);
+                var workload = mock(it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource.class);
+                when(workload.queueDepth(functionName)).thenReturn(index + 3);
+                when(workload.effectiveConcurrency(functionName)).thenReturn(index + 1);
                 var collector = new NodeInformationCollector(() -> catalog, workload,
                         (timeout, max) -> new ImageInventory("test-engine", "local-engine", Instant.now(),
                                 ImageInventory.Status.AVAILABLE, null,

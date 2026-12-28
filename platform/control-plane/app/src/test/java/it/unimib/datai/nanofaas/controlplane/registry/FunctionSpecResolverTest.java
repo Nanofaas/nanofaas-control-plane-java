@@ -14,7 +14,7 @@ class FunctionSpecResolverTest {
     private final FunctionSpecResolver resolver = new FunctionSpecResolver(defaults, RegistryFixtures.MAX_LIFETIME);
 
     @Test
-    void resolve_fillsDefaultsForNullFields() {
+    void resolveFillsDefaultsForNullFields() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -31,7 +31,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_keepsRuntimeModeUnsetToPreserveImageDefault() {
+    void resolveKeepsRuntimeModeUnsetToPreserveImageDefault() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, null, null, null, null);
 
@@ -41,7 +41,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_preservesExplicitValues() {
+    void resolvePreservesExplicitValues() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", List.of("java"), Map.of("K", "V"),
                 null, 5000, 2, 50, 1, "http://svc", ExecutionMode.EXTERNAL,
                 RuntimeMode.STDIO, "cmd", null);
@@ -59,7 +59,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_preservesOffloadPolicy() {
+    void resolvePreservesOffloadPolicy() {
         OffloadPolicy offload = new OffloadPolicy(true, "http://cloud:8080", "always");
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null, null, offload);
@@ -76,7 +76,7 @@ class FunctionSpecResolverTest {
      * populated and a non-DEPLOYMENT mode, resolve() must be the identity.
      */
     @Test
-    void resolve_carriesOverEveryRecordComponent() throws Exception {
+    void resolveCarriesOverEveryRecordComponent() throws Exception {
         FunctionSpec fullyPopulated = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -110,7 +110,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_deploymentMode_defaultScaling() {
+    void resolveDeploymentModeDefaultScaling() {
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null);
 
@@ -127,7 +127,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_deploymentMode_partialScalingConfig() {
+    void resolveDeploymentModePartialScalingConfig() {
         ScalingConfig partial = new ScalingConfig(null, null, 5, null);
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, partial);
@@ -140,7 +140,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_nonDeploymentMode_scalingPassedThrough() {
+    void resolveNonDeploymentModeScalingPassedThrough() {
         ScalingConfig config = new ScalingConfig(ScalingStrategy.HPA, 2, 20, List.of());
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, config);
@@ -151,7 +151,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_deploymentScalingRejectsMinReplicasGreaterThanMaxReplicas() {
+    void resolveDeploymentScalingRejectsMinReplicasGreaterThanMaxReplicas() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 6, 5, List.of());
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, scaling);
@@ -162,7 +162,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_deploymentScalingRejectsNegativeReplicaBounds() {
+    void resolveDeploymentScalingRejectsNegativeReplicaBounds() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, -1, 5, List.of());
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, scaling);
@@ -173,7 +173,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_deploymentScalingRejectsMaxReplicasBelowOne() {
+    void resolveDeploymentScalingRejectsMaxReplicasBelowOne() {
         ScalingConfig scaling = new ScalingConfig(ScalingStrategy.INTERNAL, 0, 0, List.of());
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, scaling);
@@ -184,7 +184,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_staticPerPod_defaultsMissingTargetTo2() {
+    void resolveStaticPerPodDefaultsMissingTargetTo2() {
         ConcurrencyControlConfig cc = new ConcurrencyControlConfig(
                 ConcurrencyControlMode.STATIC_PER_POD,
                 null,
@@ -206,7 +206,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_staticPerPod_clampsInvalidMinMaxAndTarget() {
+    void resolveStaticPerPodClampsInvalidMinMaxAndTarget() {
         ConcurrencyControlConfig cc = new ConcurrencyControlConfig(
                 ConcurrencyControlMode.STATIC_PER_POD,
                 50,
@@ -230,7 +230,7 @@ class FunctionSpecResolverTest {
     }
 
     @Test
-    void resolve_internalScalingRejectsUnsupportedMetricTypes() {
+    void resolveInternalScalingRejectsUnsupportedMetricTypes() {
         ScalingConfig scaling = new ScalingConfig(
                 ScalingStrategy.INTERNAL,
                 1,
@@ -247,7 +247,7 @@ class FunctionSpecResolverTest {
 
     /** #296: a concurrency-control block with no mode resolves to FIXED in every execution mode. */
     @Test
-    void resolve_givesAModelessConcurrencyControlTheFixedDefaultOutsideDeployment() {
+    void resolveGivesAModelessConcurrencyControlTheFixedDefaultOutsideDeployment() {
         var scaling = new ScalingConfig(null, null, null, null,
                 new ConcurrencyControlConfig(null, null, null, null, null, null, null, null));
         FunctionSpec spec = new FunctionSpec("fn", "img:latest", null, null, null,

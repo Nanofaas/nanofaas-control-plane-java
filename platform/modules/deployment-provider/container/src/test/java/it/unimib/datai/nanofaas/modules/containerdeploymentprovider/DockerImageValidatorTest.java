@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class DockerImageValidatorTest {
 
     @Test
-    void validate_deployment_pullsTheImageBeforeRegistration() {
+    void validateDeploymentPullsTheImageBeforeRegistration() {
         ContainerRuntimeAdapter adapter = mock(ContainerRuntimeAdapter.class);
 
         new DockerImageValidator(adapter).validate(spec(ExecutionMode.DEPLOYMENT));
@@ -25,7 +25,7 @@ class DockerImageValidatorTest {
     }
 
     @Test
-    void validate_nonDeployment_skipsThePull() {
+    void validateNonDeploymentSkipsThePull() {
         ContainerRuntimeAdapter adapter = mock(ContainerRuntimeAdapter.class);
 
         new DockerImageValidator(adapter).validate(spec(ExecutionMode.EXTERNAL));
@@ -34,7 +34,7 @@ class DockerImageValidatorTest {
     }
 
     @Test
-    void validate_pullFailure_isReportedAsRegistryUnavailable() {
+    void validatePullFailureIsReportedAsRegistryUnavailable() {
         ContainerRuntimeAdapter adapter = mock(ContainerRuntimeAdapter.class);
         doThrow(new IllegalStateException("denied")).when(adapter).pullImage("ghcr.io/example/function:v1");
 

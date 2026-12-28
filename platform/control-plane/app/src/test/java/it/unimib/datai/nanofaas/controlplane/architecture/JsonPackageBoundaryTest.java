@@ -27,7 +27,7 @@ class JsonPackageBoundaryTest {
     @Test
     void orchestrationDependencyIsRejected() {
         var classes = new ClassFileImporter().importClasses(ForbiddenJsonApiDependency.class);
-        var result = CoreArchitectureTest.raw_json_does_not_depend_on_control_plane_orchestration.evaluate(classes);
+        var result = CoreArchitectureTest.RAW_JSON_DOES_NOT_DEPEND_ON_CONTROL_PLANE_ORCHESTRATION.evaluate(classes);
         assertThat(result.hasViolation()).isTrue();
         assertThat(result.getFailureReport().toString()).contains("InvocationController");
     }

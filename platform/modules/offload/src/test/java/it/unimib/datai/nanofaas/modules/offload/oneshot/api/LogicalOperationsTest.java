@@ -88,8 +88,8 @@ class LogicalOperationsTest {
                 return result(PlanActivation.Status.PREPARED);
             }));
             var clock=Clock.fixed(Instant.parse("2040-01-01T00:00:00Z"),ZoneOffset.UTC);
-            operations=new OneShotOperations(configs,profiles,inputs,coordinator,actuator,events,peers,
-                    new SimpleMeterRegistry(),true,clock,nano::get);
+            operations=new OneShotOperations(configs,profiles,inputs,coordinator,actuator,events,peers,new SimpleMeterRegistry(),
+                    new EpochClock(clock::instant,()->true,nano::get),true);
             operations.start();
             client=WebTestClient.bindToController(new OneShotController(operations,profiles,events,
                     new ClockHealth(Duration.ofMillis(10),Duration.ofSeconds(10),clock::instant))).build();
@@ -126,7 +126,7 @@ class LogicalOperationsTest {
                     .expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("PREPARED");
             verify(f.actuator,times(1)).activate("session",0);
             verify(f.inputs).unpin(0);
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
             var complete=f.events.page(0,0,100).stream().filter(e->e.event().status().equals("PREPARED")).toList();
             assertThat(complete).hasSize(1);
             assertThat(complete.getFirst().operationalNanos()).isEqualTo(Duration.ofSeconds(1).toNanos());
@@ -136,10 +136,13 @@ class LogicalOperationsTest {
     @Test void rejectsMixedProtocolWrongSessionAndChangedCanonicalLabelsBeforePinning() {
         try(var f=new Fixture()) {
             f.configure();
-            assertThatThrownBy(()->f.operations.prepare(0,new OneShotOperations.Window(Instant.EPOCH,Instant.EPOCH.plusSeconds(300)),false).block()).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(()->f.operations.prepareLogical("other",0,f.window()).block()).isInstanceOf(IllegalStateException.class);
+            var mixed = f.operations.prepare(0,new OneShotOperations.Window(Instant.EPOCH,Instant.EPOCH.plusSeconds(300)),false);
+            assertThatThrownBy(mixed::block).isInstanceOf(IllegalStateException.class);
+            var otherSession = f.operations.prepareLogical("other",0,f.window());
+            assertThatThrownBy(otherSession::block).isInstanceOf(IllegalStateException.class);
             var altered=new OneShotOperations.LogicalWindow(Instant.EPOCH.plusSeconds(1),Instant.EPOCH.plusSeconds(301),Duration.ofSeconds(20));
-            assertThatThrownBy(()->f.operations.prepareLogical("session",0,altered).block()).isInstanceOf(IllegalArgumentException.class);
+            var changed = f.operations.prepareLogical("session",0,altered);
+            assertThatThrownBy(changed::block).isInstanceOf(IllegalArgumentException.class);
             verify(f.inputs,never()).pin(anyLong(),any(),any(),any());
         }
     }
@@ -150,15 +153,17 @@ class LogicalOperationsTest {
             assertThat(f.operations.prepareLogical("session", 0, f.window()).block().status())
                     .isEqualTo(PlanActivation.Status.NEGOTIATED);
             doAnswer(a -> {
-                assertThatThrownBy(() -> f.operations.activate("session", 0).block())
+                var activation = f.operations.activate("session", 0);
+                assertThatThrownBy(activation::block)
                         .isInstanceOf(IllegalStateException.class).hasMessage("preparation active");
                 throw new IllegalArgumentException("forecast temporarily unavailable");
             }).when(f.inputs).pin(eq(1L), any(), any(), any());
             var from = f.settings.anchor().plus(f.settings.period());
             var next = new OneShotOperations.LogicalWindow(from, from.plus(f.settings.period()), f.settings.leadTime());
-            assertThatThrownBy(() -> f.operations.prepareLogical("session", 1, next).block())
+            var preparation = f.operations.prepareLogical("session", 1, next);
+            assertThatThrownBy(preparation::block)
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("forecast temporarily unavailable");
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
 
             assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
             assertThat(f.operations.activate("session", 0).block().status()).isEqualTo(PlanActivation.Status.PREPARED);
@@ -178,9 +183,11 @@ class LogicalOperationsTest {
 
             assertThat(f.operations.drainAndRelease().block()).isTrue();
 
-            assertThatThrownBy(() -> f.operations.activate("session", 0).block())
+            var activation = f.operations.activate("session", 0);
+            assertThatThrownBy(activation::block)
                     .isInstanceOf(IllegalStateException.class).hasMessage("logical epoch is not staged");
-            assertThatThrownBy(() -> f.operations.prepareLogical("session", 0, f.window()).block())
+            var preparation = f.operations.prepareLogical("session", 0, f.window());
+            assertThatThrownBy(preparation::block)
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("not monotonic");
             verify(f.actuator, times(1)).activate("session", 0);
         }
@@ -202,10 +209,11 @@ class LogicalOperationsTest {
             f.configure();
             doAnswer(a->{f.operations.stop();f.operations.start();return new EpochInput(null,Map.of(),Map.of(),1,1,null,100,100,"hash");})
                     .when(f.inputs).pin(anyLong(),any(),any(),any());
-            assertThatThrownBy(()->f.operations.prepareLogical("session",0,f.window()).block()).isInstanceOf(IllegalStateException.class);
+            var preparation = f.operations.prepareLogical("session",0,f.window());
+            assertThatThrownBy(preparation::block).isInstanceOf(IllegalStateException.class);
             verify(f.coordinator,never()).prepareLogical(anyLong(),any(EpochTiming.class));
             verify(f.inputs).unpin(0);
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
         }
     }
 

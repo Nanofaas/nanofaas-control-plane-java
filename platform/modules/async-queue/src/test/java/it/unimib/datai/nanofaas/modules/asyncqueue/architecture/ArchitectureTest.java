@@ -17,7 +17,7 @@ class ArchitectureTest {
     // not(resideInAPackage(...)) line with a comment for every sanctioned pair
     // (ArchUnit 1.4 removed ignoreDependency from the base fluent API).
     @ArchTest
-    static final ArchRule does_not_depend_on_other_modules =
+    static final ArchRule DOES_NOT_DEPEND_ON_OTHER_MODULES =
             noClasses()
                     .that().resideInAPackage("..modules.asyncqueue..")
                     .should().dependOnClassesThat(
@@ -36,7 +36,7 @@ class ArchitectureTest {
      * left under {@code controlplane..} and {@code execution..} is a core or engine implementation.</p>
      */
     @ArchTest
-    static final ArchRule does_not_depend_on_core_implementations =
+    static final ArchRule DOES_NOT_DEPEND_ON_CORE_IMPLEMENTATIONS =
             noClasses()
                     .should().dependOnClassesThat()
                     .resideInAnyPackage("it.unimib.datai.nanofaas.controlplane..", "it.unimib.datai.nanofaas.execution..",

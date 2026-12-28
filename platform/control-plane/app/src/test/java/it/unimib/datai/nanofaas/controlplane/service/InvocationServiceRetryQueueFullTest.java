@@ -79,7 +79,7 @@ class InvocationServiceRetryQueueFullTest {
     }
 
     @Test
-    void retryWithQueueFull_completesFutureWithError() {
+    void retryWithQueueFullCompletesFutureWithError() {
         // Initial enqueue succeeds
         when(enqueuer.enqueue(any())).thenReturn(true);
 
@@ -108,7 +108,7 @@ class InvocationServiceRetryQueueFullTest {
     }
 
     @Test
-    void retryWithQueueFull_afterSuccessfulRetries_completesFuture() {
+    void retryWithQueueFullAfterSuccessfulRetriesCompletesFuture() {
         // Initial enqueue and first retry succeed, second retry fails
         when(enqueuer.enqueue(any()))
                 .thenReturn(true)   // initial enqueue

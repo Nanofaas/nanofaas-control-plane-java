@@ -1,5 +1,4 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
-import it.unimib.datai.nanofaas.controlplane.registry.*;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.DeploymentMetadata;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.RegisteredFunction;
 import it.unimib.datai.nanofaas.controlplaneapi.registry.ManagedReplicaControl;
@@ -34,7 +33,8 @@ class ProfileEpochInputFactoryTest {
     }
     /** The profile was measured at one CPU: it says nothing about replicas that now run with another. */
     @Test void aProfileMeasuredAtTheDeclaredCpuDoesNotFitAFunctionWhoseCpuChanged() throws Exception {
-        assertThatThrownBy(() -> localInput("changed", 'd', 0.30, new java.math.BigDecimal("0.5")))
+        var half = new java.math.BigDecimal("0.5");
+        assertThatThrownBy(() -> localInput("changed", 'd', 0.30, half))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("resources");
         assertThat(localInput("restored", 'd', 0.30, java.math.BigDecimal.ONE)).isNotNull();
     }

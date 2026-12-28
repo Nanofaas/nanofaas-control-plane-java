@@ -33,7 +33,7 @@ class CatalogPackageBoundaryTest {
     @Test
     void codecDependencyOnFilesystemIsRejected() {
         var classes = new ClassFileImporter().importClasses(ForbiddenCatalogFileDependency.class);
-        var result = CoreArchitectureTest.catalog_codec_does_not_depend_on_storage_or_orchestration.evaluate(classes);
+        var result = CoreArchitectureTest.CATALOG_CODEC_DOES_NOT_DEPEND_ON_STORAGE_OR_ORCHESTRATION.evaluate(classes);
         assertThat(result.hasViolation()).isTrue();
         assertThat(result.getFailureReport().toString()).contains("java.nio.file.Path");
     }

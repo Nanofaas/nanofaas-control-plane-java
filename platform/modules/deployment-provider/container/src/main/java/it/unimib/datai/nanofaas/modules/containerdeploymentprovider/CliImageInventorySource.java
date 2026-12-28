@@ -28,15 +28,15 @@ final class CliImageInventorySource implements ImageInventorySource {
                 JsonNode row = mapper.readTree(line);
                 String repository = value(row, "Repository");
                 String tag = value(row, "Tag");
-                String reference = repository == null ? null : repository + (tag == null ? "" : ":" + tag);
-                entries.add(new ImageInventory.Entry(null, reference == null ? List.of() : List.of(reference),
+                String suffix = tag == null ? "" : ":" + tag;
+                entries.add(new ImageInventory.Entry(null, repository == null ? List.of() : List.of(repository + suffix),
                         value(row, "Digest"), value(row, "ID")));
             }
             return new ImageInventory("container-local", "local-engine", Instant.now(),
                     ImageInventory.Status.AVAILABLE, null, entries);
-        } catch (ImageInventoryCommand.OutputLimitExceeded e) {
+        } catch (ImageInventoryCommand.OutputLimitExceeded _) {
             return unavailable("LIMIT_EXCEEDED");
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return unavailable("BACKEND_ERROR");
         }
     }

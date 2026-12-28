@@ -22,7 +22,7 @@ class Fabric8RuntimeHintsTest {
 
     /** The provider's informer reads EndpointSlices reflectively in the native image. */
     @Test
-    void registerHints_registersEndpointSliceTypes() {
+    void registerHintsRegistersEndpointSliceTypes() {
         RuntimeHints hints = new RuntimeHints();
 
         new Fabric8RuntimeHints.Fabric8Hints().registerHints(hints, getClass().getClassLoader());
@@ -38,7 +38,7 @@ class Fabric8RuntimeHintsTest {
      * are three quarters of the model packages' classes and most of their public methods.
      */
     @Test
-    void registerHints_leavesOutTheModelBuildersAndFluents() {
+    void registerHintsLeavesOutTheModelBuildersAndFluents() {
         RuntimeHints hints = new RuntimeHints();
 
         new Fabric8RuntimeHints.Fabric8Hints().registerHints(hints, getClass().getClassLoader());
@@ -51,7 +51,7 @@ class Fabric8RuntimeHintsTest {
     }
 
     @Test
-    void registerHints_registersCoreFabric8Types() {
+    void registerHintsRegistersCoreFabric8Types() {
         RuntimeHints hints = new RuntimeHints();
         ClassLoader classLoader = getClass().getClassLoader();
 
@@ -73,7 +73,7 @@ class Fabric8RuntimeHintsTest {
     }
 
     @Test
-    void registerHints_whenClassloaderEnumerationFails_keepsBaseHints() {
+    void registerHintsWhenClassloaderEnumerationFailsKeepsBaseHints() {
         RuntimeHints hints = new RuntimeHints();
         ClassLoader failingLoader = new ClassLoader(getClass().getClassLoader()) {
             @Override

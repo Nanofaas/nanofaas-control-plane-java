@@ -14,14 +14,12 @@ class DefaultPeerTransportTest {
     final DefaultPeerTransport transport = new DefaultPeerTransport(table, session::get, URI.create("http://self:8080"), 4);
     @Test void completingRequestsAdmitsEveryPeerBeyondTheConcurrencyLimit() {
         var pending = new java.util.LinkedHashMap<String, reactor.core.publisher.Sinks.One<byte[]>>();
-        PeerMessaging.Wire asynchronous = new PeerMessaging.Wire() {
-            public Mono<Void> send(String address, String topic, byte[] payload) { return Mono.empty(); }
-            public Mono<byte[]> request(String address, String topic, byte[] payload, Duration timeout) {
+        PeerMessaging.Wire asynchronous = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String address, String topic, byte[] payload, Duration timeout) {
                 var response = reactor.core.publisher.Sinks.<byte[]>one();
                 pending.put(address, response);
                 return response.asMono();
             }
-            public void handle(String topic, PeerCluster.Handler handler) {}
         };
         for (int i = 0; i < 8; i++) table.upsert("peer-" + i, "peer-" + i + ":7000");
         var current = new DefaultPeerTransport.Session("self", "run", new PeerMessaging(asynchronous, table));
@@ -42,19 +40,19 @@ class DefaultPeerTransportTest {
         public Mono<Void> send(String a,String t,byte[] p) {return Mono.empty();}
         public Mono<byte[]> request(String a,String t,byte[] p,Duration d) {return Mono.empty();}
         public void handle(String topic,PeerCluster.Handler handler) {if(handlers.putIfAbsent(topic,handler)!=null) throw new IllegalStateException("handler already registered");}
-        public void unhandle(String topic,PeerCluster.Handler handler) {handlers.remove(topic,handler);}
+        @Override public void unhandle(String topic,PeerCluster.Handler handler) {handlers.remove(topic,handler);}
     }
     @Test void subscriptionBeforeFirstPollBindsEachPhysicalTopicOnlyOnce() {
-        var strict=new StrictWire();var session=new DefaultPeerTransport.Session("self","run",new PeerMessaging(strict,table));
-        var adapter=new DefaultPeerTransport(table,()->session,null,1);
+        var strict=new StrictWire();var own=new DefaultPeerTransport.Session("self","run",new PeerMessaging(strict,table));
+        var adapter=new DefaultPeerTransport(table,()->own,null,1);
         adapter.subscribe("one-shot",(sender,payload)->Mono.just(payload));
         assertThatCode(adapter::refresh).doesNotThrowAnyException();
         assertThat(strict.handlers).containsOnlyKeys(DefaultPeerTransport.ANNOUNCEMENT_TOPIC,"one-shot");
         adapter.stop();
     }
     @Test void closeAndResubscribeRemoveTheExactPhysicalHandler() {
-        table.upsert("a","a:7000");var strict=new StrictWire();var session=new DefaultPeerTransport.Session("self","run",new PeerMessaging(strict,table));
-        var adapter=new DefaultPeerTransport(table,()->session,null,1);adapter.refresh();
+        table.upsert("a","a:7000");var strict=new StrictWire();var own=new DefaultPeerTransport.Session("self","run",new PeerMessaging(strict,table));
+        var adapter=new DefaultPeerTransport(table,()->own,null,1);adapter.refresh();
         var first=adapter.subscribe("one-shot",(sender,payload)->Mono.just(new byte[]{1}));var old=strict.handlers.get("one-shot");first.close();
         assertThat(strict.handlers).doesNotContainKey("one-shot");
         adapter.subscribe("one-shot",(sender,payload)->Mono.just(new byte[]{2}));
@@ -86,26 +84,28 @@ class DefaultPeerTransportTest {
         assertThatThrownBy(() -> previous.onMessage("a:7000", new byte[0]).block()).isInstanceOf(PeerCluster.Dropped.class);
         assertThat(calls.get()).isEqualTo(1);
         session.set(null);
-        assertThatThrownBy(() -> transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1)).block()).isInstanceOf(IllegalStateException.class);
+        var request = transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1));
+        assertThatThrownBy(request::block).isInstanceOf(IllegalStateException.class);
     }
     @Test void oversizedPayloadAndConcurrentRequestsAreBounded() {
         table.upsert("a", "a:7000"); transport.refresh();
-        assertThatThrownBy(() -> transport.request("a", "one-shot", new byte[1048577], Duration.ofSeconds(1)).block()).isInstanceOf(IllegalArgumentException.class);
+        var oversized = transport.request("a", "one-shot", new byte[1048577], Duration.ofSeconds(1));
+        assertThatThrownBy(oversized::block).isInstanceOf(IllegalArgumentException.class);
         transport.subscribe("one-shot", (sender, payload) -> Mono.just(payload));
-        assertThatThrownBy(() -> wire.handlers.get("one-shot").onMessage("a:7000", new byte[1048577]).block()).isInstanceOf(IllegalArgumentException.class);
+        var received = wire.handlers.get("one-shot").onMessage("a:7000", new byte[1048577]);
+        assertThatThrownBy(received::block).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void limitsOutstandingRequestsAndReleasesPermitOnCancellation() {
-        PeerMessaging.Wire slowWire = new PeerMessaging.Wire() {
-            public Mono<Void> send(String a, String t, byte[] p) { return Mono.empty(); }
-            public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.never(); }
-            public void handle(String t, PeerCluster.Handler h) {}
+        PeerMessaging.Wire slowWire = new PeerMessagingTest.SilentWire() {
+            @Override public Mono<byte[]> request(String a, String t, byte[] p, Duration d) { return Mono.never(); }
         };
         table.upsert("a", "a:7000");
         var slowSession = new DefaultPeerTransport.Session("self", "run", new PeerMessaging(slowWire, table));
         var limited = new DefaultPeerTransport(table, () -> slowSession, null, 1);
         var first = limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(5)).subscribe();
         try {
-            assertThatThrownBy(() -> limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(1)).block())
+            var beyond = limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(1));
+            assertThatThrownBy(beyond::block)
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("limit");
         } finally { first.dispose(); }
         var second = limited.request("a", "one-shot", new byte[0], Duration.ofSeconds(5)).subscribe();
@@ -119,7 +119,8 @@ class DefaultPeerTransportTest {
         transport.stop();
         assertThatThrownBy(() -> handler.onMessage("a:7000", new byte[0]).block()).isInstanceOf(PeerCluster.Dropped.class);
         assertThat(calls.get()).isZero();
-        assertThatThrownBy(() -> transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1)).block()).isInstanceOf(IllegalStateException.class);
+        var request = transport.request("a", "one-shot", new byte[0], Duration.ofSeconds(1));
+        assertThatThrownBy(request::block).isInstanceOf(IllegalStateException.class);
     }    @Test void localEndpointUsesCurrentTransportIncarnationAndDisappearsOnStop() {
         assertThat(transport.localEndpoint().orElseThrow().incarnation()).isEqualTo("run1");
         session.set(new DefaultPeerTransport.Session("self","run2",messaging));
@@ -153,25 +154,27 @@ class DefaultPeerTransportTest {
             String prefix = "https://example.test/\u00e9";
             int fixed = (header + prefix).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
             URI uri = URI.create(prefix + "a".repeat(size - fixed));
-            var table = new PeerTable(() -> new NeighborSelector.Settings(null, null));
-            table.upsert("edge", "edge:7000");
-            var session = new DefaultPeerTransport.Session("edge", "00000000-0000-4000-8000-000000000001", new PeerMessaging(wire, table));
+            var peers = new PeerTable(() -> new NeighborSelector.Settings(null, null));
+            peers.upsert("edge", "edge:7000");
+            var own = new DefaultPeerTransport.Session("edge", "00000000-0000-4000-8000-000000000001", new PeerMessaging(wire, peers));
             if (size == 4096) {
-                var transport = new DefaultPeerTransport(table, () -> session, uri, 4);
-                assertThat(transport.localEndpoint()).isPresent();
-                transport.acceptAnnouncement("edge", table.activationGeneration("edge"),
-                        DefaultPeerTransport.encodeAnnouncement("edge", session.incarnation(), uri));
-                assertThat(transport.activeNeighbors()).extracting(e -> e.peerId()).containsExactly("edge");
+                var adapter = new DefaultPeerTransport(peers, () -> own, uri, 4);
+                assertThat(adapter.localEndpoint()).isPresent();
+                adapter.acceptAnnouncement("edge", peers.activationGeneration("edge"),
+                        DefaultPeerTransport.encodeAnnouncement("edge", own.incarnation(), uri));
+                assertThat(adapter.activeNeighbors()).extracting(e -> e.peerId()).containsExactly("edge");
             } else {
-                assertThatThrownBy(() -> DefaultPeerTransport.encodeAnnouncement("edge", session.incarnation(), uri))
+                var incarnation = own.incarnation();
+                assertThatThrownBy(() -> DefaultPeerTransport.encodeAnnouncement("edge", incarnation, uri))
                         .isInstanceOf(IllegalArgumentException.class);
-                assertThat(new DefaultPeerTransport(table, () -> session, uri, 4).localEndpoint()).isEmpty();
+                assertThat(new DefaultPeerTransport(peers, () -> own, uri, 4).localEndpoint()).isEmpty();
             }
         }
     }
 
     @Test void anInvocationUriThatCannotFitAnyAnnouncementIsRejectedAtStartup() {
-        assertThatThrownBy(() -> new DefaultPeerTransport(table, () -> null, URI.create("http://a/" + "a".repeat(4096)), 4))
+        var tooLong = URI.create("http://a/" + "a".repeat(4096));
+        assertThatThrownBy(() -> new DefaultPeerTransport(table, () -> null, tooLong, 4))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -103,6 +103,19 @@ distribution. Record the deployed image identity, health probes and
 persistence outcome separately when verifying Kubernetes in a prepared
 NanoLab environment.
 
+## Java naming style
+
+```bash
+./gradlew namingStyle
+```
+
+PMD fails the build on a name outside the style: `PascalCase` types, `camelCase`
+methods, fields, parameters and variables, `SCREAMING_SNAKE_CASE` constants (the
+logger `log` is the one exception). Test methods follow the same rule, so they
+have no underscores. The task reads every Java source, tests and optional modules
+included, without compiling, and is part of `check` and of the mandatory
+`releaseChecks`. The rules live in `config/pmd/naming.xml`.
+
 ## Unused Java code before pushing
 
 Run the focused PMD checks on authored production Java sources:
@@ -128,7 +141,7 @@ To fail on findings:
 module has findings. Reports are written to each project's
 `build/reports/pmd/main.html` and `main.xml`, with findings also printed to the
 console. For a quicker check of a single module, use `./gradlew :common:pmdMain`;
-the same strict flag applies. PMD is opt-in and is not added to `check`, `build`,
+the same strict flag applies. This analysis is opt-in and is not added to `check`, `build`,
 or the mandatory release gate. No Git hook is installed.
 
 Use Java 25 and the same dependencies as a normal build: Gradle compiles sources

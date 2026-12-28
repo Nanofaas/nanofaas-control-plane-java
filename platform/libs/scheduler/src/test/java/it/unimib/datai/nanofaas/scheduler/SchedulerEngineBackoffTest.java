@@ -30,7 +30,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -269,6 +268,18 @@ class SchedulerEngineBackoffTest {
     }
 
     @Test
+    void aFailedExpiryDoesNotHideThePromotionFailure() {
+        admit(1, NOW, NOW.plusSeconds(1));
+        SchedulingTicket delayed = admit(2, NOW.plusSeconds(1), null);
+        doThrow(new IllegalStateException("promotion")).when(index).add(delayed);
+        doThrow(new IllegalStateException("expiry")).when(dispatch).expired(any());
+        clockNow.set(NOW.plusSeconds(1));
+
+        assertThatThrownBy(engine::tick).hasMessage("promotion").satisfies(failure ->
+                assertThat(failure.getSuppressed()).extracting(Throwable::getMessage).containsExactly("expiry"));
+    }
+
+    @Test
     void failedAdmissionReleasesReservationWithoutLifecycleCallout() {
         SchedulingTicket ticket = new SchedulingTicket(new TicketId("failure", 2), GENERATION,
                 1, NOW, NOW, null);
@@ -373,7 +384,7 @@ class SchedulerEngineBackoffTest {
             beforePark.countDown();
             try {
                 assertThat(inserted.await(5, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException interrupted) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
             // Frozen monotonic time makes a lost wake wait forever, even across safety parks.

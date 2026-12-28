@@ -3,7 +3,6 @@ package it.unimib.datai.nanofaas.modules.offload.oneshot.coordination;
 import it.unimib.datai.nanofaas.forecastingapi.ForecastQuery;
 import it.unimib.datai.nanofaas.forecastingapi.ForecastSnapshot;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.AuctionSnapshot;
-import it.unimib.datai.nanofaas.modules.offload.oneshot.auction.OneShotAuctionEngine;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.solver.LocalProblem;
 import it.unimib.datai.nanofaas.p2papi.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,8 +41,8 @@ class LegacyAuctionDeadlineTest {
             return new EpochInput(new LocalProblem(LocalProblem.Model.LSP, 2, List.of(row)),
                     Map.of("f", new AuctionSnapshot.FunctionIdentity("image-v1", 1)), Map.of("f", forecast), 1);
         };
-        try (var coordinator = new EpochCoordinator(new LocalTransport(), freeze, settings, health,
-                wall::get, OneShotAuctionEngine.Options.base(), true, nanos::get)) {
+        try (var coordinator = new EpochCoordinator(new LocalTransport(), freeze, settings,
+                new EpochClock(wall::get, health::healthy, nanos::get))) {
             coordinator.start();
             var outcome = coordinator.prepare(1, windowStart, windowStart.plusSeconds(10)).block(Duration.ofSeconds(5));
             assertThat(outcome.status()).withFailMessage(outcome.reason()).isEqualTo(EpochOutcome.Status.FIXED_ROUNDS_COMPLETED);
@@ -51,7 +50,7 @@ class LegacyAuctionDeadlineTest {
     }
 
     private static final class LocalTransport implements PeerTransport {
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint("edge", "edge-run", URI.create("http://edge:8080"))); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint("edge", "edge-run", URI.create("http://edge:8080"))); }
         public List<PeerEndpoint> activeNeighbors() { return List.of(); }
         public Mono<byte[]> request(String peerId, String topic, byte[] payload, Duration timeout) { return Mono.error(new AssertionError("no peers")); }
         public PeerSubscription subscribe(String topic, PeerReceiver receiver) { return () -> {}; }

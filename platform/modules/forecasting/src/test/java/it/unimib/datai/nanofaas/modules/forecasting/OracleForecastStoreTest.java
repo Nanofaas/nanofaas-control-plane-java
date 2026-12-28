@@ -23,11 +23,11 @@ class OracleForecastStoreTest {
         assertThat(meanOf(0.1, 0.2)).isEqualTo(0.15);
     }
     private double meanOf(double... rates) {
-        var store = new OracleForecastStore(clock, Duration.ofMinutes(10));
+        var fresh = new OracleForecastStore(clock, Duration.ofMinutes(10));
         var rows = new java.util.ArrayList<OracleForecastStore.Entry>();
         for (int i = 0; i < rates.length; i++) rows.add(row(1, start.plusSeconds(i), start.plusSeconds(i + 1), rates[i]));
-        store.replace(0, trace(1, rows));
-        var snapshot = store.forecast(query(1, start, start.plusSeconds(rates.length)));
+        fresh.replace(0, trace(1, rows));
+        var snapshot = fresh.forecast(query(1, start, start.plusSeconds(rates.length)));
         assertThat(snapshot.status()).isEqualTo(ForecastSnapshot.Status.AVAILABLE);
         return snapshot.rate();
     }
@@ -48,9 +48,12 @@ class OracleForecastStoreTest {
     @Test void rejectsEntireInvalidTraceAndNeverLeaksAcrossGenerations() {
         var first = row(1, start, start.plusSeconds(300), 10);
         store.replace(0, trace(1, List.of(first)));
-        assertThatThrownBy(() -> store.replace(1, trace(2, List.of(first, first)))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> store.replace(1, trace(2, List.of(first, row(1, start.plusSeconds(200), start.plusSeconds(400), 20))))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> store.replace(1, trace(2, List.of(row(1, start, start.plusSeconds(300), Double.NaN))))).isInstanceOf(IllegalArgumentException.class);
+        var repeated = trace(2, List.of(first, first));
+        assertThatThrownBy(() -> store.replace(1, repeated)).isInstanceOf(IllegalArgumentException.class);
+        var overlapping = trace(2, List.of(first, row(1, start.plusSeconds(200), start.plusSeconds(400), 20)));
+        assertThatThrownBy(() -> store.replace(1, overlapping)).isInstanceOf(IllegalArgumentException.class);
+        var notANumber = trace(2, List.of(row(1, start, start.plusSeconds(300), Double.NaN)));
+        assertThatThrownBy(() -> store.replace(1, notANumber)).isInstanceOf(IllegalArgumentException.class);
         assertThat(store.revision()).isEqualTo(1);
         assertThat(store.forecast(query(2, start, start.plusSeconds(300))).status()).isEqualTo(ForecastSnapshot.Status.MISSING);
     }

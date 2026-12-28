@@ -20,7 +20,7 @@ final class QueueObservation {
                     .addKeyValue("originalId", task.traceId())
                     .addKeyValue("attempt", task.attempt())
                     .addKeyValue("function", task.functionName()).log("queue observation");
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException _) {
             // Observability must not change admission or dispatch outcomes.
         }
     }

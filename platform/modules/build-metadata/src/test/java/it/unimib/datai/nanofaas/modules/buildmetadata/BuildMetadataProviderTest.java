@@ -25,7 +25,7 @@ class BuildMetadataProviderTest {
     }
 
     @Test
-    void normalizesAmd64ToX86_64() {
+    void normalizesTheAmd64ArchitectureName() {
         assertThat(provider(new Properties(), Map.of(), Map.of("os.arch", "amd64"), List.of())
                 .get().runtime().architecture()).isEqualTo("x86_64");
     }

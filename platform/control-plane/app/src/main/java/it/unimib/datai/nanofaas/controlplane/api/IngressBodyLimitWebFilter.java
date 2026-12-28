@@ -10,6 +10,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.codec.AbstractDataBufferDecoder;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.io.buffer.DataBuffers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -139,7 +140,7 @@ public final class IngressBodyLimitWebFilter implements WebFilter {
                     return super.getBody().<DataBuffer>handle((buffer, sink) -> {
                         int readableBytes = buffer.readableByteCount();
                         if (readableBytes > maxBodyBytes - received[0]) {
-                            DataBufferUtils.release(buffer);
+                            DataBuffers.release(buffer);
                             sink.error(new PayloadTooLargeException());
                             return;
                         }

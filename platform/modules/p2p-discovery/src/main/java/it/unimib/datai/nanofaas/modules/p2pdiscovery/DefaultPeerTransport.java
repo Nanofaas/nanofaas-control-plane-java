@@ -151,7 +151,7 @@ public final class DefaultPeerTransport implements PeerTransport, SmartLifecycle
             if (fields.length != 4 || !fields[0].equals("1") || !fields[1].equals(peerId)) return;
             PeerEndpoint endpoint = new PeerEndpoint(peerId, fields[2], URI.create(fields[3]));
             endpoints.put(peerId, new Announcement(endpoint, generation, System.nanoTime()));
-        } catch (IllegalArgumentException ignored) { /* Legacy or malformed advertisement is ineligible. */ }
+        } catch (IllegalArgumentException _) { /* Legacy or malformed advertisement is ineligible. */ }
     }
 
     synchronized void refresh() {

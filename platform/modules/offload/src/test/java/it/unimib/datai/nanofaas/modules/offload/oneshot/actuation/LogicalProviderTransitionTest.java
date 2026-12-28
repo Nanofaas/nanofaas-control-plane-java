@@ -26,13 +26,13 @@ class LogicalProviderTransitionTest {
         final ReplicaSlots slots = new ReplicaSlots();
         public String endpointUrl() { return "http://proxy/invoke"; }
         public void updateBackends(List<String> urls) { slots.update(urls.stream().collect(Collectors.toMap(url -> url, url -> "inc:" + url))); }
-        public void enablePhysicalSlots() { }
-        public boolean backendReady(String id) { return slots.routable(id); }
-        public void beginDrain(String id) { slots.beginDrain(id); }
-        public boolean awaitDrained(String id, Duration timeout) { return slots.drained(id); }
-        public ReplicaSlots.QuiesceToken beginQuiesce() { return slots.beginQuiesce(); }
-        public boolean resumeRetained(ReplicaSlots.QuiesceToken token, String epoch) { return slots.resumeRetained(token, epoch); }
-        public void close() { }
+        @Override public void enablePhysicalSlots() { /* always on here */ }
+        @Override public boolean backendReady(String id) { return slots.routable(id); }
+        @Override public void beginDrain(String id) { slots.beginDrain(id); }
+        @Override public boolean awaitDrained(String id, Duration timeout) { return slots.drained(id); }
+        @Override public ReplicaSlots.QuiesceToken beginQuiesce() { return slots.beginQuiesce(); }
+        @Override public boolean resumeRetained(ReplicaSlots.QuiesceToken token, String epoch) { return slots.resumeRetained(token, epoch); }
+        public void close() { /* holds no resource */ }
     }
 
     @Test
@@ -80,7 +80,7 @@ class LogicalProviderTransitionTest {
         when(control.observeReplicaStatus(any())).thenAnswer(a -> ReplicaObservation.fresh(
                 provider.getReplicaStatus(((ManagedDeploymentTarget) a.getArgument(0)).functionName()), Instant.now()));
         try (var actuator = new ReplicaPlanActuator(control, () -> functions, ReplicaPlanActuatorTest.peers("a"),
-                Instant::now, () -> false, Duration.ofSeconds(2), Duration.ofSeconds(1))) {
+                new EpochClock(Instant::now, () -> false), Duration.ofSeconds(2), Duration.ofSeconds(1))) {
             actuator.start();
             actuator.prepare(outcome(1, 2, 0)).block();
             var first = actuator.activate("session", 1).block();

@@ -209,7 +209,7 @@ class DeploymentWakeUpCoordinatorTest {
     }
 
     @Test
-    void scaleDown_waitsForWakeUpCriticalSectionAndCannotRunAfterScaleUp() throws Exception {
+    void scaleDownWaitsForWakeUpCriticalSectionAndCannotRunAfterScaleUp() throws Exception {
         FunctionCapacityRegistry generations = generations();
         FunctionGeneration generation = generations.activeGeneration("echo");
         ScheduledThreadPoolExecutor scheduler = scheduler();

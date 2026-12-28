@@ -12,7 +12,6 @@ import it.unimib.datai.nanofaas.controlplane.deployment.DeploymentProviderResolv
 import it.unimib.datai.nanofaas.controlplane.dispatch.DispatchResult;
 import it.unimib.datai.nanofaas.controlplane.dispatch.ExternalDispatcher;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionDefaults;
-import it.unimib.datai.nanofaas.controlplane.registry.FunctionRegistry;
 import it.unimib.datai.nanofaas.controlplane.registry.FunctionService;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ImageValidator;
 import it.unimib.datai.nanofaas.executionruntimeapi.InvocationKind;

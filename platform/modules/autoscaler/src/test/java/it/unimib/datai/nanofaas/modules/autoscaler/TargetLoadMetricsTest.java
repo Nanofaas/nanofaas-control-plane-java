@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TargetLoadMetricsTest {
 
     @Test
-    void update_registersGaugePerScalingType_andRemoveCleansUp() {
+    void updateRegistersGaugePerScalingTypeAndRemoveCleansUp() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         TargetLoadMetrics metrics = new TargetLoadMetrics(registry);
 

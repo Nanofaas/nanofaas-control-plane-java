@@ -14,7 +14,7 @@ class CommonModelTest {
     // --- InvocationResult ---
 
     @Test
-    void invocationResult_success_hasOutput() {
+    void invocationResultSuccessHasOutput() {
         InvocationResult r = InvocationResult.success("hello");
         assertTrue(r.success());
         assertEquals("hello", r.output());
@@ -22,7 +22,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResult_error_hasErrorInfo() {
+    void invocationResultErrorHasErrorInfo() {
         InvocationResult r = InvocationResult.error("TIMEOUT", "timed out");
         assertFalse(r.success());
         assertNull(r.output());
@@ -32,7 +32,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResult_success_hasNullEnvelopeFieldsByDefault() {
+    void invocationResultSuccessHasNullEnvelopeFieldsByDefault() {
         InvocationResult r = InvocationResult.success("hello");
         assertNull(r.statusCode());
         assertNull(r.headers());
@@ -40,7 +40,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResult_successWithEnvelope_carriesFields() {
+    void invocationResultSuccessWithEnvelopeCarriesFields() {
         InvocationResult r = InvocationResult.successWithEnvelope("body", 201, Map.of("Location", "/x"), "base64");
         assertTrue(r.success());
         assertEquals("body", r.output());
@@ -50,7 +50,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResult_jsonRoundTrip() {
+    void invocationResultJsonRoundTrip() {
         // This record is the @RequestBody of /internal/executions/{id}:complete — the
         // async callback wire format. Field names must survive both directions.
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
@@ -63,7 +63,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResult_deserializesLegacyCallbackBody() {
+    void invocationResultDeserializesLegacyCallbackBody() {
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         InvocationResult back = mapper.readValue(
                 "{\"success\":true,\"output\":\"ok\",\"error\":null}", InvocationResult.class);
@@ -74,7 +74,7 @@ class CommonModelTest {
     // --- ErrorInfo ---
 
     @Test
-    void errorInfo_recordAccessors() {
+    void errorInfoRecordAccessors() {
         ErrorInfo e = new ErrorInfo("CODE", "msg");
         assertEquals("CODE", e.code());
         assertEquals("msg", e.message());
@@ -83,32 +83,32 @@ class CommonModelTest {
     // --- InvocationRequest ---
 
     @Test
-    void invocationRequest_recordAccessors() {
+    void invocationRequestRecordAccessors() {
         InvocationRequest r = new InvocationRequest("payload", Map.of("k", "v"));
         assertEquals("payload", r.input());
         assertEquals("v", r.metadata().get("k"));
     }
 
     @Test
-    void invocationRequest_nullMetadata() {
+    void invocationRequestNullMetadata() {
         InvocationRequest r = new InvocationRequest("data", null);
         assertNull(r.metadata());
     }
 
     @Test
-    void invocationRequest_headersAccessor() {
+    void invocationRequestHeadersAccessor() {
         InvocationRequest r = new InvocationRequest("payload", Map.of("k", "v"), Map.of("authorization", "Bearer x"));
         assertEquals("Bearer x", r.headers().get("authorization"));
     }
 
     @Test
-    void invocationRequest_nullHeaders() {
+    void invocationRequestNullHeaders() {
         InvocationRequest r = new InvocationRequest("data", null, null);
         assertNull(r.headers());
     }
 
     @Test
-    void invocationRequest_jsonRoundTrip() throws Exception {
+    void invocationRequestJsonRoundTrip() throws Exception {
         // The record is @RequestBody-deserialized on two hops; adding a secondary
         // constructor must not confuse Jackson's canonical-constructor detection.
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
@@ -120,7 +120,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationRequest_deserializesLegacyBodyWithoutHeaders() {
+    void invocationRequestDeserializesLegacyBodyWithoutHeaders() {
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         InvocationRequest back = mapper.readValue("{\"input\":{\"n\":1}}", InvocationRequest.class);
         assertNull(back.headers());
@@ -129,7 +129,7 @@ class CommonModelTest {
     // --- InvocationResponse ---
 
     @Test
-    void invocationResponse_recordAccessors() {
+    void invocationResponseRecordAccessors() {
         ErrorInfo err = new ErrorInfo("ERR", "detail");
         InvocationResponse resp = new InvocationResponse("ex-1", "FAILED", null, err, null, null, null);
         assertEquals("ex-1", resp.executionId());
@@ -140,7 +140,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResponse_carriesEnvelopeFields() {
+    void invocationResponseCarriesEnvelopeFields() {
         InvocationResponse resp = new InvocationResponse(
                 "ex-2", "success", "body", null, 201, Map.of("Location", "/x"), null);
         assertEquals(201, resp.statusCode());
@@ -148,7 +148,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResponse_jsonRoundTrip() {
+    void invocationResponseJsonRoundTrip() {
         // DefaultOffloadGateway does bodyToMono(InvocationResponse.class) on the remote's
         // :invoke body — the envelope fields must survive that hop (Task 10b depends on it).
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
@@ -161,7 +161,7 @@ class CommonModelTest {
     }
 
     @Test
-    void invocationResponse_deserializesLegacyBody() {
+    void invocationResponseDeserializesLegacyBody() {
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         InvocationResponse back = mapper.readValue(
                 "{\"executionId\":\"ex-4\",\"status\":\"success\",\"output\":\"ok\",\"error\":null}",
@@ -175,7 +175,7 @@ class CommonModelTest {
     // --- ExecutionStatus ---
 
     @Test
-    void executionStatus_recordAccessors() {
+    void executionStatusRecordAccessors() {
         ExecutionStatus s = new ExecutionStatus(
                 "ex-1", "COMPLETED", Instant.ofEpochMilli(100), Instant.ofEpochMilli(200),
                 "result", null, true, 150L, null, null, null);
@@ -191,7 +191,7 @@ class CommonModelTest {
     }
 
     @Test
-    void executionStatus_carriesEnvelopeFields() {
+    void executionStatusCarriesEnvelopeFields() {
         ExecutionStatus s = new ExecutionStatus(
                 "ex-2", "success", Instant.now(), Instant.now(),
                 "body", null, false, null, 404, Map.of("Content-Type", "text/plain"), "base64");
@@ -201,7 +201,7 @@ class CommonModelTest {
     }
 
     @Test
-    void executionStatus_compatConstructorLeavesEnvelopeFieldsNull() {
+    void executionStatusCompatConstructorLeavesEnvelopeFieldsNull() {
         ExecutionStatus s = new ExecutionStatus(
                 "ex-3", "queued", null, null, null, null, false, null);
         assertNull(s.statusCode());
@@ -210,7 +210,7 @@ class CommonModelTest {
     }
 
     @Test
-    void executionStatus_jsonRoundTrip() {
+    void executionStatusJsonRoundTrip() {
         // GET /v1/executions/{id} returns ExecutionStatus as the response body
         // (InvocationController.getExecution) — the replay path where a caller reads a
         // completed result back, envelope fields (esp. encoding) must survive Jackson.
@@ -229,7 +229,7 @@ class CommonModelTest {
     }
 
     @Test
-    void executionStatus_deserializesLegacyBody() {
+    void executionStatusDeserializesLegacyBody() {
         var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
         ExecutionStatus back = mapper.readValue(
                 "{\"executionId\":\"e\",\"status\":\"queued\",\"startedAt\":null,\"finishedAt\":null,"
@@ -244,7 +244,7 @@ class CommonModelTest {
     // --- FunctionSpec ---
 
     @Test
-    void functionSpec_recordAccessors() {
+    void functionSpecRecordAccessors() {
         FunctionSpec spec = new FunctionSpec(
                 "echo", "img:latest", List.of("cmd"), null, null,
                 30000, 4, 100, 3, "http://svc", ExecutionMode.DEPLOYMENT,
@@ -258,7 +258,7 @@ class CommonModelTest {
     // --- Enums ---
 
     @Test
-    void executionMode_values() {
+    void executionModeValues() {
         assertEquals(2, ExecutionMode.values().length);
         assertThrows(IllegalArgumentException.class, () -> ExecutionMode.valueOf("LOCAL"));
         assertThrows(IllegalArgumentException.class, () -> ExecutionMode.valueOf("ECHO"));
@@ -267,7 +267,7 @@ class CommonModelTest {
     }
 
     @Test
-    void runtimeMode_values() {
+    void runtimeModeValues() {
         assertEquals(3, RuntimeMode.values().length);
         assertNotNull(RuntimeMode.valueOf("HTTP"));
         assertNotNull(RuntimeMode.valueOf("STDIO"));
@@ -275,7 +275,7 @@ class CommonModelTest {
     }
 
     @Test
-    void scalingStrategy_values() {
+    void scalingStrategyValues() {
         assertEquals(3, ScalingStrategy.values().length);
         assertNotNull(ScalingStrategy.valueOf("HPA"));
         assertNotNull(ScalingStrategy.valueOf("INTERNAL"));
@@ -283,7 +283,7 @@ class CommonModelTest {
     }
 
     @Test
-    void concurrencyControlMode_values() {
+    void concurrencyControlModeValues() {
         assertEquals(5, ConcurrencyControlMode.values().length);
         assertNotNull(ConcurrencyControlMode.valueOf("FIXED"));
         assertNotNull(ConcurrencyControlMode.valueOf("STATIC_PER_POD"));
@@ -293,7 +293,7 @@ class CommonModelTest {
     }
 
     @Test
-    void concurrencyControlConfig_recordAccessors() {
+    void concurrencyControlConfigRecordAccessors() {
         ConcurrencyControlConfig c = new ConcurrencyControlConfig(
                 ConcurrencyControlMode.STATIC_PER_POD,
                 2,
@@ -315,7 +315,7 @@ class CommonModelTest {
     }
 
     @Test
-    void scalingMetric_recordAccessors() {
+    void scalingMetricRecordAccessors() {
         ScalingMetric m = new ScalingMetric("cpu", "80", null);
         assertEquals("cpu", m.type());
         assertEquals("80", m.target());
@@ -324,7 +324,7 @@ class CommonModelTest {
     // --- ResourceSpec ---
 
     @Test
-    void resourceSpec_recordAccessors() {
+    void resourceSpecRecordAccessors() {
         ResourceQuantity requests = new ResourceQuantity(new BigDecimal("0.25"), 256);
         ResourceQuantity limits = new ResourceQuantity(BigDecimal.ONE, 512);
         ResourceSpec r = new ResourceSpec(requests, limits);
@@ -338,7 +338,7 @@ class CommonModelTest {
     // --- ScalingConfig ---
 
     @Test
-    void scalingConfig_recordAccessors() {
+    void scalingConfigRecordAccessors() {
         ConcurrencyControlConfig control = new ConcurrencyControlConfig(
                 ConcurrencyControlMode.FIXED,
                 2,

@@ -13,7 +13,7 @@ class IdempotencyStoreTest {
     private IdempotencyStore store;
 
     @Test
-    void put_andGet_returnsStoredExecutionId() {
+    void putAndGetReturnsStoredExecutionId() {
         store = ExecutionFixtures.keys(Duration.ofMinutes(15));
         ExecutionFixtures.bind(store, "myFunction", "key123", "exec-456");
 
@@ -23,7 +23,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void get_withUnknownKey_returnsEmpty() {
+    void getWithUnknownKeyReturnsEmpty() {
         store = ExecutionFixtures.keys(Duration.ofMinutes(15));
 
         Optional<String> result = ExecutionFixtures.boundExecutionId(store, "myFunction", "unknown");
@@ -32,7 +32,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void get_withDifferentFunction_returnsEmpty() {
+    void getWithDifferentFunctionReturnsEmpty() {
         store = ExecutionFixtures.keys(Duration.ofMinutes(15));
         ExecutionFixtures.bind(store, "function1", "key123", "exec-456");
 
@@ -42,7 +42,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void get_afterTtlExpired_returnsEmpty() {
+    void getAfterTtlExpiredReturnsEmpty() {
         AtomicLong nanos = new AtomicLong();
         store = ExecutionFixtures.keys(Duration.ofMinutes(5), nanos::get);
         ExecutionFixtures.bind(store, "myFunction", "key123", "exec-456");
@@ -58,7 +58,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void afterTtlExpired_acquireOrGet_returnsFreshClaim() {
+    void afterTtlExpiredAcquireOrGetReturnsFreshClaim() {
         AtomicLong nanos = new AtomicLong();
         store = ExecutionFixtures.keys(Duration.ofMinutes(5), nanos::get);
         ExecutionFixtures.bind(store, "myFunction", "key123", "exec-456");
@@ -73,7 +73,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void size_returnsNumberOfEntries() {
+    void sizeReturnsNumberOfEntries() {
         store = ExecutionFixtures.keys(Duration.ofMinutes(15));
 
         assertThat(ExecutionFixtures.keyCount(store)).isZero();
@@ -89,7 +89,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void eviction_removesExpiredEntries() {
+    void evictionRemovesExpiredEntries() {
         AtomicLong nanos = new AtomicLong();
         store = ExecutionFixtures.keys(Duration.ofMinutes(5), nanos::get);
 
@@ -107,7 +107,7 @@ class IdempotencyStoreTest {
     }
 
     @Test
-    void multipleEntries_areIsolated() {
+    void multipleEntriesAreIsolated() {
         store = ExecutionFixtures.keys(Duration.ofMinutes(15));
 
         ExecutionFixtures.bind(store, "fn1", "keyA", "exec1");

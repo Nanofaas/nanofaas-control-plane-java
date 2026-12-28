@@ -18,7 +18,7 @@ class Fabric8RuntimeHintsBranchTest {
     Path tempDir;
 
     @Test
-    void findClassesInPackage_collectsFromDirectoryAndSkipsMetadataClasses() throws Exception {
+    void findClassesInPackageCollectsFromDirectoryAndSkipsMetadataClasses() throws Exception {
         Path packageDir = tempDir.resolve("demo/pkg");
         Files.createDirectories(packageDir);
         Files.write(packageDir.resolve("Alpha.class"), new byte[0]);
@@ -43,7 +43,7 @@ class Fabric8RuntimeHintsBranchTest {
     }
 
     @Test
-    void registerTypeHint_handlesInterfaceAndMissingClassSafely() throws Exception {
+    void registerTypeHintHandlesInterfaceAndMissingClassSafely() throws Exception {
         RuntimeHints hints = new RuntimeHints();
         Method registerTypeHint = Fabric8RuntimeHints.Fabric8Hints.class
                 .getDeclaredMethod("registerTypeHint", RuntimeHints.class, ClassLoader.class, String.class);

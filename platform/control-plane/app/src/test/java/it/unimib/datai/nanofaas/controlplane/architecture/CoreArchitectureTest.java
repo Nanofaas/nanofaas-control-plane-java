@@ -72,26 +72,26 @@ class CoreArchitectureTest {
 
     // R1: the core must contain no cycles between its top-level packages.
     @ArchTest
-    static final ArchRule core_packages_are_free_of_cycles =
+    static final ArchRule CORE_PACKAGES_ARE_FREE_OF_CYCLES =
             slices().matching("..controlplane.(*)..").should().beFreeOfCycles();
 
     // R2: api is the entry point: classes outside api must not depend on api.
     @ArchTest
-    static final ArchRule api_is_the_only_entry_point =
+    static final ArchRule API_IS_THE_ONLY_ENTRY_POINT =
             noClasses()
                     .that().resideOutsideOfPackage("..controlplane.api..")
                     .should().dependOnClassesThat().resideInAPackage("..controlplane.api..")
                     .as("the api layer is the entry point: lower layers must not reach back into it");
 
     @ArchTest
-    static final ArchRule raw_json_does_not_depend_on_control_plane_orchestration =
+    static final ArchRule RAW_JSON_DOES_NOT_DEPEND_ON_CONTROL_PLANE_ORCHESTRATION =
             noClasses().that().resideInAPackage("..controlplane.json..")
                     .should().dependOnClassesThat().resideInAnyPackage(
                             "..controlplane.api..", "..controlplane.registry..",
                             "..controlplane.service..", "..nanofaas.execution..", "..nanofaas.scheduler..");
 
     @ArchTest
-    static final ArchRule catalog_codec_does_not_depend_on_storage_or_orchestration =
+    static final ArchRule CATALOG_CODEC_DOES_NOT_DEPEND_ON_STORAGE_OR_ORCHESTRATION =
             noClasses().that().resideInAPackage("..controlplane.registry.catalog..")
                     .should().dependOnClassesThat().resideInAnyPackage(
                             "java.nio.file..", "java.nio.channels..", "..controlplane.api..",
@@ -99,7 +99,7 @@ class CoreArchitectureTest {
 
     // R3: the core never depends on the modules (SPI optionality: the core works without them).
     @ArchTest
-    static final ArchRule core_does_not_depend_on_modules =
+    static final ArchRule CORE_DOES_NOT_DEPEND_ON_MODULES =
             noClasses()
                     .that().resideInAPackage("..controlplane..")
                     .should().dependOnClassesThat().resideInAPackage("..modules..")
@@ -107,7 +107,7 @@ class CoreArchitectureTest {
 
     // R4: the direction is api -> service -> dispatch: lower layers must not reach back into service.
     @ArchTest
-    static final ArchRule lower_layers_do_not_depend_on_service =
+    static final ArchRule LOWER_LAYERS_DO_NOT_DEPEND_ON_SERVICE =
             noClasses()
                     .that().resideInAnyPackage(
                             "..controlplane.dispatch..",
@@ -128,7 +128,7 @@ class CoreArchitectureTest {
      * one result an execution is allowed to have.</p>
      */
     @ArchTest
-    static final ArchRule only_the_execution_owner_publishes_a_terminal_state =
+    static final ArchRule ONLY_THE_EXECUTION_OWNER_PUBLISHES_A_TERMINAL_STATE =
             noClasses()
                     .that().resideOutsideOfPackage("..controlplane.execution..")
                     .should().callMethodWhere(
@@ -145,7 +145,7 @@ class CoreArchitectureTest {
     // R6: the app, core services and execution runtime share controlplane package names.
     // Check ownership by the origin of the class. Contract packages have their own owners (R7).
     @ArchTest
-    static final ArchRule controlplane_namespace_is_owned_by_core =
+    static final ArchRule CONTROLPLANE_NAMESPACE_IS_OWNED_BY_CORE =
             classes()
                     .that().resideInAPackage("it.unimib.datai.nanofaas.controlplane..")
                     .should(haveSourceIn("the control-plane app, core services or execution runtime",
@@ -163,7 +163,7 @@ class CoreArchitectureTest {
             SchedulingStrategy.class.getName(), SchedulingTicket.class.getName());
 
     @ArchTest
-    static void contract_namespaces_are_owned_by_their_artifact(JavaClasses classes) {
+    static void contractNamespacesAreOwnedByTheirArtifact(JavaClasses classes) {
         CONTRACT_NAMESPACES.forEach((namespace, marker) -> {
             URI owner = codeSourceOf(marker);
             classes()
@@ -230,7 +230,7 @@ class CoreArchitectureTest {
      *
      * <p>Whitelisted rather than blacklisted, and by package rather than by class: a whitelist
      * notices a dependency someone adds later, where a list of forbidden names only notices the
-     * ones that were already there. See {@link #scheduling_policy_dependencies()} for exactly what
+     * ones that were already there. See {@link #schedulingPolicyDependencies()} for exactly what
      * is allowed.
      *
      * <p>What this forbids in particular: the engine and its mutable store
@@ -240,9 +240,9 @@ class CoreArchitectureTest {
      * {@code StrategyRegistry}'s constructor.
      */
     @ArchTest
-    static final ArchRule scheduling_policies_depend_on_the_execution_runtime_api_alone =
-            classes().that(scheduling_policy_types())
-                    .should().onlyDependOnClassesThat(scheduling_policy_dependencies())
+    static final ArchRule SCHEDULING_POLICIES_DEPEND_ON_THE_EXECUTION_RUNTIME_API_ALONE =
+            classes().that(schedulingPolicyTypes())
+                    .should().onlyDependOnClassesThat(schedulingPolicyDependencies())
                     .as("a scheduling strategy depends on execution-runtime-api and the values it "
                             + "names, never on the runtime, a mutable store or Spring")
                     // A core-only profile selects no queue module, hence no strategy; the subjects
@@ -257,7 +257,7 @@ class CoreArchitectureTest {
      * a Spring configuration are all still refused), and it stays correct for a strategy added
      * later without anyone having to extend a package list.
      */
-    private static DescribedPredicate<JavaClass> scheduling_policy_dependencies() {
+    private static DescribedPredicate<JavaClass> schedulingPolicyDependencies() {
         return resideInAPackage("it.unimib.datai.nanofaas.executionruntimeapi..")
                 .or(resideInAPackage("java.."))
                 .or(resideInAPackage("javax.."))
@@ -267,7 +267,7 @@ class CoreArchitectureTest {
                         + "the JDK, and the indexes a policy builds");
     }
 
-    private static DescribedPredicate<JavaClass> scheduling_policy_types() {
+    private static DescribedPredicate<JavaClass> schedulingPolicyTypes() {
         return assignableTo("it.unimib.datai.nanofaas.executionruntimeapi.SchedulingStrategy")
                 .or(assignableTo("it.unimib.datai.nanofaas.executionruntimeapi.SchedulingIndex"))
                 // execution-runtime-api is where those contracts live; the rule is about the
@@ -285,7 +285,7 @@ class CoreArchitectureTest {
      * which is the reviewable step this guard is for.
      */
     @ArchTest
-    static void the_scheduling_policy_rule_has_exactly_the_subjects_the_profile_selected(JavaClasses classes) {
+    static void theSchedulingPolicyRuleHasExactlyTheSubjectsTheProfileSelected(JavaClasses classes) {
         String selected = System.getProperty("nanofaas.selectedControlPlaneModules");
         if (selected == null) {
             // Not a Gradle-profile run (an IDE run of the class alone): nothing to compare to.
@@ -300,7 +300,7 @@ class CoreArchitectureTest {
         }
 
         assertThat(classes.stream()
-                .filter(scheduling_policy_types())
+                .filter(schedulingPolicyTypes())
                 .map(JavaClass::getSimpleName)
                 .toList())
                 .as("the strategy rule's subjects for the selected profile [%s]", selected)

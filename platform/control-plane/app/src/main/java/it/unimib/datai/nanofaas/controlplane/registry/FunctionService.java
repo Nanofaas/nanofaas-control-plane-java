@@ -160,27 +160,13 @@ public class FunctionService {
             }
             RegisteredFunction updated = new RegisteredFunction(updatedSpec, existing.deploymentMetadata());
             boolean applicationPending = applicationState.isUpdatePending(existing);
-            if (updated.equals(existing) && !applicationPending) {
-                return Optional.of(existing);
-            }
             if (!updated.equals(existing)) {
                 registry.put(updated);
+            } else if (!applicationPending) {
+                return Optional.of(existing);
             }
             applicationState.markUpdate(updated);
-            // A managed backend derived its runtime tuning from the spec it was provisioned with;
-            // the container proxy's single-hop timeout and admission bound are exactly that. Without
-            // this the deployment keeps enforcing the original values while the caller believes the
-            // patched ones — a 30 s hop cut on a function the operator just gave 120 s.
-            managedDeploymentTarget(updated).ifPresent(target -> {
-                var provider = managedDeploymentCoordinator.requireProvider(target);
-                try {
-                    provider.updateSpec(updated.effectiveSpec());
-                    if (deploymentPatch || applicationPending) provider.awaitRollout(updatedSpec);
-                } catch (RuntimeException failure) {
-                    if (!deploymentPatch) throw failure;
-                    throw new FunctionApplicationPendingException(name, "retry the deployment PATCH");
-                }
-            });
+            updateDeployment(updated, deploymentPatch, applicationPending);
             // ponytail: no rollback on listener failure — the registration rollback path deletes the
             // function's queue, which is far worse than a listener missing one update. Listeners are
             // idempotent, so replaying the same PATCH converges.
@@ -191,6 +177,25 @@ public class FunctionService {
             log.info("Updated function {} (concurrency={}, timeoutMs={}, maxRetries={})",
                     singleLine(name), updatedSpec.concurrency(), updatedSpec.timeoutMs(), updatedSpec.maxRetries());
             return Optional.of(updated);
+        });
+    }
+
+    /**
+     * A managed backend derived its runtime tuning from the spec it was provisioned with; the
+     * container proxy's single-hop timeout and admission bound are exactly that. Without this the
+     * deployment keeps enforcing the original values while the caller believes the patched ones — a
+     * 30 s hop cut on a function the operator just gave 120 s.
+     */
+    private void updateDeployment(RegisteredFunction updated, boolean deploymentPatch, boolean applicationPending) {
+        managedDeploymentTarget(updated).ifPresent(target -> {
+            var provider = managedDeploymentCoordinator.requireProvider(target);
+            try {
+                provider.updateSpec(updated.effectiveSpec());
+                if (deploymentPatch || applicationPending) provider.awaitRollout(updated.spec());
+            } catch (RuntimeException failure) {
+                if (!deploymentPatch) throw failure;
+                throw new FunctionApplicationPendingException(updated.name(), "retry the deployment PATCH");
+            }
         });
     }
 

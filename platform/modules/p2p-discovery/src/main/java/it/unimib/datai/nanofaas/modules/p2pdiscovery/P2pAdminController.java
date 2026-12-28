@@ -21,6 +21,7 @@ import java.util.Map;
 @RequestMapping("/v1/admin/p2p")
 public class P2pAdminController {
     private static final String ERROR_KEY = "error";
+    private static final String STATE = "state";
 
     private final PeerTable table;
     private final P2pSettings settings;
@@ -37,22 +38,22 @@ public class P2pAdminController {
 
     @GetMapping("/state")
     public ResponseEntity<Map<String, String>> state() {
-        return ResponseEntity.ok(Map.of("state", service.state().name()));
+        return ResponseEntity.ok(Map.of(STATE, service.state().name()));
     }
 
     @PutMapping("/state")
     public Mono<ResponseEntity<Object>> putState(@RequestBody Map<String, Object> body) {
         P2pService.State target;
         try {
-            if (body.size() != 1 || !(body.get("state") instanceof String value)) {
+            if (body.size() != 1 || !(body.get(STATE) instanceof String value)) {
                 throw new IllegalArgumentException();
             }
             target = P2pService.State.valueOf(value);
             if (target == P2pService.State.DISABLED) throw new IllegalArgumentException();
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return Mono.just(ResponseEntity.badRequest().body(Map.of(ERROR_KEY, "state must be ACTIVE, ISOLATED or LEFT")));
         }
-        return Mono.fromCallable(() -> ResponseEntity.ok((Object) Map.of("state", service.setState(target).name())))
+        return Mono.fromCallable(() -> ResponseEntity.ok((Object) Map.of(STATE, service.setState(target).name())))
                 .subscribeOn(Schedulers.boundedElastic())
                 .onErrorResume(IllegalStateException.class, e -> Mono.just(ResponseEntity.status(409)
                         .body(Map.of(ERROR_KEY, e.getMessage()))));

@@ -52,7 +52,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void register_withSameName_onlyOneSucceeds() throws Exception {
+    void registerWithSameNameOnlyOneSucceeds() throws Exception {
         int numThreads = 10;
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch endLatch = new CountDownLatch(numThreads);
@@ -96,7 +96,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void register_withDifferentNames_allSucceed() throws Exception {
+    void registerWithDifferentNamesAllSucceed() throws Exception {
         int numThreads = 10;
         CountDownLatch startLatch = new CountDownLatch(1);
         CountDownLatch endLatch = new CountDownLatch(numThreads);
@@ -134,7 +134,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void register_existingFunction_returnsEmpty() {
+    void registerExistingFunctionReturnsEmpty() {
         FunctionSpec spec1 = new FunctionSpec(
                 "myFunc", "image1",
                 null, null, null, null, null, null, null, null, ExecutionMode.EXTERNAL, null, null, null
@@ -155,7 +155,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void registerAndRemove_sameName_areSerialized() throws Exception {
+    void registerAndRemoveSameNameAreSerialized() throws Exception {
         FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
@@ -208,7 +208,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void register_deploymentNotVisibleUntilProvisioningProducesFinalSpec() throws Exception {
+    void registerDeploymentNotVisibleUntilProvisioningProducesFinalSpec() throws Exception {
         FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
@@ -261,7 +261,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void remove_hidesFunctionWhileTeardownIsInProgress() throws Exception {
+    void removeHidesFunctionWhileTeardownIsInProgress() throws Exception {
         FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
@@ -316,7 +316,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void remove_persistsDeleteOnlyAfterTeardownCompletes() throws Exception {
+    void removePersistsDeleteOnlyAfterTeardownCompletes() throws Exception {
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         FunctionCatalog catalog = new FunctionCatalog(
                 RegistryFixtures.catalogProperties(tempDir.resolve("functions.json")),
@@ -379,7 +379,7 @@ class FunctionServiceConcurrencyTest {
     }
 
     @Test
-    void setReplicas_doesNotScaleFunctionWhileTeardownIsInProgress() throws Exception {
+    void setReplicasDoesNotScaleFunctionWhileTeardownIsInProgress() throws Exception {
         FunctionRegistry localRegistry = RegistryFixtures.registry();
         FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
         ManagedDeploymentProvider localProvider = provider();
@@ -446,7 +446,7 @@ class FunctionServiceConcurrencyTest {
                 null, null, null, ExecutionMode.EXTERNAL, null, null, null);
         FunctionRegistrationListener listener = new FunctionRegistrationListener() {
             @Override
-            public void onRegister(FunctionSpec spec) { }
+            public void onRegister(FunctionSpec spec) { /* not part of this test */ }
 
             @Override
             public void onRemove(String name) {

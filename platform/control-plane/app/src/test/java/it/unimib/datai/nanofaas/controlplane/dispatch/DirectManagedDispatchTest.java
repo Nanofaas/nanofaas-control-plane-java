@@ -161,7 +161,7 @@ class DirectManagedDispatchTest {
         final CountDownLatch closed = new CountDownLatch(1); boolean evidence; boolean admissible = true; long evidenceDelayMs;
         CompletionStage<Void> ready = CompletableFuture.completedFuture(null);
         Target(String endpoint) { this.endpoint = endpoint; }
-        public CompletionStage<Void> ready() { return ready; }
+        @Override public CompletionStage<Void> ready() { return ready; }
         public String endpointUrl() { return endpoint; }
         public String replicaId() { return "replica"; }
         public boolean markDispatched() { sent.incrementAndGet(); return admissible; }

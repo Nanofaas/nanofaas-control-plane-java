@@ -67,19 +67,19 @@ public record ContainerLocalProperties(
         }
         requireNanosecondRange("nanofaas.container-local.readiness-timeout", readinessTimeout);
         requireNanosecondRange("nanofaas.container-local.readiness-poll-interval", readinessPollInterval);
-        if (cpuset != null && cpuset.isBlank()) {
-            cpuset = null;
-        }
-        if (networkName != null && networkName.isBlank()) {
-            networkName = null;
-        }
+        cpuset = blankToNull(cpuset);
+        networkName = blankToNull(networkName);
         // Docker's own formats; also turns an old call that passed a callback URL here into a startup error.
         if (networkName != null && !networkName.matches("[a-zA-Z0-9][a-zA-Z0-9_.-]*")) {
             throw new IllegalArgumentException("nanofaas.container-local.network-name is not a Docker network name: " + networkName);
         }
-        if (cpuset != null && !cpuset.matches("[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*")) {
+        if (cpuset != null && !cpuset.matches("\\d+(-\\d+)?(,\\d+(-\\d+)?)*+")) {
             throw new IllegalArgumentException("nanofaas.container-local.cpuset must look like 0-3 or 0,2: " + cpuset);
         }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static void requireNanosecondRange(String property, Duration value) {

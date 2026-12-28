@@ -77,7 +77,7 @@ public final class WaitEstimator {
         }
         this.windowNanos = Math.clamp(nanos, 0, MAX_NANOS);
         this.bucketNanos = Math.max(1, Math.ceilDiv(windowNanos, BUCKETS));
-        this.divisorSeconds = Math.max(1.0, (double) window.toSeconds());
+        this.divisorSeconds = Math.max(1.0, window.toSeconds());
         this.perFunctionMinSamples = perFunctionMinSamples;
         this.maxFunctionStates = maxFunctionStates;
     }
@@ -229,9 +229,14 @@ public final class WaitEstimator {
     /** Time never goes backwards: an older reading counts as the latest one seen. */
     private long advance(Instant candidate) {
         long seconds = candidate.getEpochSecond();
-        long nanos = seconds >= MAX_NANOS / 1_000_000_000L ? MAX_NANOS
-                : seconds <= -MAX_NANOS / 1_000_000_000L ? -MAX_NANOS
-                : seconds * 1_000_000_000L + candidate.getNano();
+        long nanos;
+        if (seconds >= MAX_NANOS / 1_000_000_000L) {
+            nanos = MAX_NANOS;
+        } else if (seconds <= -MAX_NANOS / 1_000_000_000L) {
+            nanos = -MAX_NANOS;
+        } else {
+            nanos = seconds * 1_000_000_000L + candidate.getNano();
+        }
         long current = latestNanos.get();
         while (nanos > current) {
             if (latestNanos.compareAndSet(current, nanos)) {
@@ -265,11 +270,6 @@ public final class WaitEstimator {
     }
 
     /**
-     * {@value #SLOTS} slots cover the {@value #BUCKETS} + 1 buckets a window can overlap
-     * ({@code bucketNanos * BUCKETS >= window}). A slot packs the low 32 bits of its bucket
-     * number with that bucket's count.
-     */
-    /**
      * One bucket's dispatch count. An increment racing the slot's replacement lands on the
      * replaced bucket, which is at least {@value #SLOTS} buckets old and out of every window.
      */
@@ -283,12 +283,16 @@ public final class WaitEstimator {
         }
     }
 
+    /**
+     * {@value #SLOTS} slots cover the {@value #BUCKETS} + 1 buckets a window can overlap
+     * ({@code bucketNanos * BUCKETS >= window}).
+     */
     private static final class Ring {
         private final AtomicReferenceArray<Slot> slots = new AtomicReferenceArray<>(SLOTS);
         private final AtomicInteger phase = new AtomicInteger(LIVE);
 
         void add(long bucket) {
-            int index = (int) Math.floorMod(bucket, SLOTS);
+            int index = Math.floorMod(bucket, SLOTS);
             while (true) {
                 Slot current = slots.get(index);
                 if (current != null && current.bucket == bucket) {
@@ -318,7 +322,7 @@ public final class WaitEstimator {
         }
 
         private long countOf(long bucket) {
-            Slot slot = slots.get((int) Math.floorMod(bucket, SLOTS));
+            Slot slot = slots.get(Math.floorMod(bucket, SLOTS));
             return slot != null && slot.bucket == bucket ? slot.get() : 0;
         }
 

@@ -18,7 +18,7 @@ class FunctionResponseContractTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    void serialization_includesManagedDeploymentMetadata() throws Exception {
+    void serializationIncludesManagedDeploymentMetadata() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -56,7 +56,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void serialization_includesDegradationReasonWhenPresent() throws Exception {
+    void serializationIncludesDegradationReasonWhenPresent() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -92,7 +92,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void serialization_omitsBackendFieldsForExternalMode() throws Exception {
+    void serializationOmitsBackendFieldsForExternalMode() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -122,7 +122,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void serialization_prefersEffectiveEndpointFromDeploymentMetadata() throws Exception {
+    void serializationPrefersEffectiveEndpointFromDeploymentMetadata() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -159,7 +159,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void serialization_reportsTheObjectNamesTheBackendCreated() throws Exception {
+    void serializationReportsTheObjectNamesTheBackendCreated() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "word-stats",
                 "img:latest",
@@ -200,7 +200,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void serialization_omitsDeploymentObjectsWhenNothingWasProvisioned() throws Exception {
+    void serializationOmitsDeploymentObjectsWhenNothingWasProvisioned() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",
@@ -224,7 +224,7 @@ class FunctionResponseContractTest {
     }
 
     @Test
-    void listSerialization_usesConsistentShape() throws Exception {
+    void listSerializationUsesConsistentShape() throws Exception {
         FunctionSpec spec = new FunctionSpec(
                 "fn",
                 "img:latest",

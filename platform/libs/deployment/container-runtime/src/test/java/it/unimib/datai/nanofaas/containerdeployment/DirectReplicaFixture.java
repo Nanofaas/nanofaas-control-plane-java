@@ -62,9 +62,9 @@ final class DirectReplicaFixture implements AutoCloseable {
     }
     @Override public void close() { pool.close(); executor.shutdownNow(); executor.close(); }
     private record Response(int statusCode, String body, HttpHeaders headers, HttpRequest request) implements HttpResponse<String> {
-        public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
-        public Optional<SSLSession> sslSession() { return Optional.empty(); }
-        public URI uri() { return request.uri(); }
-        public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+        @Override public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
+        @Override public Optional<SSLSession> sslSession() { return Optional.empty(); }
+        @Override public URI uri() { return request.uri(); }
+        @Override public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
     }
 }

@@ -46,7 +46,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
-import java.util.function.LongSupplier;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;

@@ -1,6 +1,5 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
 import org.junit.jupiter.api.Test;
-import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 class ServiceProfileStoreTest {
     static byte[] fixture() throws Exception { try(var in=ServiceProfileStoreTest.class.getResourceAsStream("/oneshot/profile.json")) {return in.readAllBytes();} }
@@ -57,7 +56,9 @@ class ServiceProfileStoreTest {
 
     @Test void mismatchedContentHashCannotInstallAProfile() {
         var store=new ServiceProfileStore();
-        assertThatThrownBy(()->store.replace("p",0,"sha256:"+"a".repeat(64),"{}".getBytes(java.nio.charset.StandardCharsets.UTF_8))).isInstanceOf(IllegalArgumentException.class);
+        var otherHash = "sha256:"+"a".repeat(64);
+        var empty = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> store.replace("p",0,otherHash,empty)).isInstanceOf(IllegalArgumentException.class);
         assertThat(store.get("p")).isEmpty();
     }
 }

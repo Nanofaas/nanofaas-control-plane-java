@@ -20,7 +20,8 @@ class P2pSettingsTest {
             assertThat(s.sharing().images()).isEqualTo((mask & 2) != 0);
             assertThat(s.sharing().resources()).isEqualTo((mask & 4) != 0);
         }
-        assertThatThrownBy(() -> s.patch(Map.of("shareFunctions", false, "shareImages", "yes")))
+        var mixed = Map.<String, Object>of("shareFunctions", false, "shareImages", "yes");
+        assertThatThrownBy(() -> s.patch(mixed))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(s.sharing().functions()).isTrue();
         Map<String, Object> invalid = new HashMap<>();

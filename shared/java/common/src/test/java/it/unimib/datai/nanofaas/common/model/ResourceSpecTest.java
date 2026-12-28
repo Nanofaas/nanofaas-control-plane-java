@@ -54,24 +54,30 @@ class ResourceSpecTest {
         var declared = resources("0.25", 128, "1", 256);
         // Equal would turn the pod Guaranteed, a QoS change Kubernetes refuses on a running pod.
         for (String limit : new String[]{"0.25", "0.250", "0.1"}) {
-            assertThrows(IllegalArgumentException.class, () -> declared.withLimits(new ResourceQuantity(cpu(limit), null)), limit);
+            var limits = new ResourceQuantity(cpu(limit), null);
+            assertThrows(IllegalArgumentException.class, () -> declared.withLimits(limits), limit);
         }
     }
 
     @Test
     void aLimitThatWasNeverDeclaredCannotBeChanged() {
-        assertThrows(IllegalArgumentException.class, () -> new ResourceSpec(null, null).withLimits(new ResourceQuantity(cpu("1"), null)));
+        var undeclared = new ResourceSpec(null, null);
+        var limits = new ResourceQuantity(cpu("1"), null);
+        assertThrows(IllegalArgumentException.class, () -> undeclared.withLimits(limits));
+        var memoryOnly = new ResourceSpec(null, new ResourceQuantity(null, 256));
         assertThrows(IllegalArgumentException.class,
-                () -> new ResourceSpec(null, new ResourceQuantity(null, 256)).withLimits(new ResourceQuantity(cpu("1"), null)));
+                () -> memoryOnly.withLimits(limits));
     }
 
     @Test
     void aLimitObeysTheDeclaredQuantityConstraints() {
         var declared = resources("1", 128, "1", 256);
         for (String limit : new String[]{"0", "-1", "0.0001", "1000000000", "1e2147483647", "1e-2147483647"}) {
-            assertThrows(IllegalArgumentException.class, () -> declared.withLimits(new ResourceQuantity(cpu(limit), null)), limit);
+            var limits = new ResourceQuantity(cpu(limit), null);
+            assertThrows(IllegalArgumentException.class, () -> declared.withLimits(limits), limit);
         }
-        assertThrows(IllegalArgumentException.class, () -> declared.withLimits(new ResourceQuantity(null, null)));
+        var nothing = new ResourceQuantity(null, null);
+        assertThrows(IllegalArgumentException.class, () -> declared.withLimits(nothing));
         assertEquals(resources("1.5", 128, "1.5", 256), declared.withLimits(new ResourceQuantity(cpu("1.5000"), null)));
     }
 
@@ -81,20 +87,27 @@ class ResourceSpecTest {
         assertEquals(resources("1", 128, "2", 512), resources("1", 128, "2", 256).withLimits(memory(512)));
         assertEquals(resources("1", 128, "2", 192), resources("1", 128, "2", 256).withLimits(memory(192)));
         for (int limit : new int[]{128, 64, 0, -1}) {
+            var declared = resources("1", 128, "2", 256);
+            var limits = memory(limit);
             assertThrows(IllegalArgumentException.class,
-                    () -> resources("1", 128, "2", 256).withLimits(memory(limit)), "" + limit);
+                    () -> declared.withLimits(limits), "" + limit);
         }
-        assertThrows(IllegalArgumentException.class, () -> new ResourceSpec(null, null).withLimits(memory(256)));
+        var undeclared = new ResourceSpec(null, null);
+        var limits = memory(256);
+        assertThrows(IllegalArgumentException.class, () -> undeclared.withLimits(limits));
+        var cpuOnly = new ResourceSpec(null, new ResourceQuantity(cpu("1"), null));
         assertThrows(IllegalArgumentException.class,
-                () -> new ResourceSpec(null, new ResourceQuantity(cpu("1"), null)).withLimits(memory(256)));
+                () -> cpuOnly.withLimits(limits));
     }
 
     @Test
     void bothLimitsChangeTogetherOrNotAtAll() {
         var declared = resources("1", 128, "1", 256);
         assertEquals(resources("2", 128, "2", 512), declared.withLimits(new ResourceQuantity(cpu("2"), 512)));
-        assertThrows(IllegalArgumentException.class, () -> declared.withLimits(new ResourceQuantity(cpu("2"), 128)));
-        assertThrows(IllegalArgumentException.class, () -> declared.withLimits(new ResourceQuantity(cpu("0"), 512)));
+        var atTheRequest = new ResourceQuantity(cpu("2"), 128);
+        assertThrows(IllegalArgumentException.class, () -> declared.withLimits(atTheRequest));
+        var noCpu = new ResourceQuantity(cpu("0"), 512);
+        assertThrows(IllegalArgumentException.class, () -> declared.withLimits(noCpu));
     }
 
     @Test

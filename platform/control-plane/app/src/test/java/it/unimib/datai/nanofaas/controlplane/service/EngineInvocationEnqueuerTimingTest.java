@@ -15,7 +15,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import java.time.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 
 class EngineInvocationEnqueuerTimingTest {
     private final Instant now = Instant.parse("2026-09-24T12:00:00Z");

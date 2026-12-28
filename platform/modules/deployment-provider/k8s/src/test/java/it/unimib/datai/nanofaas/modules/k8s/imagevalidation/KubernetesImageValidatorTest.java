@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class KubernetesImageValidatorTest {
 
     @Test
-    void validate_deployment_usesCreateInsteadOfCreateOrReplace() {
+    void validateDeploymentUsesCreateInsteadOfCreateOrReplace() {
         K8sMocks mocks = mockK8s(runningPod(), null);
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
@@ -41,7 +41,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_deployment_createsAndDeletesValidationPodInNativeRuntime() {
+    void validateDeploymentCreatesAndDeletesValidationPodInNativeRuntime() {
         K8sMocks mocks = mockK8s(runningPod(), null);
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
@@ -81,7 +81,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_nonDeployment_skipsValidation() {
+    void validateNonDeploymentSkipsValidation() {
         @SuppressWarnings("unchecked")
         ObjectProvider<KubernetesClient> provider = mock(ObjectProvider.class);
 
@@ -113,7 +113,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_whenClientProviderFails_throwsRegistryUnavailable() {
+    void validateWhenClientProviderFailsThrowsRegistryUnavailable() {
         @SuppressWarnings("unchecked")
         ObjectProvider<KubernetesClient> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenThrow(new RuntimeException("k8s unavailable"));
@@ -131,7 +131,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_whenImageNotFound_mapsToImageNotFoundError() {
+    void validateWhenImageNotFoundMapsToImageNotFoundError() {
         Pod pullError = waitingPod("ErrImagePull", "manifest unknown");
         K8sMocks mocks = mockK8s(pullError, null);
 
@@ -148,7 +148,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_whenAuthError_mapsToAuthRequired() {
+    void validateWhenAuthErrorMapsToAuthRequired() {
         Pod pullError = waitingPod("ImagePullBackOff", "pull access denied for ghcr.io/private/fn");
         K8sMocks mocks = mockK8s(pullError, null);
 
@@ -165,7 +165,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_whenInvalidImageNameReason_mapsToNotFound() {
+    void validateWhenInvalidImageNameReasonMapsToNotFound() {
         Pod pullError = waitingPod("InvalidImageName", "invalid image reference");
         K8sMocks mocks = mockK8s(pullError, null);
 
@@ -182,7 +182,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_usesClientNamespaceWhenPropertyIsBlank() {
+    void validateUsesClientNamespaceWhenPropertyIsBlank() {
         K8sMocks mocks = mockK8s(runningPod(), "team-a");
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
@@ -196,7 +196,7 @@ class KubernetesImageValidatorTest {
     }
 
     @Test
-    void validate_usesDefaultNamespaceWhenNoNamespaceAvailable() {
+    void validateUsesDefaultNamespaceWhenNoNamespaceAvailable() {
         K8sMocks mocks = mockK8s(runningPod(), null);
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
@@ -211,7 +211,7 @@ class KubernetesImageValidatorTest {
 
     /** The validation pod pulls like the function Deployment will: images loaded into the node pass under IfNotPresent. */
     @Test
-    void validate_pullsWithTheConfiguredImagePullPolicy() {
+    void validatePullsWithTheConfiguredImagePullPolicy() {
         K8sMocks mocks = mockK8s(runningPod(), null);
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
@@ -228,7 +228,7 @@ class KubernetesImageValidatorTest {
 
     /** Under pullPolicy Never an absent image never becomes pullable: it is reported at once, not after the timeout. */
     @Test
-    void validate_whenImageIsAbsentUnderNeverPolicy_mapsToNotFound() {
+    void validateWhenImageIsAbsentUnderNeverPolicyMapsToNotFound() {
         Pod neverPull = waitingPod("ErrImageNeverPull",
                 "Container image \"nanofaas/missing:dev\" is not present with pull policy of Never");
         K8sMocks mocks = mockK8s(neverPull, null);
@@ -240,14 +240,15 @@ class KubernetesImageValidatorTest {
                 java.time.Duration.ofMillis(10)
         );
 
-        assertThatThrownBy(() -> validator.validate(deploymentSpec("fn", "nanofaas/missing:dev", null)))
+        var spec = deploymentSpec("fn", "nanofaas/missing:dev", null);
+        assertThatThrownBy(() -> validator.validate(spec))
                 .isInstanceOf(ImageValidationException.class)
                 .extracting(ex -> ((ImageValidationException) ex).errorCode())
                 .isEqualTo("IMAGE_NOT_FOUND");
     }
 
     @Test
-    void validate_trimsAndFiltersImagePullSecrets() {
+    void validateTrimsAndFiltersImagePullSecrets() {
         K8sMocks mocks = mockK8s(runningPod(), null);
 
         KubernetesImageValidator validator = new KubernetesImageValidator(
@@ -276,20 +277,22 @@ class KubernetesImageValidatorTest {
     @SuppressWarnings("unchecked")
     /** #319: a create the API rejected leaves the same-named Pod, which this validation never owned, alone. */
     @Test
-    void validate_rejectedCreateDeletesNothing() {
+    void validateRejectedCreateDeletesNothing() {
         K8sMocks mocks = mockK8s(runningPod(), null);
         when(mocks.podResource.create()).thenThrow(new io.fabric8.kubernetes.client.KubernetesClientException(
                 "pods already exists", 409, null));
         KubernetesImageValidator validator = new KubernetesImageValidator(mocks.provider, new KubernetesProperties("nanofaas"));
 
-        assertThatThrownBy(() -> validator.validate(deploymentSpec("fn", "ghcr.io/example/fn:v1", null)));
+        FunctionSpec spec = deploymentSpec("fn", "ghcr.io/example/fn:v1", null);
+        assertThatThrownBy(() -> validator.validate(spec))
+                .isInstanceOf(io.fabric8.kubernetes.client.KubernetesClientException.class).hasMessageContaining("pods already exists");
 
         verify(mocks.namedPod, never()).delete();
     }
 
     /** #319: cleanup removes the Pod the API created, identified by its UID, not a replacement with the same name. */
     @Test
-    void validate_cleanupSparesAReplacementWithTheSameName() {
+    void validateCleanupSparesAReplacementWithTheSameName() {
         Pod replacement = runningPod();
         replacement.getMetadata().setUid("someone-else");
         K8sMocks mocks = mockK8s(replacement, null);

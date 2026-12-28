@@ -26,6 +26,7 @@ class PartialDeprovisionContractTest {
         assertEquals(List.of(secondFailure), List.of(exception.getSuppressed()));
         assertEquals("fn", exception.functionName());
         assertEquals("containerd", exception.backendId());
-        assertThrows(UnsupportedOperationException.class, () -> exception.remainingResources().clear());
+        var reported = exception.remainingResources();
+        assertThrows(UnsupportedOperationException.class, reported::clear);
     }
 }

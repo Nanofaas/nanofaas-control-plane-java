@@ -37,7 +37,7 @@ class LogicalEpochStatusOverlapTest {
         final AtomicInteger active = new AtomicInteger();
         final List<Sinks.One<byte[]>> replies = new CopyOnWriteArrayList<>();
         PeerReceiver receiver;
-        public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint("b", "b-run", URI.create("http://b:8080"))); }
+        @Override public Optional<PeerEndpoint> localEndpoint() { return Optional.of(new PeerEndpoint("b", "b-run", URI.create("http://b:8080"))); }
         public List<PeerEndpoint> activeNeighbors() { return List.of(new PeerEndpoint("a", "a-run", URI.create("http://a:8080"))); }
         public PeerSubscription subscribe(String topic, PeerReceiver r) { receiver = r; return () -> {}; }
         public Mono<byte[]> request(String peer, String topic, byte[] payload, Duration timeout) {

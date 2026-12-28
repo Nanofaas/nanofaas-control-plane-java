@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DockerJavaRuntimeHintsTest {
 
     @Test
-    void registerHints_exposesDockerCreateRequestToJackson() {
+    void registerHintsExposesDockerCreateRequestToJackson() {
         RuntimeHints hints = new RuntimeHints();
 
         new DockerJavaRuntimeHints().registerHints(hints, getClass().getClassLoader());
@@ -36,7 +36,7 @@ class DockerJavaRuntimeHintsTest {
     }
 
     @Test
-    void registerHints_exposesTheContainerUpdateToJackson() {
+    void registerHintsExposesTheContainerUpdateToJackson() {
         RuntimeHints hints = new RuntimeHints();
 
         new DockerJavaRuntimeHints().registerHints(hints, getClass().getClassLoader());
@@ -54,7 +54,7 @@ class DockerJavaRuntimeHintsTest {
     }
 
     @Test
-    void registerHints_exposesImagePullResponseToJackson() {
+    void registerHintsExposesImagePullResponseToJackson() {
         RuntimeHints hints = new RuntimeHints();
 
         new DockerJavaRuntimeHints().registerHints(hints, getClass().getClassLoader());
@@ -76,7 +76,7 @@ class DockerJavaRuntimeHintsTest {
     }
 
     @Test
-    void registerHints_exposesContainerDiscoveryToJackson() {
+    void registerHintsExposesContainerDiscoveryToJackson() {
         RuntimeHints hints = new RuntimeHints();
 
         new DockerJavaRuntimeHints().registerHints(hints, getClass().getClassLoader());

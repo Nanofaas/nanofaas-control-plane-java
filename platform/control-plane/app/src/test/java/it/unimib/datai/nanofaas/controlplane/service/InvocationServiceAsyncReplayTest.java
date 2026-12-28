@@ -152,7 +152,7 @@ class InvocationServiceAsyncReplayTest {
     }
 
     @Test
-    void invokeAsync_replaysArchivedSuccess_withoutNpe() {
+    void invokeAsyncReplaysArchivedSuccessWithoutNpe() {
         ExecutionRecord settled = queueAndSettleSuccess("idem-success", "the-result");
         // The record is gone from the live store; only the outcome remains.
         assertThat(executionStore.getOrNull(settled.executionId())).isNull();
@@ -170,7 +170,7 @@ class InvocationServiceAsyncReplayTest {
     }
 
     @Test
-    void invokeAsync_replaysArchivedError_withoutNpe() {
+    void invokeAsyncReplaysArchivedErrorWithoutNpe() {
         ErrorInfo error = new ErrorInfo("BOOM", "it broke");
         ExecutionRecord settled = queueAndSettleError("idem-error", error);
         assertThat(executionStore.getOrNull(settled.executionId())).isNull();
@@ -185,7 +185,7 @@ class InvocationServiceAsyncReplayTest {
     }
 
     @Test
-    void invokeAsync_replaysArchivedTimeout_withoutNpe() {
+    void invokeAsyncReplaysArchivedTimeoutWithoutNpe() {
         ExecutionRecord settled = queueAndSettleTimeout("idem-timeout");
         assertThat(executionStore.getOrNull(settled.executionId())).isNull();
 
@@ -198,7 +198,7 @@ class InvocationServiceAsyncReplayTest {
     }
 
     @Test
-    void invokeAsync_replayOfArchivedOutcome_doesNotIncreaseAdmissionCounter() {
+    void invokeAsyncReplayOfArchivedOutcomeDoesNotIncreaseAdmissionCounter() {
         queueAndSettleSuccess("idem-admission", "ok");
 
         invocationService.invokeAsync(
@@ -211,7 +211,7 @@ class InvocationServiceAsyncReplayTest {
     }
 
     @Test
-    void invokeAsync_concurrentReplayRacingLiveToSettledTransition_doesNotDuplicateExecution() {
+    void invokeAsyncConcurrentReplayRacingLiveToSettledTransitionDoesNotDuplicateExecution() {
         // First arrival: claims the key and queues a live execution.
         InvocationResponse first = invocationService.invokeAsync(
                 "testFunc", new InvocationRequest("payload", null), "idem-race", null);
@@ -242,7 +242,7 @@ class InvocationServiceAsyncReplayTest {
     }
 
     @Test
-    void invokeAsync_replayOfEvictedOutcome_throwsOutcomeGoneInsteadOfReEnqueueing() {
+    void invokeAsyncReplayOfEvictedOutcomeThrowsOutcomeGoneInsteadOfReEnqueueing() {
         // One outcome slot: the second execution evicts the first outcome for capacity,
         // before its retention window ends. The key binding must still hold, so the
         // replay must NOT re-run the function.

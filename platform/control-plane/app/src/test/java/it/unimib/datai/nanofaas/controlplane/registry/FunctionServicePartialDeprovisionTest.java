@@ -45,7 +45,7 @@ class FunctionServicePartialDeprovisionTest {
     private final FunctionDefaults defaults = new FunctionDefaults(30000, 4, 100, 3);
 
     @Test
-    void partialDeprovision_holdsThePendingRemovalInsteadOfFakingARollback() {
+    void partialDeprovisionHoldsThePendingRemovalInsteadOfFakingARollback() {
         ManagedDeploymentProvider provider = provisioningProvider();
         FunctionRegistrationListener listener = mock(FunctionRegistrationListener.class);
         FunctionService service = service(provider, listener);
@@ -69,7 +69,7 @@ class FunctionServicePartialDeprovisionTest {
     }
 
     @Test
-    void pendingRemoval_refusesInvocationLookupsAndChanges() {
+    void pendingRemovalRefusesInvocationLookupsAndChanges() {
         ManagedDeploymentProvider provider = provisioningProvider();
         FunctionService service = service(provider);
         service.register(deploymentSpec("fn"));

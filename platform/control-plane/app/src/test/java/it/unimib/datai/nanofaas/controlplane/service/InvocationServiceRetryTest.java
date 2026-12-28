@@ -110,7 +110,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void completeExecution_withRetry_doesNotCompleteTheFuture() {
+    void completeExecutionWithRetryDoesNotCompleteTheFuture() {
         // Create an execution
         InvocationResponse response = invocationService.invokeAsync(
                 "testFunc",
@@ -143,7 +143,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void completeExecution_afterMaxRetries_completesTheFuture() {
+    void completeExecutionAfterMaxRetriesCompletesTheFuture() {
         // Create an execution
         InvocationResponse response = invocationService.invokeAsync(
                 "testFunc",
@@ -195,7 +195,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void completeExecution_withSuccess_completesImmediately() {
+    void completeExecutionWithSuccessCompletesImmediately() {
         // Create an execution
         InvocationResponse response = invocationService.invokeAsync(
                 "testFunc",
@@ -220,7 +220,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void retry_preservesExecutionId() {
+    void retryPreservesExecutionId() {
         // Create an execution
         InvocationResponse response = invocationService.invokeAsync(
                 "testFunc",
@@ -244,7 +244,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void retry_clearsIdempotencyKey() {
+    void retryClearsIdempotencyKey() {
         // Create an execution with idempotency key
         InvocationResponse response = invocationService.invokeAsync(
                 "testFunc",
@@ -269,7 +269,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void invokeAsync_whenEnqueuerDisabled_throwsAsyncQueueUnavailableException() {
+    void invokeAsyncWhenEnqueuerDisabledThrowsAsyncQueueUnavailableException() {
         when(enqueuer.supportsAsync()).thenReturn(false);
         org.mockito.Mockito.lenient().when(enqueuer.queueStrategy()).thenReturn(InvocationEnqueuer.QueueStrategy.DIRECT);
 
@@ -284,7 +284,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void invokeAsync_whenQueueUnavailable_doesNotLeakExecutionOrIdempotencyEntry() {
+    void invokeAsyncWhenQueueUnavailableDoesNotLeakExecutionOrIdempotencyEntry() {
         when(enqueuer.supportsAsync()).thenReturn(false, true, true);
         when(enqueuer.enqueue(any())).thenReturn(true);
 
@@ -315,7 +315,7 @@ class InvocationServiceRetryTest {
     }
 
     @Test
-    void invokeAsync_existingExecution_returnsQueuedWithoutReenqueue() {
+    void invokeAsyncExistingExecutionReturnsQueuedWithoutReenqueue() {
         InvocationResponse first = invocationService.invokeAsync(
                 "testFunc",
                 new InvocationRequest("payload", null),

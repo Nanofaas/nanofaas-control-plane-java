@@ -51,7 +51,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void a_filling_queue_raises_the_limit_whatever_the_latency_arithmetic_prefers() {
+    void aFillingQueueRaisesTheLimitWhateverTheLatencyArithmeticPrefers() {
         // The failure this controller was rewritten for. The limit is also the admission window —
         // a function holds limit + queueSize and refuses the rest — so a controller that sizes it
         // from throughput alone sheds traffic. Refusing is worse than being slow, and the ordering
@@ -66,7 +66,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void a_quiet_queue_gets_only_what_the_load_needs() {
+    void aQuietQueueGetsOnlyWhatTheLoadNeeds() {
         // The other half of the same decision: with the buffer doing its job there is no reason to
         // hold concurrency the load is not asking for.
         FunctionSpec fn = spec("fn", 16, sojournControl(50, 1, 8));
@@ -78,7 +78,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void the_limit_follows_littles_law_on_the_load_it_expects() {
+    void theLimitFollowsLittlesLawOnTheLoadItExpects() {
         // 1000 requests per second at 4ms each needs about four in flight to sustain, and that is
         // arithmetic rather than a preference.
         FunctionSpec fn = spec("fn", 32, sojournControl(1_000, 1, 32));
@@ -90,7 +90,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void a_falling_load_is_not_credited_to_the_controller() {
+    void aFallingLoadIsNotCreditedToTheController() {
         // What sank the previous design: it read a trough as proof that its own last move helped,
         // shrank further, and was still small when the load returned. Nothing here compares two
         // intervals, so a quiet spell lowers the limit only as far as the quiet itself justifies,
@@ -106,7 +106,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void a_broken_promise_drains_the_backlog_harder() {
+    void aBrokenPromiseDrainsTheBacklogHarder() {
         // The wait is the only part of the caller's latency a concurrency limit can shorten, so
         // being outside the promise shortens the horizon the backlog is allowed to take.
         FunctionSpec relaxed = spec("relaxed", 32, sojournControl(1_000, 1, 32));
@@ -124,7 +124,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void an_interval_that_completed_nothing_still_honours_the_admission_guard() {
+    void anIntervalThatCompletedNothingStillHonoursTheAdmissionGuard() {
         // No completions means no service time and no model, but a full queue is still a full
         // queue, and it is exactly the moment when refusing traffic is closest.
         FunctionSpec fn = spec("fn", 16, sojournControl(50, 1, 8));
@@ -136,7 +136,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void it_never_leaves_the_window_it_was_given() {
+    void itNeverLeavesTheWindowItWasGiven() {
         FunctionSpec fn = spec("fn", 16, sojournControl(10, 3, 5));
         List<Integer> limits = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
@@ -147,7 +147,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void the_ceiling_is_the_configured_concurrency_when_no_maximum_is_set() {
+    void theCeilingIsTheConfiguredConcurrencyWhenNoMaximumIsSet() {
         FunctionSpec fn = spec("fn", 2, sojournControl(10, 1, null));
         List<Integer> limits = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
@@ -158,7 +158,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void it_publishes_the_mode_so_the_limit_can_be_attributed() {
+    void itPublishesTheModeSoTheLimitCanBeAttributed() {
         FunctionSpec fn = spec("fn", 16, sojournControl(50, 1, 8));
 
         tick(fn, 4, 10, 100, 2.0, 20);
@@ -170,7 +170,7 @@ class SojournConcurrencyControllerTest {
     }
 
     @Test
-    void a_removed_function_leaves_no_forecast_behind() {
+    void aRemovedFunctionLeavesNoForecastBehind() {
         FunctionSpec fn = spec("fn", 16, sojournControl(50, 1, 8));
         tick(fn, 4, 10, 4_000, 3.0, 30);
         tick(fn, 4, 10, 4_000, 3.0, 30);
@@ -205,7 +205,7 @@ class SojournConcurrencyControllerTest {
 
     /** #297: a floor above the configured concurrency (and the ceiling) is bounded instead of throwing. */
     @Test
-    void a_floor_above_the_configured_concurrency_is_bounded_by_it() {
+    void aFloorAboveTheConfiguredConcurrencyIsBoundedByIt() {
         FunctionSpec fn = spec("fn", 4, sojournControl(50, 10, 6));
 
         int limit = tick(fn, 1, 0, 10, 1.0, 5);

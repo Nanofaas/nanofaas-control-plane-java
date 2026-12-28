@@ -14,7 +14,6 @@ import io.fabric8.mockwebserver.http.WebSocket;
 import io.fabric8.mockwebserver.http.WebSocketListener;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -50,7 +49,7 @@ class EndpointSliceWatcherRecoveryTest {
                         @Override
                         public void onOpen(WebSocket webSocket, Response response) {
                             Thread.ofVirtual().start(() -> {
-                                try { Thread.sleep(500); } catch (InterruptedException ignored) { return; }
+                                try { Thread.sleep(500); } catch (InterruptedException _) { return; }
                                 webSocket.close(1000, "rotate");
                             });
                         }

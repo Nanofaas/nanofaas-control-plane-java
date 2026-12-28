@@ -6,13 +6,14 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** Goes through the real annotation wiring (path variables, bodies), which direct method calls skip. */
 class P2pAdminControllerHttpTest {
     private final P2pSettings settings = new P2pSettings(null, null);
     private final PeerTable table = new PeerTable(settings::effective);
     private final WebTestClient http = WebTestClient
-            .bindToController(new P2pAdminController(table, settings, org.mockito.Mockito.mock(P2pService.class)))
+            .bindToController(new P2pAdminController(table, settings, mock(P2pService.class)))
             .configureClient().baseUrl("/v1/admin/p2p").build();
 
     @Test

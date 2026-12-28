@@ -59,7 +59,7 @@ class OffloadHeaderLossE2eTest {
     private static String cloudUrl;
     private static String edgeUrl;
 
-    private static final HttpClient http = HttpClient.newBuilder()
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
@@ -229,7 +229,7 @@ class OffloadHeaderLossE2eTest {
 
     private static HttpResponse<String> send(HttpRequest request) throws IOException {
         try {
-            return http.send(request, HttpResponse.BodyHandlers.ofString());
+            return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IOException(ex);

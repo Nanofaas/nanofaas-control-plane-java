@@ -8,6 +8,7 @@ import io.fabric8.kubernetes.client.informers.SharedIndexInformer;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 
@@ -62,16 +63,19 @@ final class EndpointSliceWatcher implements AutoCloseable {
         if (current == null) return List.of();
         var backends = new TreeSet<String>();
         for (EndpointSlice slice : current.getStore().list()) {
-            if (!serviceName.equals(serviceOf(slice)) || slice.getEndpoints() == null) continue;
-            boolean ipv6 = "IPv6".equals(slice.getAddressType());
-            for (Endpoint endpoint : slice.getEndpoints()) {
-                if (!admissible(endpoint) || endpoint.getAddresses() == null) continue;
-                for (String address : endpoint.getAddresses()) {
-                    backends.add("http://" + (ipv6 ? "[" + address + "]" : address) + ":" + FUNCTION_PORT);
-                }
-            }
+            if (serviceName.equals(serviceOf(slice)) && slice.getEndpoints() != null) addReady(slice, backends);
         }
         return List.copyOf(backends);
+    }
+
+    private static void addReady(EndpointSlice slice, Set<String> backends) {
+        boolean ipv6 = "IPv6".equals(slice.getAddressType());
+        for (Endpoint endpoint : slice.getEndpoints()) {
+            if (!admissible(endpoint) || endpoint.getAddresses() == null) continue;
+            for (String address : endpoint.getAddresses()) {
+                backends.add("http://" + (ipv6 ? "[" + address + "]" : address) + ":" + FUNCTION_PORT);
+            }
+        }
     }
 
     @Override

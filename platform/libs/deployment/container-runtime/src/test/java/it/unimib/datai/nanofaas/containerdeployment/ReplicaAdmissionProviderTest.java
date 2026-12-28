@@ -93,9 +93,9 @@ class ReplicaAdmissionProviderTest {
     private static final class SlotProxy implements ManagedReplicaSet {
         final ReplicaSlots slots = new ReplicaSlots();
         @Override public void updateBackends(List<String> urls) { slots.update(urls.stream().collect(Collectors.toMap(url -> url, url -> "inc:" + url))); }
-        @Override public void enablePhysicalSlots() { }
+        @Override public void enablePhysicalSlots() { /* always on here */ }
         @Override public ReplicaSlots.QuiesceToken beginQuiesce() { return slots.beginQuiesce(); }
         @Override public boolean resumeRetained(ReplicaSlots.QuiesceToken token, String epoch) { return slots.resumeRetained(token, epoch); }
-        @Override public void close() { }
+        @Override public void close() { /* holds no resource */ }
     }
 }

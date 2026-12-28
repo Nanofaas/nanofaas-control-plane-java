@@ -199,7 +199,8 @@ public final class PeerCluster implements AutoCloseable {
     @Override
     public void close() {
         Cluster c = cluster.getAndSet(null);
-        try {
+        // Closed in reverse order, whatever fails: a later failure is added to the first one.
+        try (Release _ = () -> transport.set(null); Release _ = this::stopServerLoops) {
             if (c != null) {
                 c.shutdown();
                 c.onShutdown().block(Duration.ofSeconds(5));
@@ -207,16 +208,22 @@ public final class PeerCluster implements AutoCloseable {
                 Transport tr = transport.get();
                 if (tr != null && !tr.isStopped()) tr.stop().block(Duration.ofSeconds(5));
             }
-        } finally {
-            EventLoopGroup loops = serverLoops.getAndSet(null);
-            if (loops != null) {
-                // Also covers a bind that failed before scalecube could install its stop subscription.
-                loops.shutdownGracefully();
-                if (!loops.terminationFuture().awaitUninterruptibly(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                    throw new IllegalStateException("p2p transport loops did not terminate");
-                }
+        }
+    }
+
+    private interface Release extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    private void stopServerLoops() {
+        EventLoopGroup loops = serverLoops.getAndSet(null);
+        if (loops != null) {
+            // Also covers a bind that failed before scalecube could install its stop subscription.
+            loops.shutdownGracefully();
+            if (!loops.terminationFuture().awaitUninterruptibly(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                throw new IllegalStateException("p2p transport loops did not terminate");
             }
-            transport.set(null);
         }
     }
 

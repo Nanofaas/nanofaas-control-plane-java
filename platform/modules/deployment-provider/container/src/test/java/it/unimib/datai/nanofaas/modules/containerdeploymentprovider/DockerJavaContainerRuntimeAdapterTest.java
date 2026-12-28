@@ -30,6 +30,10 @@ import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class DockerJavaContainerRuntimeAdapterTest {
 
@@ -42,10 +46,10 @@ class DockerJavaContainerRuntimeAdapterTest {
         when(client.createContainerCmd("img")).thenReturn(create);
         when(create.exec()).thenThrow(new com.github.dockerjava.api.exception.ConflictException("name occupied"));
         var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer(
-                new ContainerInstanceSpec("foreign-r1", "img", List.of(), Map.of(), null, Map.of())))
+        var foreign = new ContainerInstanceSpec("foreign-r1", "img", List.of(), Map.of(), null, Map.of());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer( foreign))
                 .isInstanceOf(RuntimeException.class);
-        verify(client, org.mockito.Mockito.never()).removeContainerCmd(org.mockito.ArgumentMatchers.anyString());
+        verify(client, never()).removeContainerCmd(anyString());
     }
 
     @Test void immutableLocalImageUsesExactInspectionWithoutRegistryPull() {
@@ -55,14 +59,14 @@ class DockerJavaContainerRuntimeAdapterTest {
         String id="sha256:"+"a".repeat(64);
         when(client.inspectImageCmd(id)).thenReturn(inspect);when(inspect.exec()).thenReturn(image);when(image.getId()).thenReturn(id);
         var adapter=new DockerJavaContainerRuntimeAdapter(client,null,null,"127.0.0.1",()->18080);
-        adapter.pullImage(id);verify(client,org.mockito.Mockito.never()).pullImageCmd(org.mockito.ArgumentMatchers.anyString());
+        adapter.pullImage(id);verify(client,never()).pullImageCmd(anyString());
         when(image.getId()).thenReturn("sha256:"+"b".repeat(64));
         org.assertj.core.api.Assertions.assertThatThrownBy(()->adapter.pullImage(id)).isInstanceOf(IllegalStateException.class);
-        verify(client,org.mockito.Mockito.never()).pullImageCmd(org.mockito.ArgumentMatchers.anyString());
+        verify(client,never()).pullImageCmd(anyString());
     }
 
     @Test
-    void updateResources_changesCpuMemoryAndSwapOfARunningContainerAtOnce() {
+    void updateResourcesChangesCpuMemoryAndSwapOfARunningContainerAtOnce() {
         var both = new ResourceSpec(
                 new ResourceQuantity(new BigDecimal("0.25"), 256), new ResourceQuantity(new BigDecimal("1.5"), 512));
         for (boolean strict : new boolean[]{false, true}) {
@@ -81,12 +85,12 @@ class DockerJavaContainerRuntimeAdapterTest {
             verify(update).withMemorySwap(strict ? 512L << 20 : 1024L << 20);
             verify(update).exec();
             verify(update).close();
-            org.mockito.Mockito.verifyNoMoreInteractions(update);
+            verifyNoMoreInteractions(update);
         }
     }
 
     @Test
-    void updateResources_leavesALimitThatIsNotDeclaredAlone() {
+    void updateResourcesLeavesALimitThatIsNotDeclaredAlone() {
         var client = mock(DockerClient.class);
         var update = mock(com.github.dockerjava.api.command.UpdateContainerCmd.class, RETURNS_SELF);
         when(client.updateContainerCmd("nanofaas-echo-r1")).thenReturn(update);
@@ -98,13 +102,13 @@ class DockerJavaContainerRuntimeAdapterTest {
         verify(update).withNanoCPUs(1_000_000_000L);
         verify(update).withMemory(512L << 20);
         verify(update).withMemorySwap(1024L << 20);
-        verify(update, org.mockito.Mockito.times(2)).exec();
-        verify(update, org.mockito.Mockito.times(2)).close();
-        org.mockito.Mockito.verifyNoMoreInteractions(update);
+        verify(update, times(2)).exec();
+        verify(update, times(2)).close();
+        verifyNoMoreInteractions(update);
     }
 
     @Test
-    void memoryUsageAndLimit_areWhatTheDaemonCountsAndNeverAGuess() {
+    void memoryUsageAndLimitAreWhatTheDaemonCountsAndNeverAGuess() {
         var http = mock(com.github.dockerjava.transport.DockerHttpClient.class);
         var response = mock(com.github.dockerjava.transport.DockerHttpClient.Response.class);
         var request = ArgumentCaptor.forClass(com.github.dockerjava.transport.DockerHttpClient.Request.class);
@@ -134,7 +138,7 @@ class DockerJavaContainerRuntimeAdapterTest {
         when(response.getBody()).thenReturn(body("{\"message\":\"No such container: x\"}"));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-r1"))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("No such container");
-        verify(response, org.mockito.Mockito.times(6)).close();
+        verify(response, times(6)).close();
     }
 
     private static java.io.InputStream body(String json) {
@@ -142,7 +146,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void cpuCeiling_isTheDaemonsCpuCountWhenItAnswers() {
+    void cpuCeilingIsTheDaemonsCpuCountWhenItAnswers() {
         var client = mock(DockerClient.class);
         var command = mock(com.github.dockerjava.api.command.InfoCmd.class);
         var info = mock(com.github.dockerjava.api.model.Info.class);
@@ -156,7 +160,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void isAvailable_returnsTrueWhenDockerPingSucceeds() {
+    void isAvailableReturnsTrueWhenDockerPingSucceeds() {
         DockerClient client = mock(DockerClient.class);
         PingCmd ping = mock(PingCmd.class);
         when(client.pingCmd()).thenReturn(ping);
@@ -168,7 +172,7 @@ class DockerJavaContainerRuntimeAdapterTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void runContainer_createsAndStartsDockerContainer() {
+    void runContainerCreatesAndStartsDockerContainer() {
         DockerClient client = mock(DockerClient.class);
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, RETURNS_SELF);
         CreateContainerCmd create = mock(CreateContainerCmd.class, RETURNS_SELF);
@@ -195,7 +199,7 @@ class DockerJavaContainerRuntimeAdapterTest {
 
         ArgumentCaptor<List<String>> env = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<HostConfig> hostConfig = ArgumentCaptor.forClass(HostConfig.class);
-        verify(client, org.mockito.Mockito.never()).removeContainerCmd(org.mockito.ArgumentMatchers.anyString());
+        verify(client, never()).removeContainerCmd(anyString());
         verify(create).withName("nanofaas-echo-r1");
         verify(create).withEnv(env.capture());
         verify(create).withCmd(List.of("java", "-jar", "app.jar"));
@@ -218,7 +222,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void runContainer_onDockerNetworkDoesNotPublishAHostPort() {
+    void runContainerOnDockerNetworkDoesNotPublishAHostPort() {
         DockerClient client = mock(DockerClient.class);
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, RETURNS_SELF);
         CreateContainerCmd create = mock(CreateContainerCmd.class, RETURNS_SELF);
@@ -251,7 +255,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void removeContainer_ignoresAnAlreadyAbsentContainer() {
+    void removeContainerIgnoresAnAlreadyAbsentContainer() {
         DockerClient client = mock(DockerClient.class);
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, RETURNS_SELF);
         when(client.removeContainerCmd("missing")).thenReturn(remove);
@@ -264,7 +268,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void runContainer_passesOwnershipLabelsToDocker() {
+    void runContainerPassesOwnershipLabelsToDocker() {
         DockerClient client = mock(DockerClient.class);
         RemoveContainerCmd remove = mock(RemoveContainerCmd.class, RETURNS_SELF);
         CreateContainerCmd create = mock(CreateContainerCmd.class, RETURNS_SELF);
@@ -296,7 +300,7 @@ class DockerJavaContainerRuntimeAdapterTest {
     }
 
     @Test
-    void listManagedContainers_returnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
+    void listManagedContainersReturnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
         DockerClient client = mock(DockerClient.class);
         ListContainersCmd list = mock(ListContainersCmd.class, RETURNS_SELF);
         when(client.listContainersCmd()).thenReturn(list);

@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 class OneShotTimingQualificationTest {
     static final class Fixture implements AutoCloseable {
         final OneShotConfigurationStore store=new OneShotConfigurationStore();
@@ -36,7 +35,8 @@ class OneShotTimingQualificationTest {
             when(actuator.ownedFunctions()).thenReturn(Set.of());
             when(coordinator.prepare(anyLong(),any(),any())).thenAnswer(inv->Mono.just(new EpochOutcome(inv.getArgument(0),EpochOutcome.Status.FIXED_ROUNDS_COMPLETED,null,10,5,1,"ok")));
             when(actuator.prepare(any(),any(),any())).thenReturn(Mono.just(activation(PlanActivation.Status.PREPARED)));
-            operations=new OneShotOperations(store,profiles,inputs,coordinator,actuator,events,peers,meters,true,clock);
+            operations=new OneShotOperations(store,profiles,inputs,coordinator,actuator,events,peers,meters,
+                    new EpochClock(clock::instant,()->true),true);
             operations.configure(0,config);operations.start();
         }
         void sample(long epoch) {
@@ -118,8 +118,10 @@ class OneShotTimingQualificationTest {
     @Test void outOfRangeWindowAndEpochFailExplicitly() {
         var base=OneShotConfigurationTest.config();
         var s=grid(base,Instant.MAX.minusSeconds(100),base.period(),true);
-        assertThatThrownBy(()->OneShotOperations.nextWindow(s,Instant.MAX.minusSeconds(1))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
-        assertThatThrownBy(()->OneShotOperations.nextWindow(s,s.anchor().minusSeconds(20))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
+        var last = Instant.MAX.minusSeconds(1);
+        assertThatThrownBy(() -> OneShotOperations.nextWindow(s,last)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
+        var early = s.anchor().minusSeconds(20);
+        assertThatThrownBy(() -> OneShotOperations.nextWindow(s,early)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
         var tiny=new OneShotSettings(base.schemaVersion(),base.profileId(),base.environmentFingerprint(),base.purpose(),base.allowSynthetic(),base.cloudUri(),base.memoryCapacityMiB(),base.flowQuantum(),Duration.ofNanos(3),Duration.ofNanos(2),true,Instant.MIN,Duration.ofNanos(1),base.maxOperationalFraction(),base.burst(),base.functions(),base.negotiation(),base.maxSolverStates(),base.maxSolverBytes());
         assertThatThrownBy(()->OneShotOperations.nextWindow(tiny,Instant.EPOCH)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("time range");
     }
@@ -132,7 +134,8 @@ class OneShotTimingQualificationTest {
             clock.now=Instant.EPOCH.plusSeconds(280); f.operations.tick();
             f.operations.stop(); f.operations.start();
             f.operations.configure(2,grid(s,s.anchor(),s.period(),false));
-            assertThatThrownBy(()->f.operations.configure(3,grid(s,s.anchor().plusSeconds(1),s.period(),false)))
+            var moved = grid(s,s.anchor().plusSeconds(1),s.period(),false);
+            assertThatThrownBy(() -> f.operations.configure(3,moved))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(f.store.snapshot().orElseThrow().revision()).isEqualTo(3);
             assertThat(f.operations.configure(3,s).revision()).isEqualTo(4);
@@ -235,13 +238,13 @@ class OneShotTimingQualificationTest {
                 try {
                     assertThat(entered.await(2,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
                     f.operations.stop();if(restart) f.operations.start();
-                    assertThat(f.operations.status().get("busy")).isEqualTo(true);
+                    assertThat(f.operations.status()).containsEntry("busy", true);
                 } finally { release.countDown(); }
                 tick.get(2,java.util.concurrent.TimeUnit.SECONDS);
                 verify(f.coordinator,never()).prepare(anyLong(),any(),any());
                 verify(f.actuator,never()).prepare(any(),any());
                 verify(f.inputs).unpin(1);
-                assertThat(f.operations.status().get("busy")).isEqualTo(false);
+                assertThat(f.operations.status()).containsEntry("busy", false);
                 if(restart) {
                     clock.now=Instant.EPOCH.plusSeconds(580);f.operations.tick();
                     verify(f.coordinator).prepare(2,Instant.EPOCH.plusSeconds(600),Instant.EPOCH.plusSeconds(900));
@@ -257,12 +260,12 @@ class OneShotTimingQualificationTest {
             when(f.coordinator.prepare(anyLong(),any(),any())).thenReturn(Mono.<EpochOutcome>never().doOnCancel(()->cancelled.set(true)));
             clearInvocations(f.inputs,f.actuator);
             clock.now=Instant.EPOCH.plusSeconds(280);f.operations.tick();
-            assertThat(f.operations.status().get("busy")).isEqualTo(true);
+            assertThat(f.operations.status()).containsEntry("busy", true);
             f.operations.stop();
             assertThat(cancelled).isTrue();
             verify(f.inputs).unpin(1);
             verify(f.actuator,never()).prepare(any(),any());
-            assertThat(f.operations.status().get("busy")).isEqualTo(false);
+            assertThat(f.operations.status()).containsEntry("busy", false);
         }
     }
     @Test void frozenGridReturnsHttp409WithoutConsumingRevision() throws Exception {
@@ -293,7 +296,7 @@ class OneShotTimingQualificationTest {
             var update=executor.submit(()->{
                 barrier.await();
                 try { f.operations.configure(2,changed);return true; }
-                catch(IllegalStateException conflict) { return false; }
+                catch(IllegalStateException _) { return false; }
             });
             var tick=executor.submit(()->{barrier.await();f.operations.tick();return true;});
             boolean accepted=update.get(2,java.util.concurrent.TimeUnit.SECONDS);
@@ -366,7 +369,8 @@ class OneShotTimingQualificationTest {
             f.sample(19);
             when(f.coordinator.prepare(anyLong(),any(),any())).thenReturn(Mono.just(new EpochOutcome(20,EpochOutcome.Status.DEADLINE,null,10,5,1,"deadline")));
             f.sample(20);
-            assertThatThrownBy(()->f.operations.configure(1,scheduled(f.config,f.config.negotiation(),f.config.maxSolverStates(),f.config.maxSolverBytes(),f.config.preparationBudget()))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("20 complete");
+            var automatic = scheduled(f.config,f.config.negotiation(),f.config.maxSolverStates(),f.config.maxSolverBytes(),f.config.preparationBudget());
+            assertThatThrownBy(() -> f.operations.configure(1,automatic)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("20 complete");
         }
     }
     @Test void solverAndNegotiationPolicyChangesRequireFreshQualification() {
@@ -386,10 +390,11 @@ class OneShotTimingQualificationTest {
         try(var f=new Fixture()) {
             f.qualify();var s=f.config;
             when(f.peers.activeNeighbors()).thenReturn(List.of(new PeerEndpoint("other","new-inc",URI.create("http://other:8080"))));
-            assertThatThrownBy(()->f.operations.configure(1,scheduled(s,s.negotiation(),s.maxSolverStates(),s.maxSolverBytes(),s.preparationBudget()))).isInstanceOf(IllegalArgumentException.class);
+            var automatic = scheduled(s,s.negotiation(),s.maxSolverStates(),s.maxSolverBytes(),s.preparationBudget());
+            assertThatThrownBy(() -> f.operations.configure(1,automatic)).isInstanceOf(IllegalArgumentException.class);
             when(f.peers.activeNeighbors()).thenReturn(List.of());
             when(f.profiles.compatible(any())).thenReturn(new ServiceProfileStore.Stored(2,"changed",null,1));
-            assertThatThrownBy(()->f.operations.configure(1,scheduled(s,s.negotiation(),s.maxSolverStates(),s.maxSolverBytes(),s.preparationBudget()))).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> f.operations.configure(1,automatic)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

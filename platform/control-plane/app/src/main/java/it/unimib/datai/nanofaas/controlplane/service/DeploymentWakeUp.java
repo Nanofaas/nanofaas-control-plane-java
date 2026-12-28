@@ -186,7 +186,7 @@ final class DeploymentWakeUp {
             if (!canContinue()) return;
             if (isReady(status)) result.complete(null);
             else schedulePoll();
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException _) {
             // The scale-up is under way; a read that fails is not an answer: ask again until the deadline.
             schedulePoll();
         } catch (Error failure) { // NOSONAR (java:S1181): owned resources must be released or failed on an Error too

@@ -15,13 +15,17 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CliContainerRuntimeAdapterTest {
 
     @Test
     void failedRemovalKeepsPhysicalReplicaAndRetryRemovesIt() {
         var executor=new RecordingCliCommandExecutor();
-        var proxy=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
+        var proxy=mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
         var provider=provider(executor,proxy);
         var provision=provider.provision(spec());
         String prefix=provision.deploymentObjects().get(it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult.CONTAINER_NAME_PREFIX);
@@ -31,7 +35,7 @@ class CliContainerRuntimeAdapterTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(()->provider.setReplicas("echo",1))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("removal denied");
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(2);
-        org.mockito.Mockito.verify(proxy).updateBackends(List.of(backend(executor,prefix+"-r1"),backend(executor,prefix+"-r2")));
+        verify(proxy).updateBackends(List.of(backend(executor,prefix+"-r1"),backend(executor,prefix+"-r2")));
         executor.withResult(ExecutionResult.success("removed r2"));
         provider.setReplicas("echo",1);
         assertThat(provider.getReplicaStatus("echo").desiredReplicas()).isEqualTo(1);
@@ -44,7 +48,7 @@ class CliContainerRuntimeAdapterTest {
     @Test
     void failedDiscoveryCannotCompleteDeprovisionAndDiscardOwnership() {
         var executor=new RecordingCliCommandExecutor();
-        var proxy=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
+        var proxy=mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet.class);
         var provider=provider(executor,proxy);
         provider.provision(spec());
         executor.withResult(ExecutionResult.failure(1,"daemon unavailable"));
@@ -86,10 +90,10 @@ class CliContainerRuntimeAdapterTest {
             it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet proxy) {
         var ports=new java.util.concurrent.atomic.AtomicInteger(18080);
         var adapter=new CliContainerRuntimeAdapter("docker",executor,null,"127.0.0.1",ports::getAndIncrement);
-        var factory=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory.class);
-        org.mockito.Mockito.when(factory.create("echo")).thenReturn(proxy);
-        var probe=org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
-        org.mockito.Mockito.when(probe.isReady(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        var factory=mock(it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory.class);
+        when(factory.create("echo")).thenReturn(proxy);
+        var probe=mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
+        when(probe.isReady(anyString())).thenReturn(true);
         return new ContainerLocalDeploymentProvider(adapter,
                 new ContainerLocalProperties("docker","127.0.0.1",java.time.Duration.ofSeconds(1),java.time.Duration.ofMillis(10)),probe,factory);
     }
@@ -102,7 +106,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void updateResources_changesCpuMemoryAndSwapOfARunningContainerAtOnce() {
+    void updateResourcesChangesCpuMemoryAndSwapOfARunningContainerAtOnce() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1"))
                 .withResult(ExecutionResult.success("nanofaas-echo-r1"))
@@ -128,7 +132,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** Docker prints binary units, Podman decimal ones. */
     @Test
-    void memoryUsageBytes_readsTheUnitsOfBothRuntimes() {
+    void memoryUsageBytesReadsTheUnitsOfBothRuntimes() {
         Map<String, Long> printed = new java.util.LinkedHashMap<>();
         printed.put("5.309MiB / 64MiB\n", 5_566_890L);
         printed.put("1.5GiB / 7.65GiB", 1_610_612_736L);
@@ -148,7 +152,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** Podman 4 keeps showing in {@code inspect} the limit the container was created with. */
     @Test
-    void memoryLimitBytes_isReadWhereTheRuntimeTellsTheOneInForce() {
+    void memoryLimitBytesIsReadWhereTheRuntimeTellsTheOneInForce() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("536870912 runc\n"))
                 .withResult(ExecutionResult.success("268435456 oci\n")).withResult(ExecutionResult.success("536870912\n"));
@@ -165,7 +169,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void memoryLimitBytes_neverTakesAMissingReadingForALowLimit() {
+    void memoryLimitBytesNeverTakesAMissingReadingForALowLimit() {
         for (var result : List.of(ExecutionResult.failure(1, "no such container"), ExecutionResult.success(""),
                 ExecutionResult.success("0 runc"))) {
             var adapter = new CliContainerRuntimeAdapter("docker", new RecordingCliCommandExecutor().withResult(result),
@@ -178,7 +182,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** A stopped container prints zero: taken for a reading, any limit would look safe. */
     @Test
-    void memoryUsageBytes_neverTakesAMissingReadingForLittleMemory() {
+    void memoryUsageBytesNeverTakesAMissingReadingForLittleMemory() {
         for (var result : List.of(ExecutionResult.failure(1, "no such container"), ExecutionResult.success(""),
                 ExecutionResult.success("-- / --"), ExecutionResult.success("0B / 0B"))) {
             var adapter = new CliContainerRuntimeAdapter("docker", new RecordingCliCommandExecutor().withResult(result),
@@ -191,7 +195,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** Docker refuses a limit above the host's CPUs. Podman takes any, and has no such field to read. */
     @Test
-    void cpuCeiling_isTheHostsCpuCountOnlyWhereTheRuntimeReportsIt() {
+    void cpuCeilingIsTheHostsCpuCountOnlyWhereTheRuntimeReportsIt() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("4\n"))
                 .withResult(ExecutionResult.failure(125, "can't evaluate field NCPU in type *define.Info"))
@@ -207,7 +211,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void updateResources_reportsWhatTheRuntimeAnswered() {
+    void updateResourcesReportsWhatTheRuntimeAnswered() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(1, "range of CPUs is from 0.01 to 8.00"));
         var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
@@ -222,7 +226,8 @@ class CliContainerRuntimeAdapterTest {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(125, "container name already in use"));
         var adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer(instance(null)))
+        var instance = instance(null);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.runContainer(instance))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(executor.commands()).noneMatch(command -> command.contains("rm"));
     }
@@ -253,7 +258,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** #312: a port lookup that keeps failing is an error, not an observed absence that reconcile would replace. */
     @Test
-    void listManagedContainers_failsWhenThePortCannotBeObserved() {
+    void listManagedContainersFailsWhenThePortCannotBeObserved() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
                 .withResult(ExecutionResult.failure(1, "Cannot connect to the Docker daemon"))
@@ -266,7 +271,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void listManagedContainers_reportsAPortTheRuntimeSaysIsNotPublishedAsAbsent() {
+    void listManagedContainersReportsAPortTheRuntimeSaysIsNotPublishedAsAbsent() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
                 .withResult(ExecutionResult.failure(1, "Error: No public port '8080/tcp' published for nanofaas-echo-r1"));
@@ -277,7 +282,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void listManagedContainers_recognizesPodmanRunningStateButNotPausedOrExited() {
+    void listManagedContainersRecognizesPodmanRunningStateButNotPausedOrExited() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1\tUp Less than a second ago\n"
                         + "nanofaas-echo-r2\tpaused\nnanofaas-echo-r3\tExited (0) 2 seconds ago\n"))
@@ -292,7 +297,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** #309: the port is published on bindHost when it is an address Docker can bind, never on every interface by omission. */
     @Test
-    void runContainer_publishesOnTheBindAddress() {
+    void runContainerPublishesOnTheBindAddress() {
         assertThat(publishedWith("127.0.0.1")).isEqualTo("127.0.0.1:18080:8080");
         assertThat(publishedWith("localhost")).isEqualTo("127.0.0.1:18080:8080");
         assertThat(publishedWith("::1")).isEqualTo("[::1]:18080:8080");
@@ -312,7 +317,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void isAvailable_returnsFalseWhenVersionCommandFails() {
+    void isAvailableReturnsFalseWhenVersionCommandFails() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.failure(1, "missing runtime"));
         CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("nerdctl", executor, null, "127.0.0.1", () -> 18080);
@@ -322,7 +327,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void runContainer_buildsDockerCompatibleCommand() {
+    void runContainerBuildsDockerCompatibleCommand() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success(""))
                 .withResult(ExecutionResult.success(""));
@@ -362,7 +367,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void runContainer_omitsRedundantMemoryReservation() {
+    void runContainerOmitsRedundantMemoryReservation() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor();
         CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
 
@@ -377,7 +382,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void runContainer_withoutResources_omitsResourceFlags() {
+    void runContainerWithoutResourcesOmitsResourceFlags() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor();
         CliContainerRuntimeAdapter adapter = new CliContainerRuntimeAdapter("docker", executor, null, "127.0.0.1", () -> 18080);
 
@@ -445,7 +450,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void runContainer_passesOwnershipLabels() {
+    void runContainerPassesOwnershipLabels() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success(""))
                 .withResult(ExecutionResult.success(""));
@@ -467,7 +472,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void listManagedContainers_returnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
+    void listManagedContainersReturnsRunningAndStoppedOwnedReplicasWithIndexAndHostPort() {
         RecordingCliCommandExecutor executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\nnanofaas-echo-r2\texited\n"))
                 .withResult(ExecutionResult.success("0.0.0.0:31001"))
@@ -493,7 +498,7 @@ class CliContainerRuntimeAdapterTest {
     }
 
     @Test
-    void listManagedContainers_reportsNoTemplateForAContainerWithoutTheLabel() {
+    void listManagedContainersReportsNoTemplateForAContainerWithoutTheLabel() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
                 .withResult(ExecutionResult.success("0.0.0.0:31001"))
@@ -506,7 +511,7 @@ class CliContainerRuntimeAdapterTest {
 
     /** Read as "no template", a failed lookup would make reconcile replace a replica that is fine. */
     @Test
-    void listManagedContainers_failsWhenTheTemplateCannotBeRead() {
+    void listManagedContainersFailsWhenTheTemplateCannotBeRead() {
         var executor = new RecordingCliCommandExecutor()
                 .withResult(ExecutionResult.success("nanofaas-echo-r1\trunning\n"))
                 .withResult(ExecutionResult.success("0.0.0.0:31001"))

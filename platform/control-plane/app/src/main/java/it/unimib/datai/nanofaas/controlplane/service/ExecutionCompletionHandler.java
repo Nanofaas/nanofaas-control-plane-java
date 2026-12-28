@@ -186,7 +186,7 @@ public class ExecutionCompletionHandler implements InvocationDispatch, AttemptOb
      * double-count every path {@code completed} already covers, and would wrongly count paths
      * (like an already-timed-out record settling again) that never should have been counted at
      * all — the exact regression {@code ExecutionCompletionHandlerTest
-     * .completeExecution_afterTimeout_doesNotOverwriteTimeoutOrEmitSuccessMetrics} pins.
+     * .completeExecutionAfterTimeoutDoesNotOverwriteTimeoutOrEmitSuccessMetrics} pins.
      */
     @Override
     public void terminal(InvocationTask task, InvocationResult result, long endToEndNanos) {

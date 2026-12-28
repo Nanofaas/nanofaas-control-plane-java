@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RateLimiterTest {
 
     @Test
-    void allow_underLimit_returnsTrue() {
+    void allowUnderLimitReturnsTrue() {
         RateLimiter limiter = new RateLimiter();
         limiter.setMaxPerSecond(10);
 
@@ -21,7 +21,7 @@ class RateLimiterTest {
     }
 
     @Test
-    void allow_atLimit_returnsFalse() {
+    void allowAtLimitReturnsFalse() {
         RateLimiter limiter = new RateLimiter(() -> 1_000L);
         limiter.setMaxPerSecond(10);
 
@@ -34,7 +34,7 @@ class RateLimiterTest {
 
     @SuppressWarnings("java:S2925") // clock advancement: the fixed sleep must cross the 1s rate-limit window boundary so the window resets
     @Test
-    void allow_afterWindowReset_allowsAgain() {
+    void allowAfterWindowResetAllowsAgain() {
         // Steered clock, not a 1.1 s sleep: the window boundary is the thing under test, so it
         // should be crossed exactly rather than waited out.
         MutableClock clock = new MutableClock(1_000L);
@@ -51,7 +51,7 @@ class RateLimiterTest {
     }
 
     @Test
-    void allow_underConcurrentLoad_neverExceedsLimit() throws Exception {
+    void allowUnderConcurrentLoadNeverExceedsLimit() throws Exception {
         int maxPerSecond = 100;
         // All workers must compete for the same quota even across a wall-clock second.
         RateLimiter limiter = new RateLimiter(() -> 1_000L);
@@ -114,7 +114,7 @@ class RateLimiterTest {
      * saturated count over the boundary.
      */
     @Test
-    void allow_windowRolledOverButCounterNotYetReset_wronglyRejectsAFreshRequest() {
+    void allowWindowRolledOverButCounterNotYetResetWronglyRejectsAFreshRequest() {
         int maxPerSecond = 3;
         MutableClock clock = new MutableClock(1_000L);
         RateLimiter limiter = new RateLimiter(clock);
@@ -145,7 +145,7 @@ class RateLimiterTest {
      * they race the rollover. Every caller belongs to the fresh window and none may be lost.
      */
     @Test
-    void allow_concurrentWindowRollover_losesNoAdmission() throws Exception {
+    void allowConcurrentWindowRolloverLosesNoAdmission() throws Exception {
         int maxPerSecond = 8;
         MutableClock clock = new MutableClock(2_000L);
         RateLimiter limiter = new RateLimiter(clock);
@@ -189,7 +189,7 @@ class RateLimiterTest {
 
     /** High concurrency inside a single fixed window: exactly the limit is admitted, no more and no fewer. */
     @Test
-    void allow_concurrentCallsWithinOneWindow_neverExceedLimit() throws Exception {
+    void allowConcurrentCallsWithinOneWindowNeverExceedLimit() throws Exception {
         int maxPerSecond = 100;
         MutableClock clock = new MutableClock(3_000L);
         RateLimiter limiter = new RateLimiter(clock);
@@ -229,7 +229,7 @@ class RateLimiterTest {
 
     /** Runtime updates keep working: a lower limit binds immediately, a higher one frees capacity, across rollovers. */
     @Test
-    void allow_runtimeLimitChange_isRespectedAcrossWindowRollover() {
+    void allowRuntimeLimitChangeIsRespectedAcrossWindowRollover() {
         MutableClock clock = new MutableClock(4_000L);
         RateLimiter limiter = new RateLimiter(clock);
         limiter.setMaxPerSecond(5);
@@ -263,7 +263,7 @@ class RateLimiterTest {
      * the two windows are adjacent in time).
      */
     @Test
-    void allow_twoAdjacentWindows_eachAdmitUpToTheLimit() {
+    void allowTwoAdjacentWindowsEachAdmitUpToTheLimit() {
         int maxPerSecond = 3;
         MutableClock clock = new MutableClock(5_000L);
         RateLimiter limiter = new RateLimiter(clock);

@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FunctionOperationLocksTest {
 
     @Test
-    void withLock_releasesLockEntriesWhenDone() throws Exception {
+    void withLockReleasesLockEntriesWhenDone() throws Exception {
         FunctionOperationLocks locks = new FunctionOperationLocks();
 
         locks.withLock("fn", () -> { });
@@ -28,7 +28,7 @@ class FunctionOperationLocksTest {
     }
 
     @Test
-    void withLock_serializesCallsForTheSameFunction() throws Exception {
+    void withLockSerializesCallsForTheSameFunction() throws Exception {
         FunctionOperationLocks locks = new FunctionOperationLocks();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

@@ -64,7 +64,7 @@ class InternalScalerResilienceTest {
     }
 
     @Test
-    void scalingLoop_continuesWhenOneFunctionHasInvalidMetricTarget() {
+    void scalingLoopContinuesWhenOneFunctionHasInvalidMetricTarget() {
         RegisteredFunction broken = spec(
                 "broken",
                 new ScalingConfig(
@@ -96,7 +96,7 @@ class InternalScalerResilienceTest {
     }
 
     @Test
-    void scalingLoop_skipsAFunctionWithoutAReplicaReadingInsteadOfTreatingItAsZeroReplicas() {
+    void scalingLoopSkipsAFunctionWithoutAReplicaReadingInsteadOfTreatingItAsZeroReplicas() {
         RegisteredFunction unreadable = spec(
                 "unreadable",
                 new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,
@@ -122,7 +122,7 @@ class InternalScalerResilienceTest {
     }
 
     @Test
-    void scalingLoop_skipsAFunctionWhoseObservationThrowsInsteadOfBlockingTheLoop() {
+    void scalingLoopSkipsAFunctionWhoseObservationThrowsInsteadOfBlockingTheLoop() {
         RegisteredFunction broken = spec(
                 "broken",
                 new ScalingConfig(ScalingStrategy.INTERNAL, 1, 10,

@@ -15,13 +15,17 @@ import java.net.*;
 import java.net.http.*;
 import java.time.*;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 /** Real HTTP and core lifecycle; deliberately supplies plans directly to isolate routing from calibration. */
 class OneShotHopGuardE2eTest {
     static final String DIGEST="sha256:"+"b".repeat(64);
+    static String url(MockWebServer server) { return "http://"+server.getHostName()+":"+server.getPort(); }
     static String url(ConfigurableApplicationContext app) { return "http://127.0.0.1:"+app.getEnvironment().getProperty("local.server.port"); }
     static ConfigurableApplicationContext app(String registry) { return app(registry, null); }
     static ConfigurableApplicationContext app(String registry, it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider provider) {
@@ -32,14 +36,14 @@ class OneShotHopGuardE2eTest {
     }
     static it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider directProvider(
             String backend, it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory factory) {
-        var adapter = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter.class);
-        org.mockito.Mockito.when(adapter.isAvailable()).thenReturn(true);
-        org.mockito.Mockito.when(adapter.runContainer(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+        var adapter = mock(it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter.class);
+        when(adapter.isAvailable()).thenReturn(true);
+        when(adapter.runContainer(any())).thenAnswer(call -> {
             it.unimib.datai.nanofaas.containerdeployment.ContainerInstanceSpec spec = call.getArgument(0);
             return new it.unimib.datai.nanofaas.containerdeployment.ManagedContainer(spec.containerName(), 1, backend, true);
         });
-        var probe = org.mockito.Mockito.mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
-        org.mockito.Mockito.when(probe.isReady(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+        var probe = mock(it.unimib.datai.nanofaas.containerdeployment.EndpointProbe.class);
+        when(probe.isReady(anyString())).thenReturn(true);
         return new it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider("test-direct",
                 new it.unimib.datai.nanofaas.containerdeployment.LocalDeploymentSettings(Duration.ofSeconds(2), Duration.ofMillis(10)),
                 adapter, probe, factory);
@@ -121,11 +125,11 @@ class OneShotHopGuardE2eTest {
             });
             backend.start();cloud.start();
             try(var factory = new it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory();
-                var providerA = directProvider(backend.url("/").toString().replaceAll("/+$", ""), factory);
-                var providerB = directProvider(backend.url("/").toString().replaceAll("/+$", ""), factory)) {
+                var providerA = directProvider(url(backend), factory);
+                var providerB = directProvider(url(backend), factory)) {
                 var directory=java.nio.file.Files.createTempDirectory("one-shot-handler-error-");
                 try(var a=app(directory.resolve("a.json").toString(), providerA);var b=app(directory.resolve("b.json").toString(), providerB)) {
-                    String aUrl=url(a),bUrl=url(b),cloudUrl=cloud.url("/").toString().replaceAll("/+$", "");
+                    String aUrl=url(a),bUrl=url(b),cloudUrl=url(cloud);
                     String spec="{\"name\":\"f\",\"image\":\"img@"+DIGEST+"\",\"executionMode\":\"DEPLOYMENT\",\"env\":{\"NANOFAAS_ONE_SHOT_PROFILE\":\"true\",\"NANOFAAS_MAX_CONCURRENT_HANDLERS\":\"1\"},\"timeoutMs\":5000,\"concurrency\":1,\"maxRetries\":0}";
                     assertThat(send(aUrl+"/v1/functions","POST",spec,Map.of()).statusCode()).isEqualTo(201);
                     assertThat(send(bUrl+"/v1/functions","POST",spec,Map.of()).statusCode()).isEqualTo(201);
@@ -161,7 +165,7 @@ class OneShotHopGuardE2eTest {
         cloud.setDispatcher(new Dispatcher() { @Override public MockResponse dispatch(RecordedRequest r) {return new MockResponse().setHeader("Content-Type","application/json").setHeader("X-NanoFaaS-Execution-Node","cloud").setBody("{\"executionId\":\"cloud-id\",\"status\":\"success\",\"output\":\"cloud\"}");} });
         var directory=java.nio.file.Files.createTempDirectory("one-shot-routing-");
         try(var a=app(directory.resolve("a.json").toString());var b=app(directory.resolve("b.json").toString())) {
-            var cloudUrl=cloud.url("/").toString().replaceAll("/+$", "");var aUrl=url(a);var bUrl=url(b);
+            var cloudUrl=url(cloud);var aUrl=url(a);var bUrl=url(b);
             var spec="{\"name\":\"f\",\"image\":\"img@"+DIGEST+"\",\"executionMode\":\"EXTERNAL\",\"endpointUrl\":\""+backend.url("/invoke")+"\",\"timeoutMs\":5000,\"concurrency\":1,\"offload\":{\"mode\":\"always\",\"targetUrl\":\""+cloudUrl+"\"}}";
             assertThat(send(aUrl+"/v1/functions","POST",spec,Map.of()).statusCode()).isEqualTo(201);
             assertThat(send(bUrl+"/v1/functions","POST",spec,Map.of()).statusCode()).isEqualTo(201);

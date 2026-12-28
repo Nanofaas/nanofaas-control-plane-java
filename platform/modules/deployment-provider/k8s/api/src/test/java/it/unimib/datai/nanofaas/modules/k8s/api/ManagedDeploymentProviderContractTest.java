@@ -25,8 +25,8 @@ class ManagedDeploymentProviderContractTest {
         @Override public boolean supports(FunctionSpec spec) { return true; }
         @Override public ProvisionResult provision(FunctionSpec spec) { return null; }
         @Override public ProvisionResult reconcile(FunctionSpec spec, int desiredReplicas, Map<String, String> objects) { return null; }
-        @Override public void deprovision(String functionName) { }
-        @Override public void setReplicas(String functionName, int replicas) { }
+        @Override public void deprovision(String functionName) { /* not part of this test */ }
+        @Override public void setReplicas(String functionName, int replicas) { /* not part of this test */ }
         @Override public int getReadyReplicas(String functionName) { return ready; }
     }
 }

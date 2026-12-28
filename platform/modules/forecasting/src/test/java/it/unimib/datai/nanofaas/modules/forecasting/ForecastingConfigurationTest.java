@@ -20,7 +20,7 @@ class ForecastingConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBean(ForecastSource.class)).isNotNull();
-                    assertThat(context.getBean(ExternalArrivalObserver.class)).isNotSameAs(context.getBean("coreNoOp"));
+                    assertThat(context.getBean(ExternalArrivalObserver.class)).isNotSameAs(context.getBean("coreNoOp", ExternalArrivalObserver.class));
                 });
     }
     @Test void invalidModelParametersFailConfiguration() {

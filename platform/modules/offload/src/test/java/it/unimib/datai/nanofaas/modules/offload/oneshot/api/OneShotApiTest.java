@@ -4,22 +4,32 @@ import java.time.*;
 import java.util.Map;
 import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 class OneShotApiTest {
     @Test void oldClockReportCannotRefreshHealthAndHttpRejectsInvalidProfile() {
         var now=Instant.parse("2026-10-04T10:00:00Z");
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),()->now);
         clock.sample(Duration.ZERO,now.minusSeconds(20));assertThat(clock.healthy()).isFalse();
-        assertThatThrownBy(()->clock.sample(Duration.ZERO,now.minusSeconds(30))).isInstanceOf(IllegalArgumentException.class);
+        var past = now.minusSeconds(30);
+        assertThatThrownBy(() -> clock.sample(Duration.ZERO,past)).isInstanceOf(IllegalArgumentException.class);
         assertThat(clock.healthy()).isFalse();
-        var controller=new OneShotController(org.mockito.Mockito.mock(OneShotOperations.class),new ServiceProfileStore(),new EpochEventStore(2),clock);
+        var controller=new OneShotController(mock(OneShotOperations.class),new ServiceProfileStore(),new EpochEventStore(2),clock);
         var client=org.springframework.test.web.reactive.server.WebTestClient.bindToController(controller).build();
         client.put().uri("/v1/admin/offload/one-shot/profiles/p").header("If-Match","0").header("X-Content-SHA256","sha256:"+"a".repeat(64)).contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}").exchange().expectStatus().isBadRequest();
         client.put().uri("/v1/admin/offload/one-shot/clock-health").contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{\"offset\":\"PT0S\",\"measuredAt\":\"2026-10-04T09:59:30Z\"}").exchange().expectStatus().isBadRequest();
     }
 
     @Test void completeConfigurationBodyBindsStrictly() throws Exception {
-        var operations=org.mockito.Mockito.mock(OneShotOperations.class);
-        org.mockito.Mockito.when(operations.configure(org.mockito.ArgumentMatchers.eq(0L),org.mockito.ArgumentMatchers.any())).thenAnswer(a->new OneShotConfigurationStore.Snapshot(1,a.getArgument(1)));
+        var operations=mock(OneShotOperations.class);
+        when(operations.configure(eq(0L),any())).thenAnswer(a->new OneShotConfigurationStore.Snapshot(1,a.getArgument(1)));
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),Instant::now);
         var client=org.springframework.test.web.reactive.server.WebTestClient.bindToController(new OneShotController(operations,new ServiceProfileStore(),new EpochEventStore(2),clock)).build();
         byte[] bytes;try(var in=getClass().getResourceAsStream("/oneshot/config.json")) {bytes=in.readAllBytes();}
@@ -31,9 +41,9 @@ class OneShotApiTest {
         assertThat(configuredAnchor("\"2026-10-04T10:00:00.123456789Z\"")).isEqualTo(Instant.parse("2026-10-04T10:00:00.123456789Z"));
     }
     private static Instant configuredAnchor(String anchor) throws Exception {
-        var operations=org.mockito.Mockito.mock(OneShotOperations.class);
+        var operations=mock(OneShotOperations.class);
         var configured=org.mockito.ArgumentCaptor.forClass(OneShotSettings.class);
-        org.mockito.Mockito.when(operations.configure(org.mockito.ArgumentMatchers.eq(0L),configured.capture())).thenAnswer(a->new OneShotConfigurationStore.Snapshot(1,a.getArgument(1)));
+        when(operations.configure(eq(0L),configured.capture())).thenAnswer(a->new OneShotConfigurationStore.Snapshot(1,a.getArgument(1)));
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),Instant::now);
         var client=org.springframework.test.web.reactive.server.WebTestClient.bindToController(new OneShotController(operations,new ServiceProfileStore(),new EpochEventStore(2),clock)).build();
         String json;try(var in=OneShotApiTest.class.getResourceAsStream("/oneshot/config.json")) {json=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);}
@@ -42,8 +52,8 @@ class OneShotApiTest {
         return configured.getValue().anchor();
     }
     @Test void fractionalIntegerFieldsRejectWithoutInstallingProfilesOrConfig() throws Exception {
-        var operations=org.mockito.Mockito.mock(OneShotOperations.class);
-        org.mockito.Mockito.when(operations.configure(org.mockito.ArgumentMatchers.eq(0L),org.mockito.ArgumentMatchers.any()))
+        var operations=mock(OneShotOperations.class);
+        when(operations.configure(eq(0L),any()))
                 .thenAnswer(a->new OneShotConfigurationStore.Snapshot(1,a.getArgument(1)));
         var profiles=new ServiceProfileStore();
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),Instant::now);
@@ -65,7 +75,7 @@ class OneShotApiTest {
             client.put().uri("/v1/admin/offload/one-shot/config").header("If-Match","0")
                     .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue(malformed).exchange().expectStatus().isBadRequest();
         }
-        org.mockito.Mockito.verify(operations,org.mockito.Mockito.never()).configure(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any());
+        verify(operations,never()).configure(anyLong(),any());
     }
 
     /**
@@ -76,15 +86,15 @@ class OneShotApiTest {
     @Test void endpointsThatCanWaitForAScaleLeaveTheEventLoop() throws Exception {
         var threads=new java.util.concurrent.ConcurrentHashMap<String,String>();
         java.util.function.Consumer<String> record=name->threads.put(name,Thread.currentThread().getName());
-        var operations=org.mockito.Mockito.mock(OneShotOperations.class);
-        org.mockito.Mockito.when(operations.status()).thenAnswer(a->{record.accept("status");return Map.of();});
-        org.mockito.Mockito.when(operations.configure(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any()))
+        var operations=mock(OneShotOperations.class);
+        when(operations.status()).thenAnswer(a->{record.accept("status");return Map.of();});
+        when(operations.configure(anyLong(),any()))
                 .thenAnswer(a->{record.accept("configure");return new OneShotConfigurationStore.Snapshot(1,a.getArgument(1));});
-        org.mockito.Mockito.when(operations.prepare(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean()))
+        when(operations.prepare(anyLong(),any(),anyBoolean()))
                 .thenAnswer(a->{record.accept("prepare");return Mono.empty();});
-        org.mockito.Mockito.when(operations.prepareLogical(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.any()))
+        when(operations.prepareLogical(anyString(),anyLong(),any()))
                 .thenAnswer(a->{record.accept("prepareLogical");return Mono.empty();});
-        org.mockito.Mockito.when(operations.startSession(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any()))
+        when(operations.startSession(anyString(),any()))
                 .thenAnswer(a->{record.accept("startSession");return Map.of();});
         var clock=new it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth(Duration.ofMillis(100),Duration.ofSeconds(10),Instant::now);
         var client=org.springframework.test.web.reactive.server.WebTestClient.bindToController(new OneShotController(operations,new ServiceProfileStore(),new EpochEventStore(2),clock)).build();
