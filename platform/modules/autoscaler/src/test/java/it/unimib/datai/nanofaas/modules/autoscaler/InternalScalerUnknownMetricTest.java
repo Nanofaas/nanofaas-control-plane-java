@@ -24,17 +24,22 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** After a restart nobody knows the request rate yet: a busy function must keep its replicas. */
+/** After a restart the callers may still be coming back: a busy function must keep its replicas. */
 class InternalScalerUnknownMetricTest {
     private static final ScalingMetric RPS = new ScalingMetric("rps", "10", null);
     private static final ScalingMetric QUEUE = new ScalingMetric("queue_depth", "5", null);
@@ -103,6 +108,52 @@ class InternalScalerUnknownMetricTest {
         }
 
         verify(deployments, never()).setReplicas(any(FunctionGeneration.class), any(), anyInt());
+    }
+
+    /** Their value is always known, but right after a restart it is the one of a function without callers. */
+    @Test
+    void functionsThatScaleOnTheirQueueOrRequestsKeepTheirReplicasToo() {
+        for (String metric : List.of("queue_depth", "in_flight")) {
+            when(workload.inFlight("echo")).thenReturn(1);
+            InternalScaler scaler = scaler(new ScalingMetric(metric, "5", null));
+
+            for (int seconds = 0; seconds < 60; seconds += 5) {
+                cycle(scaler, 0);
+            }
+            verify(deployments, never()).setReplicas(any(FunctionGeneration.class), any(), anyInt());
+
+            cycle(scaler, 0);
+            verify(deployments).setReplicas(any(FunctionGeneration.class), any(), eq(1));
+            clearInvocations(deployments);
+        }
+    }
+
+    @Test
+    void theNextCycleWaitsAWholeIntervalAfterASlowOne() {
+        long interval = 200;
+        var starts = new CopyOnWriteArrayList<Long>();
+        var ends = new CopyOnWriteArrayList<Long>();
+        var slow = new InternalScaler(() -> {
+            starts.add(System.nanoTime());
+            if (starts.size() == 1) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(interval * 3));
+            }
+            ends.add(System.nanoTime());
+            return List.of();
+        }, new ScalingMetricsReader(workload, names -> MetricReading.NONE), deployments,
+                new ScalingProperties(interval, 1, 10), new ColdStartTracker(), wakeUpResources.coordinator());
+
+        slow.start();
+        try {
+            await().until(() -> starts.size() >= 3);
+        } finally {
+            slow.stop();
+        }
+
+        for (int cycle = 1; cycle < 3; cycle++) {
+            assertThat(TimeUnit.NANOSECONDS.toMillis(starts.get(cycle) - ends.get(cycle - 1)))
+                    .as("readings too close to compare").isGreaterThanOrEqualTo(interval - 1);
+        }
     }
 
     @Test

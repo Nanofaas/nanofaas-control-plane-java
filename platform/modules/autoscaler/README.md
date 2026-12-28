@@ -46,14 +46,18 @@ snapshot with a 5 s TTL and a staleness bound deliberately shorter than this
 window, so a failing read path makes the scaler skip a cycle rather than mistake
 a frozen observation for a stuck rollout.
 
-The request rate is not known in the first poll after a restart, nor in the
+A function that the scaler sees for the first time waits 60 seconds before it can
+lose replicas, as if it had just been scaled down. After a restart the callers may
+still be coming back: queue depth and requests in flight are then those of a
+function that nobody calls. More replicas are never delayed.
+
+The request rate is not even known in the first poll after a restart, nor in the
 first one of a function registered again: there is nothing to compare the counter
 with. Not known is not zero. Such a poll removes no replica, publishes no
-`function_scaling_*` value, and restarts the window below. It also starts the
-60-second scale-down cooldown, because after a restart the callers may come back
-later than the second poll. Queue depth and requests in flight are always known,
-so a function that scales only on them can still lose replicas in the first polls
-after a restart.
+`function_scaling_*` value, and restarts the window below.
+
+A poll starts one whole interval after the previous one ended, however long that
+took, so that a rate is never measured over a few milliseconds.
 
 ### Scale-to-zero stabilization
 

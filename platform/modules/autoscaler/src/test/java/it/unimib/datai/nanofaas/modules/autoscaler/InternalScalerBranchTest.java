@@ -45,6 +45,7 @@ class InternalScalerBranchTest {
     @Mock
     private ManagedDeploymentCoordinator deploymentCoordinator;
 
+    private final MutableClock clock = new MutableClock(1_700_000_000_000L);
     private InternalScaler scaler;
     private final WakeUpTestResources wakeUpResources = new WakeUpTestResources();
 
@@ -56,7 +57,9 @@ class InternalScalerBranchTest {
                 deploymentCoordinator,
                 new ScalingProperties(5000L, 0, 10),
                 new ColdStartTracker(),
-                wakeUpResources.coordinator()
+                wakeUpResources.coordinator(),
+                null,
+                clock.instantSource()
         );
         lenient().when(deploymentCoordinator.generationOf(any())).thenAnswer(invocation ->
                 wakeUpResources.generation(invocation.getArgument(0, RegisteredFunction.class).name()));
@@ -114,6 +117,9 @@ class InternalScalerBranchTest {
         when(metricsReader.readMetric(eq("echo"), any())).thenReturn(OptionalDouble.of(0.0));
 
         scaler.scalingLoop();
+        clock.advanceMillis(60_000);
+        scaler.scalingLoop();
+        clock.advanceMillis(59_999);
         scaler.scalingLoop();
 
         verify(deploymentCoordinator, times(1)).setReplicas(any(FunctionGeneration.class), eq(target(spec)), eq(1));

@@ -37,6 +37,11 @@ public final class ScalingCooldownTracker {
         return allow(lastScaleDown.get(functionName), now, SCALE_DOWN_COOLDOWN_MS);
     }
 
+    /** A function just seen waits as if it had just been scaled down; later calls change nothing. */
+    void startScaleDown(String functionName, Instant now) {
+        lastScaleDown.putIfAbsent(functionName, now);
+    }
+
     public void recordScaleUp(String functionName, Instant now) {
         lastScaleUp.put(functionName, now);
     }

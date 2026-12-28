@@ -1,6 +1,5 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
-import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
 import it.unimib.datai.nanofaas.metricsapi.MetricReading;
@@ -8,7 +7,6 @@ import it.unimib.datai.nanofaas.metricsapi.MetricReadings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.List;
 import java.util.OptionalDouble;
 import java.util.Set;
 
@@ -45,13 +43,6 @@ public class ScalingMetricsReader {
                 yield OptionalDouble.of(0);
             }
         };
-    }
-
-    /** Whether nobody knows the request rate that this function scales on. */
-    boolean isUnknown(FunctionSpec spec) {
-        List<ScalingMetric> metrics = spec.scalingConfig().metrics();
-        return metrics != null && metrics.stream()
-                .anyMatch(metric -> "rps".equals(metric.type()) && readMetric(spec.name(), metric).isEmpty());
     }
 
     public boolean hasPendingWork(String functionName) {
