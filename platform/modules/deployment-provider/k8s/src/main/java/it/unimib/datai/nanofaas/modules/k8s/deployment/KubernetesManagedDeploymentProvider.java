@@ -8,6 +8,8 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaPoolFactory;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedReplicaSet;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsage;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
@@ -36,7 +38,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * behind the connections the control plane kept open.
  */
 @Component
-public class KubernetesManagedDeploymentProvider implements ManagedDeploymentProvider, AutoCloseable {
+public class KubernetesManagedDeploymentProvider implements ManagedDeploymentProvider, FunctionUsageSource, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(KubernetesManagedDeploymentProvider.class);
 
@@ -46,6 +48,7 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
 
     private final KubernetesResourceManager resourceManager;
     private final ObjectProvider<KubernetesClient> clients;
+    private final KubeletUsageReader usageReader;
     private final ManagedReplicaPoolFactory pools = new ManagedReplicaPoolFactory();
     /** Keyed by Service name, which is what an EndpointSlice names. */
     private final ConcurrentMap<String, FunctionPods> functions = new ConcurrentHashMap<>();
@@ -71,6 +74,7 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
                                                ObjectProvider<KubernetesClient> clients) {
         this.resourceManager = resourceManager;
         this.clients = clients;
+        this.usageReader = new KubeletUsageReader(() -> clients.getObject(), () -> resourceManager.getResolvedNamespace());
     }
 
     @Override
@@ -263,6 +267,11 @@ public class KubernetesManagedDeploymentProvider implements ManagedDeploymentPro
                 pods.resizing.unlock();
             }
         });
+    }
+
+    @Override
+    public FunctionUsage usage(String functionName, Duration timeout) {
+        return usageReader.usage(functionName, timeout);
     }
 
     @Override
