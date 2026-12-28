@@ -1,6 +1,6 @@
 # Metriche esposte oggi: ricognizione
 
-Data: 26 dicembre 2026. Accompagna [Un solo posto per le metriche](2026-12-26-metrics-core-design.md).
+Data: 26 dicembre 2026. Accompagna [Un solo posto per le metriche](2026-12-26-metrics-core-design.md). Fotografa i profili prima del [passo 5](../plans/2026-12-27-metrics-profiles-contents.md), che ne ha cambiato i contenuti.
 
 ## Come è stata fatta
 
@@ -40,7 +40,7 @@ Java `bf859ec6a` e Rust `a986c86`, compilati con gli stessi dieci moduli (code, 
 | Coda sincrona | `sync_queue_depth`, `sync_queue_capacity` | globale `basic`, per funzione `advanced` | NanoLab |
 | Coda sincrona | `sync_queue_admitted_total`, `_rejected_total`, `_rejected_by_reason_total` | `advanced` | NanoLab |
 | Scheduler | `scheduler_active`, `scheduler_switch_total`, `scheduler_switch_duration` | `basic`; istogramma da `advanced` | NanoLab |
-| Scheduler | `scheduler_pending`, `_claimed`, `_submitting`, `_delayed` | `basic` | – |
+| Scheduler | `scheduler_pending`, `_claimed`, `_submitting`, `_delayed` | `basic` | – (NanoLab dal 27 dicembre) |
 | Esecuzioni | `execution_store_size`, `execution_in_flight_records`, `idempotency_keys_held`, `idempotency_key_budget_rejections_total` | `basic` | NanoLab |
 | Repliche | `replica_snapshot_*` (7 famiglie) | `basic` | NanoLab |
 | Repliche | `deployment_wakeup_*`, `deployment_wakeups_in_flight` | `basic` | – |

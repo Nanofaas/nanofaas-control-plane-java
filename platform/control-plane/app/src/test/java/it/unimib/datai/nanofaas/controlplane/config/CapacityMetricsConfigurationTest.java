@@ -7,6 +7,8 @@ import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
 import it.unimib.datai.nanofaas.controlplane.capacity.InvocationCapacity;
 import it.unimib.datai.nanofaas.controlplane.capacity.WaiterCapacity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -19,8 +21,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class SoakMetricsConfigurationTest {
-    private static final List<String> SOAK_METRICS = List.of(
+class CapacityMetricsConfigurationTest {
+    private static final List<String> CAPACITY_METRICS = List.of(
             "invocation_execution_reservations",
             "invocation_canonical_input_bytes",
             "execution_waiters_retained",
@@ -30,11 +32,12 @@ class SoakMetricsConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(OwnersConfiguration.class, MetricsProfileConfiguration.class,
-                    SoakMetricsConfiguration.class);
+                    CapacityMetricsConfiguration.class);
 
-    @Test
-    void registersRealOwnerValuesOnlyForSoak() {
-        contextRunner.withPropertyValues("nanofaas.metrics.profile=soak").run(context -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"advanced", "soak"})
+    void registersRealOwnerValues(String profile) {
+        contextRunner.withPropertyValues("nanofaas.metrics.profile=" + profile).run(context -> {
             MeterRegistry meters = context.getBean(MeterRegistry.class);
             FunctionCapacityRegistry functions = context.getBean(FunctionCapacityRegistry.class);
             InvocationCapacity invocations = context.getBean(InvocationCapacity.class);
@@ -62,21 +65,20 @@ class SoakMetricsConfigurationTest {
             expiryTask.cancel(false);
             expiry.purge();
 
-            SOAK_METRICS.forEach(name -> assertThat(gauge(meters, name)).isZero());
+            CAPACITY_METRICS.forEach(name -> assertThat(gauge(meters, name)).isZero());
         });
     }
 
     @Test
-    void doesNotRegisterSoakMetricsForDefaultBasicOrAdvancedProfiles() {
+    void doesNotRegisterThemForTheDefaultAndBasicProfiles() {
         assertMetricsAbsent(contextRunner);
         assertMetricsAbsent(contextRunner.withPropertyValues("nanofaas.metrics.profile=basic"));
-        assertMetricsAbsent(contextRunner.withPropertyValues("nanofaas.metrics.profile=advanced"));
     }
 
     private static void assertMetricsAbsent(ApplicationContextRunner runner) {
         runner.run(context -> {
             MeterRegistry meters = context.getBean(MeterRegistry.class);
-            SOAK_METRICS.forEach(name -> assertThat(meters.find(name).meter()).isNull());
+            CAPACITY_METRICS.forEach(name -> assertThat(meters.find(name).meter()).isNull());
         });
     }
 

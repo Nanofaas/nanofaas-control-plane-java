@@ -112,7 +112,7 @@ Si possono chiedere solo metriche con storia: quelle da conservare per questo us
 
 ## Profili
 
-Restano tre, ognuno comprende il precedente: `basic` (predefinito), `advanced`, `soak`. Restano fissati all'avvio. Cambia il modo in cui si decide chi ne fa parte.
+Restano tre, ognuno comprende il precedente: `basic` (predefinito), `advanced`, `soak`. Dal passo 5 `soak` mostra le stesse metriche di `advanced`. Restano fissati all'avvio. Cambia il modo in cui si decide chi ne fa parte.
 
 **Ogni metrica dichiara il proprio livello dove viene pubblicata**, non in un elenco centrale:
 
@@ -179,7 +179,7 @@ Ogni passo si unisce da solo, prima in Java e poi in Rust, e ha un piano proprio
 2. **Consumi su Docker e righe HTTP.** Da qui NanoLab può stimare modelli.
 3. **Podman, containerd, Kubernetes.** Richiede una versione di `containerd-java` (**la pubblicazione richiede conferma**) e il permesso nel chart.
 4. **Spostare i lettori esistenti** ([piano](../plans/2026-12-27-metrics-readers.md)): `concurrency-control`, poi `autoscaler`, poi `p2p-discovery`. Si cancellano `LatencyIntervals`, le letture precedenti nei due moduli e `InvocationObservations`, che resta senza utilizzatori. Senza questo passo avremmo solo aggiunto un altro posto. Quali calcoli spariscono e quali restano è nella [ricognizione](2026-12-26-metrics-inventory.md#calcoli-ripetuti).
-5. **Rivedere i contenuti dei profili**, da solo e per ultimo, perché cambia ciò che gli utenti vedono. Proposta: da `basic` escono i tempi e i byte HTTP di Netty, doppioni di `http_server_requests_seconds`, e le quattro metriche interne dello scheduler, che né NanoLab né il chart leggono; `gateway_service_target_load` vi entra, così le regole del chart funzionano con i valori predefiniti. Nessun nome viene eliminato.
+5. **Rivedere i contenuti dei profili**, da solo e per ultimo, perché cambia ciò che gli utenti vedono. Da `basic` escono i tempi e i byte HTTP di Netty (i tempi ripetono `http_server_requests_seconds`, i byte no ma nessuno li legge) e le quattro metriche interne dello scheduler, che NanoLab legge solo con `advanced` o `soak`; `gateway_service_target_load` vi entra, così le regole del chart funzionano con i valori predefiniti. Le cinque metriche di `soak` passano ad `advanced`: `soak` resta come altro nome dello stesso profilo ([piano](../plans/2026-12-27-metrics-profiles-contents.md)). Nessun nome viene eliminato.
 
 ## Rischi che restano
 

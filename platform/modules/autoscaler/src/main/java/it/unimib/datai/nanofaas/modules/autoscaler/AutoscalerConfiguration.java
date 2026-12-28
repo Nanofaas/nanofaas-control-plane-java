@@ -17,7 +17,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
-import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 @AutoConfiguration
@@ -54,7 +53,7 @@ public class AutoscalerConfiguration {
 
     @Bean
     static MetricProducer targetLoadLevel() {
-        return MetricProducer.of(ADVANCED, "gateway_service_target_load");
+        return MetricProducer.of(BASIC, "gateway_service_target_load");
     }
 
     /** The request rate is the growth of this counter. */

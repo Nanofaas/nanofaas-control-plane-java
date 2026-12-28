@@ -13,9 +13,13 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.time.Duration;
@@ -63,6 +67,9 @@ class PrometheusEndpointTest {
     @Autowired
     private ApplicationContext applicationContext;
 
+    @Value("${local.management.port}")
+    private int managementPort;
+
     @BeforeEach
     void setup() {
         functionService.remove("echo");
@@ -101,6 +108,24 @@ class PrometheusEndpointTest {
             assertTrue(dispatch != null && dispatch.count() >= 1.0, "Expected function_dispatch_total counter to be present and >= 1");
             assertTrue(latency != null && latency.count() >= 1, "Expected function_latency_ms timer to be present and have at least 1 sample");
         });
+    }
+
+    /** Prometheus 3.0 and 3.1 repeat a parameter in the header, which Spring refuses to read. */
+    @Test
+    void anAcceptHeaderThatRepeatsAParameterStillGetsTheMetrics() {
+        String accept = "application/openmetrics-text;version=1.0.0;escaping=allow-utf-8;q=0.6,"
+                + "text/plain;version=1.0.0;escaping=allow-utf-8;escaping=allow-utf-8;q=0.4,*/*;q=0.2";
+
+        WebTestClient.bindToServer().baseUrl("http://localhost:" + managementPort).build()
+                .get().uri("/actuator/prometheus").header(HttpHeaders.ACCEPT, accept)
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentTypeCompatibleWith(MediaType.TEXT_PLAIN);
+
+        // The API is not a scrape target: it keeps refusing what it cannot read.
+        webTestClient.get().uri("/v1/functions").header(HttpHeaders.ACCEPT, accept)
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.NOT_ACCEPTABLE);
     }
 
     @Test

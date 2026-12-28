@@ -201,10 +201,10 @@ public class SchedulerConfiguration {
     static MetricProducer schedulerMetrics() {
         return () -> List.of(
                 MetricDeclaration.of(WorkloadMetricNames.EFFECTIVE_CONCURRENCY, ADVANCED),
-                MetricDeclaration.of("scheduler_pending", BASIC),
-                MetricDeclaration.of("scheduler_claimed", BASIC),
-                MetricDeclaration.of("scheduler_submitting", BASIC),
-                MetricDeclaration.of("scheduler_delayed", BASIC),
+                MetricDeclaration.of("scheduler_pending", ADVANCED),
+                MetricDeclaration.of("scheduler_claimed", ADVANCED),
+                MetricDeclaration.of("scheduler_submitting", ADVANCED),
+                MetricDeclaration.of("scheduler_delayed", ADVANCED),
                 MetricDeclaration.of("scheduler_active", BASIC),
                 MetricDeclaration.of("scheduler_switch_total", BASIC),
                 MetricDeclaration.timer("scheduler_switch_duration", BASIC, ADVANCED));

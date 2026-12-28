@@ -18,6 +18,7 @@ import org.springframework.core.annotation.Order;
 import java.util.HashSet;
 import java.util.Locale;
 
+import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.ADVANCED;
 import static it.unimib.datai.nanofaas.metricsapi.MetricLevel.BASIC;
 
 /** Each metric declares its level next to the code that records it; the profile picks the levels. */
@@ -59,6 +60,12 @@ class MetricsProfileConfiguration {
     static MetricProducer libraryMetrics() {
         return MetricProducer.of(BASIC, "nanofaas_metrics_profile_info", "application", "disk", "executor",
                 "http.server", "jvm", "logback", "process", "reactor.netty", "system");
+    }
+
+    /** The requests {@code http.server} already times, and their bytes, as Netty sees them. */
+    @Bean
+    static MetricProducer nettyRequestMetrics() {
+        return MetricProducer.of(ADVANCED, "reactor.netty.http.server.data", "reactor.netty.http.server.response");
     }
 
     @Bean

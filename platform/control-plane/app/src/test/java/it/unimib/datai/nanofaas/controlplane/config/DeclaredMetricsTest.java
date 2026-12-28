@@ -40,6 +40,14 @@ import static org.assertj.core.api.Assertions.assertThat;
         })
 @AutoConfigureWebTestClient
 class DeclaredMetricsTest {
+    private static final List<String> DETAILS = List.of(
+            "reactor.netty.http.server.response.time",
+            "reactor.netty.http.server.data.sent", "reactor.netty.http.server.data.sent.time",
+            "reactor.netty.http.server.data.received", "reactor.netty.http.server.data.received.time",
+            "scheduler_pending", "scheduler_claimed", "scheduler_submitting", "scheduler_delayed",
+            "execution_waiters_retained", "execution_expiry_queue_depth", "function_capacity_retired_generations",
+            "invocation_execution_reservations", "invocation_canonical_input_bytes");
+
     @Autowired
     private WebTestClient client;
     @Autowired
@@ -92,6 +100,37 @@ class DeclaredMetricsTest {
         assertThat(List.of("function_dispatch_total", "function_inFlight", "function_queue_depth"))
                 .allMatch(name -> !registered(name) || basic.shown(name, true));
         assertThat(basic.shown("function_dispatch_total", true)).isTrue();
+    }
+
+    /** What each profile shows is a decision: moving one of these must be one too. */
+    @Test
+    void basicLeavesTheDetailsToAdvanced() {
+        MetricSelection basic = selection(MetricLevel.BASIC);
+        MetricSelection advanced = selection(MetricLevel.ADVANCED);
+
+        assertThat(DETAILS).noneMatch(name -> basic.shown(name, false)).allMatch(name -> advanced.shown(name, false));
+        assertThat(List.of("reactor.netty.http.server.connections.total",
+                "reactor.netty.http.server.connections.active", "reactor.netty.eventloop.pending.tasks",
+                "http.server.requests")).allMatch(name -> basic.shown(name, false));
+        // The rules of the platform chart need it. Only the autoscaler publishes it.
+        assertThat(basic.shown("gateway_service_target_load", true))
+                .isEqualTo(basic.declared("gateway_service_target_load", true));
+    }
+
+    @Test
+    void soakIsAnotherNameForAdvanced() {
+        MetricSelection advanced = selection(MetricLevel.ADVANCED);
+
+        assertThat(registry.getMeters()).extracting(Meter::getId)
+                .allMatch(id -> advanced.shown(id.getName(), perFunction(id)));
+    }
+
+    @Test
+    void aSettingBringsBackWhatBasicLeavesOut() {
+        var chosen = new MetricSelection(MetricLevel.BASIC, Map.of("reactor.netty.http.server", true), producers);
+
+        assertThat(DETAILS).filteredOn(name -> name.startsWith("reactor")).hasSize(5)
+                .allMatch(name -> chosen.shown(name, false));
     }
 
     private static boolean perFunction(Meter.Id id) {
