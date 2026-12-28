@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,17 +103,24 @@ class UsageTimelineTest {
     /** Nodes do not agree on the time, and a clock can be set back. */
     @Test
     void theTotalNeverGoesDownWhateverTheClocksSay() {
-        double last = 0;
+        var totals = new ArrayList<Double>();
+        var awaited = new ArrayDeque<UsageTimeline.Moment>();
         for (int second = 0; second <= 300; second += 15) {
-            double ahead = second < 150 ? 5 : -5;
-            var reading = add(second, used("a", second + ahead, 100 + second, 1), used("b", second - ahead, second, 1));
-            var total = reading.total();
-            if (total.isPresent()) {
-                assertThat(total.get().cpuSeconds()).as("at %s", second).isGreaterThanOrEqualTo(last);
-                last = total.get().cpuSeconds();
+            double ahead = second < 150 ? 20 : -20;
+            awaited.add(add(second, used("a", second + ahead, 100 + second, 1), used("b", second - ahead, second, 1)));
+            while (awaited.size() > 2 || awaited.size() > 0 && awaited.peek().total().isPresent()) {
+                awaited.remove().total().ifPresent(total -> totals.add(total.cpuSeconds()));
             }
         }
+        assertThat(totals).hasSizeGreaterThan(12).isSorted();
         assertThat(timeline.cpuSeconds()).isCloseTo(600, within(1e-9));
+    }
+
+    @Test
+    void aClockSetBackForgetsWhatItSaidToBeLater() {
+        add(0, used("a", 0, 10, 1));
+        assertThat(cpu(add(30, used("a", 30, 40, 1)))).isEqualTo(30);
+        assertThat(cpu(add(15, used("a", 15, 55, 1)))).isEqualTo(45);
     }
 
     @Test
