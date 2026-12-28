@@ -3,6 +3,7 @@ package it.unimib.datai.nanofaas.modules.containerddeploymentprovider;
 import io.nanofaas.containerd.Container;
 import io.nanofaas.containerd.ContainerSpec;
 import io.nanofaas.containerd.ContainerState;
+import io.nanofaas.containerd.ContainerUsage;
 import io.nanofaas.containerd.NetworkAttachment;
 import io.nanofaas.containerd.RemoveOptions;
 import io.nanofaas.containerd.ResourceUpdate;
@@ -14,6 +15,7 @@ import it.unimib.datai.nanofaas.containerdeployment.ContainerInstanceSpec;
 import it.unimib.datai.nanofaas.containerdeployment.ContainerRuntimeAdapter;
 import it.unimib.datai.nanofaas.containerdeployment.LocalManagedDeploymentProvider;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedContainer;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -156,6 +158,14 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
     @Override
     public long memoryUsageBytes(String containerName) {
         return containers.memoryUsage(containerName).usedBytes();
+    }
+
+    /** A container is removed and created again under the same name: its process tells the two apart. */
+    @Override
+    public ReplicaUsage usage(String containerName) {
+        ContainerUsage usage = containers.usage(containerName);
+        return new ReplicaUsage(containerName + "/" + containers.inspect(containerName).pid(), usage.measuredAt(),
+                usage.cpuTime().toNanos() / 1e9, Math.max(0, usage.memoryBytes() - usage.inactiveFileBytes()));
     }
 
     @Override

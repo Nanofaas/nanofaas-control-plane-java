@@ -5,6 +5,7 @@ import io.nanofaas.containerd.NetworkAttachment;
 import io.nanofaas.containerd.Container;
 import io.nanofaas.containerd.ContainerState;
 import io.nanofaas.containerd.ContainerStatus;
+import io.nanofaas.containerd.ContainerUsage;
 import io.nanofaas.containerd.ContainerdException;
 import io.nanofaas.containerd.ResourceUpdate;
 import io.nanofaas.containerd.spi.ContainerdClient;
@@ -14,6 +15,7 @@ import it.unimib.datai.nanofaas.common.model.ResourceQuantity;
 import it.unimib.datai.nanofaas.common.model.ResourceSpec;
 import it.unimib.datai.nanofaas.containerdeployment.ContainerInstanceSpec;
 import it.unimib.datai.nanofaas.containerdeployment.ManagedContainer;
+import it.unimib.datai.nanofaas.deploymentproviderapi.ReplicaUsage;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -107,6 +109,27 @@ class ContainerdRuntimeAdapterTest {
         assertThat(adapter.memoryUsageBytes("nanofaas-echo-092c79e8f8-r1")).isEqualTo(5_664_768L);
         assertThatThrownBy(() -> adapter.memoryUsageBytes("nanofaas-echo-092c79e8f8-r1"))
                 .isInstanceOf(ContainerdException.class);
+    }
+
+    @Test
+    void usageIsMemoryWithoutTheDroppableCacheAndTheProcessTellsReplicasApart() {
+        var at = Instant.parse("2026-12-28T09:00:00.298Z");
+        when(containers.usage("nanofaas-echo-092c79e8f8-r1"))
+                .thenReturn(new ContainerUsage(at, Duration.ofNanos(270_801_000), 120_909_824, 64_839_680))
+                .thenReturn(new ContainerUsage(at, Duration.ZERO, 4096, 8192))
+                .thenThrow(new ContainerdException("containerd reports no usage"));
+        when(containers.inspect("nanofaas-echo-092c79e8f8-r1")).thenReturn(running(42), running(43));
+
+        assertThat(adapter.usage("nanofaas-echo-092c79e8f8-r1")).isEqualTo(new ReplicaUsage(
+                "nanofaas-echo-092c79e8f8-r1/42", at, 0.270801, 120_909_824 - 64_839_680));
+        assertThat(adapter.usage("nanofaas-echo-092c79e8f8-r1")).isEqualTo(new ReplicaUsage(
+                "nanofaas-echo-092c79e8f8-r1/43", at, 0, 0));
+        assertThatThrownBy(() -> adapter.usage("nanofaas-echo-092c79e8f8-r1")).isInstanceOf(ContainerdException.class);
+    }
+
+    private static ContainerStatus running(int pid) {
+        return new ContainerStatus("nanofaas-echo-092c79e8f8-r1", "echo:1", ContainerState.RUNNING, pid, null, "snapshot",
+                Instant.now());
     }
 
     @Test
