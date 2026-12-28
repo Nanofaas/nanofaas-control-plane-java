@@ -25,6 +25,7 @@ final class UsageTimeline {
 
     private static final class Replica {
         private final List<Measurement> measurements = new ArrayList<>();
+        private double cpuSeconds;
         /** What the backend last said, which goes back to zero at a restart. */
         private double counted;
         private boolean gone;
@@ -33,17 +34,18 @@ final class UsageTimeline {
             counted = countedBefore;
         }
 
-        private double cpuSeconds() {
-            return measurements.isEmpty() ? 0 : measurements.getLast().cpuSeconds();
-        }
-
-        private void add(ReplicaUsage usage) {
-            double more = usage.cpuSeconds() >= counted ? usage.cpuSeconds() - counted : usage.cpuSeconds();
-            double cpuSeconds = cpuSeconds() + more;
+        /**
+         * A measurement after {@code latest} comes from a clock that is wrong: when that moment comes,
+         * it would say too little.
+         */
+        private void add(ReplicaUsage usage, Instant latest) {
+            cpuSeconds += usage.cpuSeconds() >= counted ? usage.cpuSeconds() - counted : usage.cpuSeconds();
             counted = usage.cpuSeconds();
             // The same measurement again, or a clock set back: what it said to be later is at no known moment.
             measurements.removeIf(measurement -> !measurement.at().isBefore(usage.at()));
-            measurements.add(new Measurement(usage.at(), cpuSeconds, usage.memoryBytes()));
+            if (!usage.at().isAfter(latest)) {
+                measurements.add(new Measurement(usage.at(), cpuSeconds, usage.memoryBytes()));
+            }
         }
 
         private void forgetBefore(Instant moment) {
@@ -79,7 +81,7 @@ final class UsageTimeline {
     }
 
     /** A moment at which every replica was listed, and what the function had used by then. */
-    static final class Moment {
+    final class Moment {
         private final Instant at;
         private final List<Replica> replicas;
         private final double cpuSecondsOfTheGone;
@@ -90,7 +92,10 @@ final class UsageTimeline {
             this.cpuSecondsOfTheGone = cpuSecondsOfTheGone;
         }
 
-        /** Empty while a replica has no measurement on both sides of the moment. */
+        /**
+         * Empty while a replica has no measurement on both sides of the moment. To be asked from the
+         * oldest: a total is never lower than the one given before.
+         */
         Optional<Total> total() {
             double cpuSeconds = cpuSecondsOfTheGone;
             double memory = 0;
@@ -104,41 +109,59 @@ final class UsageTimeline {
                 memory += then.memoryBytes();
                 memoryMax = Math.max(memoryMax, then.memoryBytes());
             }
-            return Optional.of(new Total(cpuSeconds, memory, memoryMax, replicas.size()));
+            cpuSecondsAtAMoment = Math.max(cpuSecondsAtAMoment, cpuSeconds);
+            return Optional.of(new Total(cpuSecondsAtAMoment, memory, memoryMax, replicas.size()));
         }
     }
 
+    /** What the backend last said of a replica that is gone, and when: it may come back. */
+    private record Left(Instant at, double counted) { }
+
     private Map<String, Replica> replicas = Map.of();
+    private final Map<String, Left> left = new HashMap<>();
     private double cpuSecondsOfTheGone;
+    /**
+     * The highest totals given, now and at a moment. The same numbers added in another order may give
+     * a little less, which would look like a counter that starts again.
+     */
+    private double cpuSeconds;
+    private double cpuSecondsAtAMoment;
     private boolean started;
 
     /** Adds a complete reading: one replica missing from it is gone. */
     Moment add(Instant at, List<ReplicaUsage> usages) {
         var present = new HashMap<String, Replica>();
         for (ReplicaUsage usage : usages) {
-            Replica known = replicas.get(usage.replicaId());
-            // The first reading is where counting starts. Adding what running replicas had used before
-            // would make Prometheus see it all again after every restart of the control plane.
-            Replica replica = known != null ? known : new Replica(started ? 0 : usage.cpuSeconds());
-            replica.add(usage);
+            Replica replica = replicas.get(usage.replicaId());
+            if (replica == null) {
+                Left before = left.remove(usage.replicaId());
+                // The first reading is where counting starts. Adding what running replicas had used before
+                // would make Prometheus see it all again after every restart of the control plane.
+                double start = started ? 0 : usage.cpuSeconds();
+                replica = new Replica(before != null ? before.counted() : start);
+            }
+            replica.add(usage, at.plus(WAIT));
             replica.forgetBefore(at.minus(WAIT));
             present.put(usage.replicaId(), replica);
         }
         replicas.forEach((id, replica) -> {
             if (!present.containsKey(id)) {
                 replica.gone = true;
-                cpuSecondsOfTheGone += replica.cpuSeconds();
+                cpuSecondsOfTheGone += replica.cpuSeconds;
+                left.put(id, new Left(at, replica.counted));
             }
         });
+        left.values().removeIf(it -> Duration.between(it.at(), at).compareTo(MetricHistory.KEPT) >= 0);
         replicas = present;
         started = true;
+        double running = replicas.values().stream().mapToDouble(replica -> replica.cpuSeconds).sum();
+        cpuSeconds = Math.max(cpuSeconds, cpuSecondsOfTheGone + running);
         return new Moment(at, new ArrayList<>(present.values()), cpuSecondsOfTheGone);
     }
 
     /** By the last measurement of each replica. It never goes down; not a number before the first reading. */
     double cpuSeconds() {
-        return started ? cpuSecondsOfTheGone + replicas.values().stream().mapToDouble(Replica::cpuSeconds).sum()
-                : Double.NaN;
+        return started ? cpuSeconds : Double.NaN;
     }
 
     int measurements() {

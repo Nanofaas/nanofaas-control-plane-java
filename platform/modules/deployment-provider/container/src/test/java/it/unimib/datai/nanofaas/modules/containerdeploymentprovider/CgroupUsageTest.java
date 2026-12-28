@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -97,11 +98,14 @@ class CgroupUsageTest {
         assertThatThrownBy(() -> podman.usage("a")).isInstanceOf(IllegalStateException.class);
     }
 
-    @Test
-    void aContainerThatDoesNotRunIsAnError() {
-        inspected.put("a", "1 \n");
+    /** Rootless Podman without systemd names the cgroup of the session, which holds everything. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-session.scope"})
+    void aContainerWithoutACgroupOfItsOwnIsAnError(String path) throws IOException {
+        running("another", "session", 1, 1, 1);
+        inspected.put("a", "a1b2 " + path + "\n");
         assertThatThrownBy(() -> podman.usage("a")).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("'a'").hasMessageContaining("not running");
+                .hasMessageContaining("'a'").hasMessageContaining("no cgroup of its own");
     }
 
     @Test

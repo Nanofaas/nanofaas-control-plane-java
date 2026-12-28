@@ -52,9 +52,12 @@ class DockerStatsTest {
 
     @Test
     void aRealAnswerGivesCpuAndMemoryWithoutTheFileCache() {
-        assertThat(cli("docker").usage("nanofaas-echo-r1")).isEqualTo(new ReplicaUsage(
-                "f2d4bd6b143a2cf8440a070e14b6070174fbd3715fd3fdbb2c8b208d9bacd7c7",
-                Instant.parse("2026-12-27T08:28:00.924292388Z"), 0.039058, 34598912 - 503808));
+        Instant before = Instant.now();
+        var usage = cli("docker").usage("nanofaas-echo-r1");
+        // The clock of Docker can be far from this one, as in a virtual machine after a sleep.
+        assertThat(usage.at()).isBetween(before, Instant.now());
+        assertThat(usage).isEqualTo(new ReplicaUsage("f2d4bd6b143a2cf8440a070e14b6070174fbd3715fd3fdbb2c8b208d9bacd7c7",
+                usage.at(), 0.039058, 34598912 - 503808));
         assertThat(requests).containsExactly("/containers/nanofaas-echo-r1/stats?stream=false&one-shot=true");
     }
 
@@ -63,8 +66,8 @@ class DockerStatsTest {
         answer = """
                 {"id": "a", "read": "2026-12-27T08:28:00Z", "cpu_stats": {"cpu_usage": {"total_usage": 5000000000}},
                  "memory_stats": {"usage": 1000, "stats": {"cache": 700, "total_inactive_file": 300, "inactive_file": 0}}}""";
-        assertThat(cli("docker").usage("x"))
-                .isEqualTo(new ReplicaUsage("a", Instant.parse("2026-12-27T08:28:00Z"), 5, 700));
+        var usage = cli("docker").usage("x");
+        assertThat(usage).isEqualTo(new ReplicaUsage("a", usage.at(), 5, 700));
     }
 
     @ParameterizedTest

@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.modules.k8s.deployment;
 
 import io.fabric8.kubernetes.api.model.ListOptionsBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodStatus;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.RequestConfigBuilder;
 import io.fabric8.kubernetes.client.http.HttpClient;
@@ -35,7 +36,6 @@ import java.util.regex.Pattern;
  */
 final class KubeletUsageReader {
     private static final int PORT = 10250;
-    private static final Duration ANSWER_WITHIN = Duration.ofSeconds(4);
     /** Part of the stable metrics of Kubernetes, whose labels do not change and are sorted. */
     private static final Pattern MEASUREMENT = Pattern.compile("^container_(cpu_usage_seconds_total|memory_working_set_bytes)"
             + "\\{container=\"function\",namespace=\"([^\"]*)\",pod=\"([^\"]*)\"} (\\S+) (\\d{1,18})$", Pattern.MULTILINE);
@@ -45,6 +45,11 @@ final class KubeletUsageReader {
 
     /** Shorter than the time between two readings. */
     Duration sharedFor = Duration.ofSeconds(5);
+    /**
+     * Shorter than a reading lasts: the functions with a pod on a node that is silent must not keep
+     * the others waiting until it is too late.
+     */
+    Duration answerWithin = Duration.ofSeconds(3);
 
     private final Supplier<KubernetesClient> clients;
     private final Supplier<String> namespace;
@@ -84,13 +89,13 @@ final class KubeletUsageReader {
                         read.add(usage);
                     }
                 } catch (TimeoutException _) {
-                    reason = "the kubelet of node " + node + " did not answer in " + timeout.toMillis() + " ms";
+                    reason = "the kubelet of node " + node + " did not answer in time";
                 } catch (ExecutionException failure) {
                     reason = "the kubelet of node " + node + " " + why(failure.getCause());
                 }
             }
         } catch (TimeoutException _) {
-            reason = "Kubernetes did not list the pods in " + timeout.toMillis() + " ms";
+            reason = "Kubernetes did not list the pods in time";
         } catch (ExecutionException failure) {
             reason = "Kubernetes did not list the pods: " + failure.getCause().getMessage();
         } catch (InterruptedException _) {
@@ -105,21 +110,30 @@ final class KubeletUsageReader {
 
     private static <T> T answer(Future<T> future, long deadline)
             throws InterruptedException, ExecutionException, TimeoutException {
-        return future.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        try {
+            return future.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        } catch (ExecutionException failure) {
+            if (failure.getCause() instanceof TimeoutException late) {
+                throw late;
+            }
+            throw failure;
+        }
     }
 
     private synchronized CompletableFuture<Snapshot> snapshot() {
         if (latest == null || latest.isDone() && System.nanoTime() - takenAt >= sharedFor.toNanos()) {
-            var before = latest == null || latest.isCompletedExceptionally()
-                    ? Map.<String, CompletableFuture<Map<String, ReplicaUsage>>>of() : latest.join().usageByNode();
             takenAt = System.nanoTime();
-            latest = CompletableFuture.supplyAsync(() -> take(before), Thread::startVirtualThread);
+            latest = inTime(CompletableFuture.supplyAsync(this::take, Thread::startVirtualThread));
         }
         return latest;
     }
 
-    /** Leaves a node that has not answered yet alone. */
-    private Snapshot take(Map<String, CompletableFuture<Map<String, ReplicaUsage>>> before) {
+    /** The timeout of the client ends with the headers, and an answer can stop after them. */
+    private <T> CompletableFuture<T> inTime(CompletableFuture<T> answer) {
+        return answer.orTimeout(answerWithin.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private Snapshot take() {
         KubernetesClient client = clients.get();
         String functions = namespace.get();
         var podsByFunction = new HashMap<String, List<Pod>>();
@@ -130,22 +144,26 @@ final class KubeletUsageReader {
         // Version 0 is what the API server has in memory: the list costs it nothing.
         for (Pod pod : client.pods().inNamespace(functions).withLabel("app", "nanofaas")
                 .list(new ListOptionsBuilder().withResourceVersion("0").build()).getItems()) {
-            if (pod.getMetadata().getDeletionTimestamp() == null && pod.getStatus() != null
-                    && "Running".equals(pod.getStatus().getPhase()) && pod.getStatus().getHostIP() != null) {
+            if (pod.getMetadata().getDeletionTimestamp() == null && runs(pod.getStatus())) {
                 podsByFunction.computeIfAbsent(pod.getMetadata().getLabels().get("function"), _ -> new ArrayList<>()).add(pod);
-                usageByNode.computeIfAbsent(pod.getStatus().getHostIP(), node -> {
-                    var asked = before.get(node);
-                    return asked != null && !asked.isDone() ? asked : ask(http, node, functions);
-                });
+                usageByNode.computeIfAbsent(pod.getStatus().getHostIP(), node -> inTime(ask(http, node, functions)));
             }
         }
         return new Snapshot(podsByFunction, usageByNode);
     }
 
+    /** The phase of a pod that keeps crashing stays "Running", but no container is measured. */
+    private static boolean runs(PodStatus status) {
+        return status != null && "Running".equals(status.getPhase()) && status.getHostIP() != null
+                && status.getContainerStatuses().stream().anyMatch(container -> "function".equals(container.getName())
+                        && container.getState() != null && container.getState().getRunning() != null);
+    }
+
     /** The client gives its token only to a node with a certificate of the cluster. */
     private CompletableFuture<Map<String, ReplicaUsage>> ask(HttpClient http, String node, String functions) {
+        // After the answer was given up, this closes the connection to a node that is silent.
         var request = http.newHttpRequestBuilder().uri(kubeletUrl.apply(node))
-                .timeout(ANSWER_WITHIN.toMillis(), TimeUnit.MILLISECONDS).build();
+                .timeout(answerWithin.plusSeconds(1).toMillis(), TimeUnit.MILLISECONDS).build();
         return http.sendAsync(request, String.class).thenApply(answer -> read(answer, functions));
     }
 

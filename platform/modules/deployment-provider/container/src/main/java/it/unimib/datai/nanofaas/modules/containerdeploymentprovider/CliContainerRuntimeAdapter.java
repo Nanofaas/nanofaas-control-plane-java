@@ -240,8 +240,10 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         if (!inspect.isSuccess() || answer[0].isEmpty()) {
             throw new UnsupportedOperationException(withoutDocker + "; 'container inspect' answered: " + inspect.output());
         }
-        if (answer.length != 2 || !answer[1].startsWith("/")) {
-            throw new IllegalStateException("container '" + containerName + "' is not running");
+        if (answer.length != 2 || !answer[1].contains(answer[0])) {
+            throw new IllegalStateException("container '" + containerName + "' has no cgroup of its own, but '"
+                    + (answer.length == 2 ? answer[1] : "") + "': it is not running, or Podman runs without root and"
+                    + " without systemd");
         }
         var found = new PodmanContainer(answer[0], Path.of(cgroups, answer[1]));
         try {

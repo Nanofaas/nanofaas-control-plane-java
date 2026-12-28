@@ -100,6 +100,43 @@ class UsageTimelineTest {
         assertThat(add(30).total()).contains(new Total(4, 0, 0, 0));
     }
 
+    /** The same numbers added in another order may give a little less, as when a counter starts again. */
+    @Test
+    void theTotalStaysWhereItIsWhileIdleReplicasGoAway() {
+        var totals = new ArrayList<Double>();
+        var atTheTicks = new ArrayList<Double>();
+        for (int reading = 0; reading <= 40; reading++) {
+            var idle = new ArrayList<ReplicaUsage>();
+            for (int id = Math.max(0, reading - 1); id < 40; id++) {
+                idle.add(used("replica-" + id, reading * 15, reading == 0 ? 0 : id * 1.1 + 0.137, 1));
+            }
+            atTheTicks.add(cpu(timeline.add(at(reading * 15), idle)));
+            totals.add(timeline.cpuSeconds());
+        }
+        assertThat(totals).isSorted();
+        assertThat(atTheTicks).isSorted();
+    }
+
+    /** A list of pods can be old, and a container that could not be closed goes back to work. */
+    @Test
+    void aReplicaThatComesBackIsNotCountedAgain() {
+        add(0, used("a", 0, 10, 1), used("b", 0, 10, 1));
+        assertThat(cpu(add(15, used("a", 15, 11, 1), used("b", 15, 3610, 1)))).isEqualTo(3601);
+        assertThat(cpu(add(30, used("a", 30, 11, 1)))).isEqualTo(3601);
+        assertThat(cpu(add(45, used("a", 45, 11, 1), used("b", 45, 3614, 1)))).isEqualTo(3605);
+    }
+
+    @Test
+    void aNodeWhoseClockIsMinutesAheadLeavesItsTicksUnknown() {
+        var moments = new ArrayList<UsageTimeline.Moment>();
+        for (int second = 0; second <= 1200; second += 15) {
+            moments.add(add(second, used("a", second + 300, second, 1)));
+        }
+        assertThat(moments).allSatisfy(moment -> assertThat(moment.total()).isEmpty());
+        assertThat(timeline.cpuSeconds()).as("it was used anyway").isEqualTo(1200);
+        assertThat(timeline.measurements()).isZero();
+    }
+
     /** Nodes do not agree on the time, and a clock can be set back. */
     @Test
     void theTotalNeverGoesDownWhateverTheClocksSay() {

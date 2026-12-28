@@ -111,7 +111,8 @@ every node that runs one, at `https://<node>:10250/metrics/resource`. It needs:
   every pod of the cluster, not only of functions. It gives nothing else.
 - Kubelets whose certificate is signed by the authority of the cluster, as in k3s. With
   kubeadm set `serverTLSBootstrap: true` in the kubelet configuration and approve the
-  requests. The control plane never sends its token to a kubelet it cannot verify.
+  requests. The control plane never sends its token to a kubelet it cannot verify, unless its
+  client was told to trust any certificate.
 - Port 10250 of the nodes reachable from the pod of the control plane.
 
 When one of these is missing the function works as before, its CPU and memory are

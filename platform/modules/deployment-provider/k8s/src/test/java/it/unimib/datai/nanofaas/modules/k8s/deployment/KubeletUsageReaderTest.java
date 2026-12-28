@@ -57,6 +57,8 @@ class KubeletUsageReaderTest {
     private final CountDownLatch release = new CountDownLatch(1);
     private volatile int apiStatus = 200;
     private volatile int kubeletStatus = 200;
+    /** Who sends only the beginning of its answer. */
+    private volatile String stalled;
     private HttpServer api;
     private HttpsServer nodes;
     private KubernetesClient client;
@@ -71,6 +73,7 @@ class KubeletUsageReaderTest {
                     ? Serialization.asJson(new PodListBuilder().withNewMetadata().endMetadata().withItems(pods).build())
                     : "{\"kind\":\"Status\",\"apiVersion\":\"v1\",\"status\":\"Failure\",\"message\":\"pods is forbidden\",\"code\":403}");
         });
+        api.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         api.start();
         nodes = HttpsServer.create(loopback(), 0);
         nodes.setHttpsConfigurator(new HttpsConfigurator(certificate()));
@@ -142,6 +145,10 @@ class KubeletUsageReaderTest {
         pods.add(pod("a-1", "a", null).editStatus().withPhase("Pending").endStatus().build());
         pods.add(pod("a-2", "a", "10.0.0.1").editMetadata().withDeletionTimestamp("2026-12-28T09:00:00Z").endMetadata().build());
         pods.add(pod("a-3", "a", "10.0.0.1").editStatus().withPhase("Succeeded").endStatus().build());
+        // Its phase stays "Running" between a crash and the next.
+        pods.add(pod("a-4", "a", "10.0.0.1").editStatus().editMatchingContainerStatus(it -> "function".equals(it.getName()))
+                .withNewState().withNewWaiting().withReason("CrashLoopBackOff").endWaiting().endState()
+                .endContainerStatus().endStatus().build());
         assertThat(reader.usage("a", SOON)).isEqualTo(available());
         assertThat(reader.usage("never seen", SOON)).isEqualTo(available());
         assertThat(requests).hasSize(1);
@@ -164,18 +171,31 @@ class KubeletUsageReaderTest {
         run("a-1", "a", "10.0.0.1");
         run("b-1", "b", "10.0.0.2");
         kubelets.put("10.0.0.1", metrics("a-1", 1, 1000));
+        reader.answerWithin = Duration.ofMillis(300);
         long start = System.nanoTime();
         assertThat(reader.usage("a", SOON).status()).isEqualTo(Status.AVAILABLE);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
 
-        var stuck = reader.usage("b", Duration.ofMillis(200));
+        var stuck = reader.usage("b", SOON);
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).as("long before the deadline").isLessThan(Duration.ofSeconds(2));
         assertThat(stuck.status()).isEqualTo(Status.UNAVAILABLE);
-        assertThat(stuck.reason()).contains("10.0.0.2").contains("200 ms");
+        assertThat(stuck.reason()).contains("10.0.0.2").contains("did not answer in time");
+    }
 
+    /** A node or an API server went away in the middle of its answer, and nobody closed the connection. */
+    @Test
+    void anAnswerThatNeverEndsIsAskedAgain() {
+        run("a-1", "a", "10.0.0.1");
+        kubelets.put("10.0.0.1", metrics("a-1", 1, 1000));
         reader.sharedFor = Duration.ZERO;
-        reader.usage("b", Duration.ofMillis(200));
-        assertThat(requests).filteredOn("10.0.0.2"::equals).as("still being asked").hasSize(1);
-        assertThat(requests).filteredOn("10.0.0.1"::equals).hasSizeGreaterThan(1);
+        reader.answerWithin = Duration.ofMillis(300);
+        for (String endless : List.of("/api/v1/namespaces/functions/pods", "10.0.0.1")) {
+            stalled = endless;
+            assertThat(reader.usage("a", SOON).reason()).contains(endless.startsWith("/")
+                    ? "did not list the pods in time" : "10.0.0.1 did not answer in time");
+            stalled = null;
+            assertThat(reader.usage("a", SOON)).isEqualTo(available(new ReplicaUsage("a-1", AT, 1, 1000)));
+        }
     }
 
     @ParameterizedTest
@@ -261,7 +281,10 @@ class KubeletUsageReaderTest {
     private static PodBuilder pod(String name, String function, String node) {
         return new PodBuilder().withNewMetadata().withName(name).withNamespace("functions")
                 .addToLabels("app", "nanofaas").addToLabels("function", function).endMetadata()
-                .withNewStatus().withPhase("Running").withHostIP(node).endStatus();
+                .withNewStatus().withPhase("Running").withHostIP(node)
+                .addNewContainerStatus().withName("proxy").withNewState().withNewRunning().endRunning().endState().endContainerStatus()
+                .addNewContainerStatus().withName("function").withNewState().withNewRunning().endRunning().endState().endContainerStatus()
+                .endStatus();
     }
 
     private static String metrics(String pod, double cpuSeconds, long memoryBytes) {
@@ -290,8 +313,14 @@ class KubeletUsageReaderTest {
         return tls;
     }
 
-    private static void answer(HttpExchange exchange, int status, String content) throws IOException {
+    private void answer(HttpExchange exchange, int status, String content) throws IOException {
         byte[] body = content.getBytes(StandardCharsets.UTF_8);
+        if (stalled != null && exchange.getRequestURI().getPath().endsWith(stalled)) {
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body, 0, 20);
+            exchange.getResponseBody().flush();
+            await(release);
+        }
         exchange.getResponseHeaders().add("Content-Type", content.startsWith("{") ? "application/json" : "text/plain");
         exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
         exchange.getResponseBody().write(body);
