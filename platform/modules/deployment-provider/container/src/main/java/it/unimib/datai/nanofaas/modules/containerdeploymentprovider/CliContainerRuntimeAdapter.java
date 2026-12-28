@@ -16,16 +16,20 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoCloseable {
+
+    private record PodmanContainer(String id, Path cgroup) { }
 
     private static final Pattern MEMORY_USAGE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*([kKMGT]?i?B)");
 
@@ -33,11 +37,14 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
     private final CliCommandExecutor executor;
     private DockerHttpClient docker;
     private String dockerAddress;
-    private String withoutDocker;
+    private volatile String withoutDocker;
+    private boolean dockerElsewhere;
     private volatile boolean askAgain = true;
     private Long askedAt;
     /** Shorter than the time between two readings: the containers of one reading share the question. */
     Duration askAgainAfter = Duration.ofSeconds(10);
+    private final Map<String, PodmanContainer> podmanContainers = new ConcurrentHashMap<>();
+    String cgroups = "/sys/fs/cgroup";
     private final String cpuset;
     private final String bindHost;
 
@@ -204,7 +211,10 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
     /** {@code docker stats} rounds and has no total of the CPU time: the API of the same Docker does. */
     @Override
     public ReplicaUsage usage(String containerName) {
-        DockerHttpClient client = docker();
+        DockerHttpClient client = podmanContainers.containsKey(containerName) ? null : docker();
+        if (client == null) {
+            return podmanUsage(containerName);
+        }
         try {
             return DockerStats.usage(client, containerName);
         } catch (IllegalStateException failure) {
@@ -213,7 +223,43 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         }
     }
 
-    /** The Docker this command acts on, asked again after a failure: its context may have changed. */
+    /** The memory {@code podman stats} prints is only a part of what other runtimes count: the kernel has it all. */
+    private ReplicaUsage podmanUsage(String containerName) {
+        PodmanContainer known = podmanContainers.get(containerName);
+        if (known != null) {
+            try {
+                return CgroupUsage.read(known.cgroup(), known.id());
+            } catch (IOException _) {
+                // It stopped, and another one may have its name.
+                podmanContainers.remove(containerName);
+            }
+        }
+        ExecutionResult inspect = executor.run(List.of(
+                runtimeAdapter, "container", "inspect", "--format", "{{.Id}} {{.State.CgroupPath}}", containerName));
+        String[] answer = inspect.output() == null ? new String[0] : inspect.output().strip().split(" ");
+        if (!inspect.isSuccess() || answer[0].isEmpty()) {
+            throw new UnsupportedOperationException(withoutDocker + "; 'container inspect' answered: " + inspect.output());
+        }
+        if (answer.length != 2 || !answer[1].contains(answer[0])) {
+            throw new IllegalStateException("container '" + containerName + "' has no cgroup of its own, but '"
+                    + (answer.length == 2 ? answer[1] : "") + "': it is not running, or Podman runs without root and"
+                    + " without systemd");
+        }
+        var found = new PodmanContainer(answer[0], Path.of(cgroups, answer[1]));
+        try {
+            ReplicaUsage usage = CgroupUsage.read(found.cgroup(), found.id());
+            podmanContainers.put(containerName, found);
+            return usage;
+        } catch (IOException failure) {
+            throw new IllegalStateException("cannot read the usage of container '" + containerName
+                    + "': Podman runs on another machine or uses version 1 of cgroups (" + failure.getMessage() + ")", failure);
+        }
+    }
+
+    /**
+     * The Docker this command acts on, asked again after a failure: its context may have changed.
+     * Null when the command has no Docker at all, as Podman.
+     */
     private synchronized DockerHttpClient docker() {
         if (askAgain && (askedAt == null || System.nanoTime() - askedAt >= askAgainAfter.toNanos())) {
             askedAt = System.nanoTime();
@@ -224,6 +270,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
             askAgain = !context.isSuccess() || !address.matches("unix:///.+|tcp://.+");
             withoutDocker = askAgain ? "the usage of containers needs the API of Docker, and '"
                     + runtimeAdapter + " context inspect' answered: " + context.output() : null;
+            dockerElsewhere = askAgain && address.contains("://");
             if (!askAgain && (docker == null || !address.equals(dockerAddress))) {
                 close();
                 docker = new ZerodepDockerHttpClient.Builder().dockerHost(URI.create(address))
@@ -231,10 +278,10 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
                 dockerAddress = address;
             }
         }
-        if (withoutDocker != null) {
+        if (dockerElsewhere) {
             throw new UnsupportedOperationException(withoutDocker);
         }
-        return docker;
+        return withoutDocker == null ? docker : null;
     }
 
     @Override
@@ -307,6 +354,7 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
 
     @Override
     public void removeContainer(String containerName) {
+        podmanContainers.remove(containerName);
         ExecutionResult removal = executor.run(List.of(runtimeAdapter, "rm", "-f", containerName));
         if (removal.isSuccess()) {
             return;

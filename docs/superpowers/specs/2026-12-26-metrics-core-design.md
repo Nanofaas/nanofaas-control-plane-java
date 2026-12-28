@@ -152,13 +152,13 @@ Tutti rispondono la stessa cosa: **secondi di CPU accumulati** e **memoria senza
 | --- | --- | --- |
 | Docker via API | `cpu_stats.cpu_usage.total_usage` | `usage` meno `inactive_file` |
 | Docker a riga di comando | come sopra, dall'API dello stesso Docker | come sopra |
-| Podman | `podman stats`, campo `CPUNano` | campo `MemUsageBytes`, da verificare |
+| Podman | `cpu.stat` del cgroup | `memory.current` meno `inactive_file`, dal cgroup |
 | containerd | `Tasks.Metrics` | `usage` meno `inactive_file`, da `Tasks.Metrics` |
 | Kubernetes | `container_cpu_usage_seconds_total` | `container_memory_working_set_bytes` |
 
 **Docker a riga di comando** è l'adattatore predefinito, ma [`docker stats`](https://docs.docker.com/reference/cli/docker/container/stats/) mostra solo una percentuale e memoria arrotondata. Per i consumi si interroga quindi l'API dello stesso Docker, con il client che il modulo contiene già. L'indirizzo va preso dal contesto attivo del comando, altrimenti si rischia di interrogare un altro Docker. Il resto dell'adattatore non cambia.
 
-**Podman** fornisce [il tempo di CPU totale in nanosecondi](https://docs.podman.io/en/latest/markdown/podman-stats.1.html). La documentazione non dice se la memoria comprende la cache: si confronta con il cgroup e, se la comprende, si corregge la lettura.
+**Podman.** [`podman stats`](https://docs.podman.io/en/latest/markdown/podman-stats.1.html) fornisce il tempo di CPU totale, ma provato sulla versione 4.9 conta solo la memoria anonima, che non è la misura degli altri. Si leggono quindi i file del cgroup, il cui percorso è in `podman container inspect`.
 
 **containerd.** `containerd-java` 0.28.0 espone solo la memoria con la cache: serve una versione nuova. In Rust si modifica `crates/containerd`.
 
@@ -167,7 +167,8 @@ Tutti rispondono la stessa cosa: **secondi di CPU accumulati** e **memoria senza
 - Il permesso è [`get` su `nodes/metrics`](https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/), di sola lettura. Nel chart è facoltativo, come già `rbac.nodeImageInventory`.
 - L'indirizzo del nodo è in `status.hostIP` del pod, che il provider può già leggere.
 - metrics-server non serve. È stato scartato perché dà una media su una finestra invece di un contatore.
-- Da provare su k3s: certificato del kubelet e raggiungibilità della sua porta dal pod del control plane.
+- Provato su k3s 1.37 da un pod: il certificato è firmato dalla CA del cluster e la porta 10250 risponde in meno di 10 ms.
+- Il kubelet aggiorna la misura ogni 11-20 secondi. Il valore alla scadenza si ricava interpolando tra le due misure che la circondano, quindi le righe con CPU o memoria arrivano da 15 a 30 secondi dopo ([piano](../plans/2026-12-28-metrics-providers.md), con le misure).
 
 Senza permesso, API o porta raggiungibile, il consumo è non disponibile **con il motivo**, e il carico continua a essere registrato.
 
@@ -185,7 +186,7 @@ Ogni passo si unisce da solo, prima in Java e poi in Rust, e ha un piano proprio
 
 - **Picchi non visti.** La memoria massima è la più alta tra le letture, non il vero picco.
 - **Repliche che spariscono.** Si perde la CPU usata dopo la loro ultima lettura, al più un periodo.
-- **Kubelet in ritardo.** Se tra due letture non ha aggiornato la misura, quel consumo è `null`: si vede, non si inventa. Va misurato su k3s quanto spesso accade.
+- **Kubelet in ritardo.** Tra due misure si suppone un consumo costante: con un carico che cambia, una riga da 15 secondi sbaglia di circa 3 punti di CPU in mediana. Senza una misura entro 30 secondi il consumo è `null`.
 - **Dati poco vari.** Se carico e limiti non cambiano mai, nessun modello è stimabile: la varietà va creata con le prove.
 
 ## Fuori ambito

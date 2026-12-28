@@ -34,7 +34,7 @@ final class DockerStats {
             if (!cpu.canConvertToLong() || !memory.canConvertToLong() || !cache.canConvertToLong()) {
                 throw new IllegalStateException(body.path("message").asString("it is not running, or its API gives no memory statistics"));
             }
-            return new ReplicaUsage(body.path("id").asString(containerName), Instant.parse(body.path("read").asString("")),
+            return new ReplicaUsage(body.path("id").asString(containerName), Instant.now(),
                     cpu.asLong() / NANOS, Math.max(0, memory.asLong() - cache.asLong()));
         } catch (RuntimeException failure) {
             throw new IllegalStateException("Docker does not report the usage of container '" + containerName + "': "

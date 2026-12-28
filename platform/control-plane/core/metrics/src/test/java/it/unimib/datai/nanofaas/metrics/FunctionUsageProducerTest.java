@@ -20,17 +20,16 @@ import org.junit.jupiter.api.Timeout;
 
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -38,7 +37,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Timeout(20)
 class FunctionUsageProducerTest {
-    private static final Instant NOW = Instant.parse("2026-12-27T08:28:00Z");
     private static final String CPU = "function_cpu_seconds_total";
     private static final String MEMORY = "function_memory_working_set_bytes";
     private static final String MEMORY_MAX = "function_memory_working_set_max_bytes";
@@ -55,6 +53,9 @@ class FunctionUsageProducerTest {
                 asked.add(name);
                 return answers.get(name);
             }));
+
+    /** The next reading. Docker measures when it is asked. */
+    private long tick = 120_000;
 
     @BeforeEach
     void setUp() {
@@ -163,7 +164,7 @@ class FunctionUsageProducerTest {
         answers.put("f", available(used("a", 1, 1)));
         read("f");
         functions.clear();
-        assertThat(producer.read()).isEmpty();
+        assertThat(read(producer)).isEmpty();
         assertThat(registry.getMeters()).isEmpty();
     }
 
@@ -171,7 +172,7 @@ class FunctionUsageProducerTest {
     void functionsThatRunElsewhereAreIgnored() {
         functions.set(0, RegisteredFunction.nonManaged(new FunctionSpec("f", "f", null, Map.of(), null, 1000, 4, 10, 0,
                 "http://somewhere", ExecutionMode.EXTERNAL, null, null, null)));
-        assertThat(producer.read()).isEmpty();
+        assertThat(read(producer)).isEmpty();
         assertThat(asked).isEmpty();
         assertThat(registry.getMeters()).isEmpty();
     }
@@ -189,7 +190,7 @@ class FunctionUsageProducerTest {
                 return FunctionUsage.unavailable("alone");
             }
         }))) {
-            assertThat(parallel.read().keySet()).filteredOn(series -> series.name().equals(CPU)).hasSize(4);
+            assertThat(read(parallel).keySet()).filteredOn(series -> series.name().equals(CPU)).hasSize(4);
         }
     }
 
@@ -205,9 +206,9 @@ class FunctionUsageProducerTest {
             }
             return available(used("a", 1, 1));
         }), Duration.ofMillis(200))) {
-            for (int tick = 0; tick < 3; tick++) {
+            for (int reading = 0; reading < 3; reading++) {
                 long start = System.nanoTime();
-                var samples = bounded.read();
+                var samples = read(bounded);
                 assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
                 assertThat(samples).containsKey(new Series(CPU, Map.of("function", "f")))
                         .doesNotContainKey(new Series(CPU, Map.of("function", "stuck")));
@@ -219,15 +220,71 @@ class FunctionUsageProducerTest {
 
     /** The total is right whenever it is read, but a row says exactly from when to when. */
     @Test
-    void aSlowAnswerIsPublishedAndNotKept() {
-        try (var slow = new FunctionUsageProducer(registry, () -> functions, Map.of("docker", (_, _) -> {
-            LockSupport.parkNanos(Duration.ofMillis(900).toNanos());
-            return available(used("a", 1, 5));
-        }))) {
-            assertThat(slow.read()).containsOnlyKeys(new Series(CPU_LIMIT, Map.of("function", "f")),
-                    new Series(MEMORY_LIMIT, Map.of("function", "f")));
-        }
-        assertThat(published("f")).containsEntry(CPU, 0.0).containsEntry(MEMORY, 5.0).containsEntry(MEASURED, 1.0);
+    void whatWasMeasuredAtAnotherMomentIsPublishedAndWaitsForTheNextMeasurement() {
+        long first = tick;
+        answers.put("f", available(measured("a", -3, 10, 100)));
+        var reading = producer.read(tick);
+        assertThat(reading.known().get(first)).containsOnlyKeys(series(CPU_LIMIT), series(MEMORY_LIMIT));
+        assertThat(reading.awaited()).isEqualTo(Map.of(series(CPU), first, series(MEMORY), first,
+                series(MEMORY_MAX), first, series(MEASURED), first));
+        assertThat(published("f")).containsEntry(CPU, 0.0).containsEntry(MEMORY, 100.0).containsEntry(MEASURED, 1.0);
+
+        tick += 3;
+        answers.put("f", available(measured("a", -3, 25, 400)));
+        reading = producer.read(tick);
+        assertThat(reading.known().get(first)).isEqualTo(Map.of(series(CPU), new Sample(3, true),
+                series(MEMORY), new Sample(160, false), series(MEMORY_MAX), new Sample(160, false),
+                series(MEASURED), new Sample(1, false)));
+        assertThat(reading.awaited()).containsEntry(series(CPU), tick);
+        assertThat(published("f")).containsEntry(CPU, 15.0).containsEntry(MEMORY, 400.0);
+    }
+
+    @Test
+    void aFailedReadingLeavesTheTickBeforeWaiting() {
+        long first = tick;
+        answers.put("f", available(measured("a", -3, 10, 100)));
+        producer.read(tick);
+        tick += 3;
+        answers.put("f", FunctionUsage.unavailable("no answer"));
+        assertThat(producer.read(tick).awaited()).containsEntry(series(CPU), first);
+        tick += 3;
+        answers.put("f", available(measured("a", -3, 40, 100)));
+        var reading = producer.read(tick);
+
+        assertThat(reading.known().get(first)).containsEntry(series(CPU), new Sample(3, true));
+        assertThat(reading.known()).doesNotContainKey(first + 3);
+        assertThat(reading.awaited()).containsEntry(series(CPU), tick);
+    }
+
+    /** Rows end where the oldest unknown tick is, so it cannot be waited for without end. */
+    @Test
+    void aTickIsUnknownAfterHalfAMinuteWithoutAMeasurement() {
+        var stuck = measured("a", -3, 10, 100);
+        answers.put("f", available(stuck));
+        long first = tick;
+        assertThat(producer.read(first).awaited()).containsEntry(series(CPU), first);
+        assertThat(producer.read(first + 3).awaited()).containsEntry(series(CPU), first);
+        var reading = producer.read(first + 6);
+        assertThat(reading.awaited()).containsEntry(series(CPU), first + 3);
+        assertThat(reading.known()).containsOnlyKeys(first + 6);
+    }
+
+    @Test
+    void aClockSetBackLeavesNoTickWaitingInTheFuture() {
+        answers.put("f", available(measured("a", -3, 10, 100)));
+        producer.read(tick);
+        tick -= 720;
+        answers.put("f", available(measured("a", -3, 11, 100)));
+        assertThat(producer.read(tick).awaited()).containsEntry(series(CPU), tick);
+        assertThat(published("f")).containsEntry(CPU, 1.0);
+    }
+
+    @Test
+    void onlyWhatIsKeptIsKnownOrAwaited() {
+        answers.put("f", available(measured("a", -3, 10, 100)));
+        var reading = producer.read(tick).only(Set.of(CPU, CPU_LIMIT));
+        assertThat(reading.known().get(tick)).containsOnlyKeys(series(CPU_LIMIT));
+        assertThat(reading.awaited()).containsOnlyKeys(series(CPU));
     }
 
     @Test
@@ -235,7 +292,7 @@ class FunctionUsageProducerTest {
         try (var failing = new FunctionUsageProducer(registry, () -> functions, Map.of("docker", (_, _) -> {
             throw new IllegalStateException("bug");
         }))) {
-            assertThat(failing.read()).hasSize(2);
+            assertThat(read(failing)).hasSize(2);
         }
         assertThat(published("f")).containsEntry(MEMORY, Double.NaN);
     }
@@ -248,7 +305,7 @@ class FunctionUsageProducerTest {
 
     private Map<String, Sample> read(String function) {
         var found = new HashMap<String, Sample>();
-        producer.read().forEach((series, sample) -> {
+        read(producer).forEach((series, sample) -> {
             if (series.labels().equals(Map.of("function", function))) {
                 found.put(series.name(), sample);
             }
@@ -256,9 +313,20 @@ class FunctionUsageProducerTest {
         return found;
     }
 
+    /** What is known at once of the moment it is asked for. */
+    private Map<Series, Sample> read(FunctionUsageProducer from) {
+        var known = from.read(tick).known().get(tick);
+        tick += 3;
+        return known;
+    }
+
     private Map<String, Double> published(String function) {
         return registry.getMeters().stream().filter(meter -> function.equals(meter.getId().getTag("function")))
                 .collect(Collectors.toMap(meter -> meter.getId().getName(), FunctionUsageProducerTest::value));
+    }
+
+    private static Series series(String name) {
+        return new Series(name, Map.of("function", "f"));
     }
 
     private static double value(Meter meter) {
@@ -280,8 +348,12 @@ class FunctionUsageProducerTest {
         return new FunctionUsage(Status.AVAILABLE, null, List.of(replicas));
     }
 
-    private static ReplicaUsage used(String replica, double cpuSeconds, long memoryBytes) {
-        return new ReplicaUsage(replica, NOW, cpuSeconds, memoryBytes);
+    private ReplicaUsage used(String replica, double cpuSeconds, long memoryBytes) {
+        return measured(replica, 0, cpuSeconds, memoryBytes);
+    }
+
+    private ReplicaUsage measured(String replica, int secondsLater, double cpuSeconds, long memoryBytes) {
+        return new ReplicaUsage(replica, MetricHistory.at(tick).plusSeconds(secondsLater), cpuSeconds, memoryBytes);
     }
 
     private static ResourceSpec limits(String cpu, int memoryMiB) {

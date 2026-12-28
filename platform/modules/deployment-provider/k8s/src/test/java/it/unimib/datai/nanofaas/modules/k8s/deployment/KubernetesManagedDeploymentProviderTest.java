@@ -13,6 +13,8 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import it.unimib.datai.nanofaas.common.model.RuntimeMode;
 import it.unimib.datai.nanofaas.common.model.ScalingConfig;
 import it.unimib.datai.nanofaas.common.model.ScalingStrategy;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsage;
+import it.unimib.datai.nanofaas.deploymentproviderapi.FunctionUsageSource;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedInvocationTarget;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ManagedTargetResolution;
 import it.unimib.datai.nanofaas.deploymentproviderapi.ProvisionResult;
@@ -57,6 +59,14 @@ class KubernetesManagedDeploymentProviderTest {
         when(clients.getObject()).thenReturn(client);
         var resourceManager = new KubernetesResourceManager(clients, new KubernetesProperties("default"));
         provider = new KubernetesManagedDeploymentProvider(resourceManager, clients);
+    }
+
+    /** Without this the control plane says that the backend does not measure its functions. */
+    @Test
+    void itMeasuresItsFunctions() {
+        assertThat(provider).isInstanceOf(FunctionUsageSource.class);
+        assertThat(provider.usage("echo", java.time.Duration.ofSeconds(4)))
+                .isEqualTo(new FunctionUsage(FunctionUsage.Status.AVAILABLE, null, List.of()));
     }
 
     @Test

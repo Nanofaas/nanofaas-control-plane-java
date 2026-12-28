@@ -103,18 +103,18 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def call(url: str, body: object = None) -> tuple[int, str]:
+def call(url: str, body: object = None, timeout: float = 10) -> tuple[int, str]:
     request = urllib.request.Request(
         url, None if body is None else json.dumps(body).encode(), {"content-type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=10) as answer:
+        with urllib.request.urlopen(request, timeout=timeout) as answer:
             return answer.status, answer.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode()
 
 
-def expect(status: int, url: str, body: object = None) -> str:
-    actual, text = call(url, body)
+def expect(status: int, url: str, body: object = None, timeout: float = 10) -> str:
+    actual, text = call(url, body, timeout)
     if actual != status:
         raise RuntimeError(f"{url} answered {actual}, expected {status}: {text[:300]}")
     return text

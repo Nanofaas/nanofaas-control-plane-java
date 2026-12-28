@@ -175,9 +175,24 @@ replica cannot be read, memory becomes `NaN` and the CPU counter stays where it
 was; the next complete reading includes what was missed. The log names the reason
 once.
 
-`container-deployment-provider` reads them from Docker, with both of its runtime
-adapters. The other providers do not report them yet: the control plane logs it
-once and `function_replicas_measured` stays at 0.
+Every provider reports them, each in its own way:
+
+| Provider | Where the numbers come from | What it needs |
+| --- | --- | --- |
+| `container-deployment-provider`, Docker | The Docker API, with the command line adapter too | With that adapter, a context whose address is a `unix://` or `tcp://` one |
+| `container-deployment-provider`, Podman | The cgroup of each container | The control plane on the same machine, not inside a container, and cgroup version 2. Without root also systemd, or the containers have no cgroup of their own |
+| `containerd-deployment-provider` | containerd | cgroup version 2 |
+| `k8s-deployment-provider` | The kubelet of each node, port 10250 | [A permission for the whole cluster](k8s.md#reading-the-cpu-and-memory-of-functions) |
+
+The first three measure when they are asked. A kubelet answers with its last
+measurement, which can be 20 seconds old, so on Kubernetes the values at each multiple
+of 15 seconds are computed on the line between the measurements before and after it.
+Rows of the history below therefore come up to half a minute late, and the CPU of a
+row can be a few hundredths of a core away from the truth when the load changes
+quickly. Use `step=30s` to fit a model. A pod that has just started is unknown until
+its kubelet measures it, usually within the same half minute; when that takes longer,
+the row is `null` instead of a guess. Rows are also `null` when the clocks of a node and
+of the control plane are more than half a minute apart.
 
 CPU counts from the first reading of a function after the control plane started.
 What its replicas had used before is left out, so a restart does not look like a peak
@@ -215,8 +230,9 @@ nanofaas control-plane metrics --name function_cpu_seconds_total --name function
 - In each row, a counter is the increase between `from` and `to`; any other metric is
   its value at `to`. Rows end at multiples of `step`, so all columns of a row describe
   the same interval.
-- `null` means unknown: a reading failed or came more than 0.75 seconds late, or no
-  series of that name has the labels asked for. It never means zero.
+- `null` means unknown: a reading failed or came more than 0.75 seconds late (half a
+  minute for the CPU and memory of functions), or no series of that name has the labels
+  asked for. It never means zero.
 - `configurationChanged` is `true` when the function was registered again, or its
   image, environment, concurrency settings, CPU limit or memory limit changed inside
   the interval. Leave those rows out when fitting a model. Replicas are replaced
@@ -226,7 +242,7 @@ The history is in memory and restarts with the control plane. It holds up to 500
 series, about 10 MB; the log says when more are asked for.
 
 `scripts/function_usage_check.py` compares these numbers with the cgroup of a real
-container.
+container, on any provider.
 
 ### Sync Queue Metrics
 

@@ -24,6 +24,7 @@ class MetricHistoryTest {
     /** A multiple of 120 ticks, so every step used here starts on it. */
     private static final long T = 120_000;
     private static final Map<String, String> F = Map.of("function", "f");
+    private static final Series CPU = new Series("cpu", F);
     private static final Configuration V1 = new Configuration(1, new BigDecimal("0.5"), 256, "image:1");
 
     private final MetricHistory history = new MetricHistory();
@@ -249,6 +250,71 @@ class MetricHistoryTest {
         assertThatThrownBy(() -> history.rows(names, labels, window, step))
                 .isInstanceOf(NoSuchElementException.class)
                 .hasMessage("No reading of calls_total, depth with labels {function=g, path=sync}");
+    }
+
+    @Test
+    void aRowEndsBeforeATickThatIsStillUnknown() {
+        for (long tick = T; tick <= T + 6; tick += 3) {
+            history.complete(Map.of(), tick < T + 3 ? Map.of() : Map.of(CPU, T + 3));
+            calls(tick, 1);
+        }
+        assertThat(ends("calls_total")).containsExactly(T + 3, T + 6);
+        assertThat(ends("cpu")).as("the first value is awaited").isEmpty();
+        assertThat(ends("calls_total", "cpu")).isEmpty();
+    }
+
+    @Test
+    void aValueKnownLaterAddsRowsAndChangesNone() {
+        List<Row> seen = List.of();
+        for (int i = 0; i < 12; i++) {
+            long tick = T + 3L * i;
+            // As the kubelet does: at each tick the one before becomes known.
+            history.complete(i == 0 ? Map.of() : Map.of(tick - 3, Map.of(CPU, new Sample(i - 1, true))), Map.of(CPU, tick));
+            calls(tick, i);
+            var rows = history.rows(List.of("calls_total", "cpu"), F, ofMinutes(10), ofSeconds(15));
+            assertThat(rows).hasSize(Math.max(0, i - 1));
+            assertThat(rows.subList(0, seen.size())).isEqualTo(seen);
+            seen = rows;
+        }
+        assertThat(seen).allSatisfy(row -> assertThat(row.values()).containsExactly(1.0, 1.0));
+    }
+
+    @Test
+    void aTickGivenUpIsUnknown() {
+        history.complete(Map.of(), Map.of(CPU, T));
+        calls(T, 0);
+        history.complete(Map.of(), Map.of(CPU, T + 3));
+        calls(T + 3, 1);
+        history.complete(Map.of(T + 3, Map.of(CPU, new Sample(5, true))), Map.of());
+        calls(T + 6, 2);
+        assertThat(values(history.rows(List.of("cpu"), F, ofMinutes(10), ofSeconds(15)))).containsExactly(null, null);
+    }
+
+    /** Someone may have read it already. */
+    @Test
+    void aTickThatIsNotAwaitedNeverChanges() {
+        history.record(T, Map.of(CPU, new Sample(1, true)), Map.of("f", V1));
+        history.record(T + 3, Map.of(CPU, new Sample(2, true)), Map.of("f", V1));
+        history.complete(Map.of(T + 3, Map.of(CPU, new Sample(9, true))), Map.of(CPU, T));
+        assertThat(values(history.rows(List.of("cpu"), F, ofMinutes(10), ofSeconds(15)))).containsExactly(1.0);
+    }
+
+    @Test
+    void aValueForATickNoLongerKeptIsIgnored() {
+        history.complete(Map.of(), Map.of(CPU, T));
+        calls(T, 0);
+        calls(T + 240, 1);
+        history.complete(Map.of(T, Map.of(CPU, new Sample(9, false))), Map.of());
+        calls(T + 243, 2);
+        assertThat(values(history.rows(List.of("calls_total", "cpu"), F, ofMinutes(10), ofSeconds(15))))
+                .doesNotContain(9.0);
+        assertThat(history.rows(List.of("calls_total", "cpu"), F, ofMinutes(10), ofSeconds(15)))
+                .allSatisfy(row -> assertThat(row.values().getLast()).isNull());
+    }
+
+    private List<Long> ends(String... names) {
+        return history.rows(List.of(names), F, ofMinutes(10), ofSeconds(15)).stream()
+                .map(row -> row.to().getEpochSecond() / 5).toList();
     }
 
     private void calls(long tick, double value) {

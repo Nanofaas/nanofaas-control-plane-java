@@ -101,6 +101,24 @@ and the HPA measures utilization against that request: the same load then reads 
 a different percentage and changes the replica count. Declare a request lower than
 the limit, or do not combine the two.
 
+### Reading the CPU and memory of functions
+
+To report [what functions use](observability.md), the control plane asks the kubelet of
+every node that runs one, at `https://<node>:10250/metrics/resource`. It needs:
+
+- `get` on `nodes/metrics`, given with a ClusterRole. The platform chart creates it with
+  `rbac.nodeMetrics=true`, which is off by default: the permission shows the usage of
+  every pod of the cluster, not only of functions. It gives nothing else.
+- Kubelets whose certificate is signed by the authority of the cluster, as in k3s. With
+  kubeadm set `serverTLSBootstrap: true` in the kubelet configuration and approve the
+  requests. The control plane never sends its token to a kubelet it cannot verify, unless its
+  client was told to trust any certificate.
+- Port 10250 of the nodes reachable from the pod of the control plane.
+
+When one of these is missing the function works as before, its CPU and memory are
+unknown, and the log says which node refused and why. Nothing is asked while no metric
+of this kind is shown or kept.
+
 ### Image pull policy
 
 Configurable through `nanofaas.k8s.image-pull-policy` (default `Always`, to
