@@ -11,7 +11,8 @@ two minutes. The control plane command carries the settings of its provider; one
 such as in a pod, needs NANOFAAS_METRICS_KEEP with the names in KEPT.
 
 The function itself answers with the files of its cgroup, so this works with every provider and
-nothing else runs in the container.
+nothing else runs in the container. The containers of the Rust control plane on containerd do not
+see those files: there this program reads them, and must run where the control plane does.
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ CPU, MEMORY, MEASURED = ("function_cpu_seconds_total", "function_memory_working_
                          "function_replicas_measured")
 KEPT = (CPU, MEMORY, MEASURED, "function_cpu_limit_cores", "function_success_total")
 
+FILES = "cpu.stat", "memory.stat", "memory.current"
+
 # Holds 40 MiB, reads a 60 MiB file so that its cache counts as used, and burns 50 ms for each call.
 FUNCTION = """
 import json, time
@@ -50,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 held = bytearray(b'x' * (40 << 20))
 with open('/tmp/cached', 'wb') as f: f.write(b'x' * (60 << 20))
 open('/tmp/cached', 'rb').read()
-cgroup = '/sys/fs/cgroup' + open('/proc/self/cgroup').read().strip().split('::')[1] + '/'
+path = open('/proc/self/cgroup').read().strip().split('::')[1]
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def answer(self, body):
@@ -63,17 +66,24 @@ class H(BaseHTTPRequestHandler):
         self.answer(b'{}')
     def do_POST(self):
         self.rfile.read(int(self.headers.get('content-length') or 0))
-        files = {name: open(cgroup + name).read() for name in ('cpu.stat', 'memory.stat', 'memory.current')}
+        try:
+            files = {name: open(f'/sys/fs/cgroup{path}/{name}').read() for name in FILES}
+        except FileNotFoundError: files = {'path': path}
         end = time.thread_time() + 0.05
         while time.thread_time() < end: pass
         self.answer(json.dumps(files).encode())
     def log_message(self, *_): pass
 ThreadingHTTPServer(('', 8080), H).serve_forever()
-"""
+""".replace("FILES", repr(FILES))
 
 
-def cgroup(files: dict[str, str]) -> tuple[float, int]:
-    """CPU seconds and bytes in use without the file cache the kernel can drop."""
+def cgroup(files: dict[str, str], root: Path = Path("/sys/fs/cgroup")) -> tuple[float, int]:
+    """CPU seconds and bytes in use without the file cache the kernel can drop.
+
+    A container that does not see its cgroup gives the path, for this process to read it."""
+    if "path" in files:
+        own = root / files["path"].lstrip("/")
+        files = {name: (own / name).read_text() for name in FILES}
     values = dict(line.split(" ", 1) for name in ("cpu.stat", "memory.stat") for line in files[name].splitlines())
     return int(values["usage_usec"]) / 1e6, int(files["memory.current"]) - int(values["inactive_file"])
 
