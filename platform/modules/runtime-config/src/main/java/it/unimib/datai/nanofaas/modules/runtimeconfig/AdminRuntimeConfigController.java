@@ -1,16 +1,11 @@
 package it.unimib.datai.nanofaas.modules.runtimeconfig;
 
+import it.unimib.datai.nanofaas.httpapi.AdminRuntimeConfigRoutes;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ServerWebInputException;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
@@ -23,9 +18,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 
 @RestController
-@RequestMapping("/v1/admin/runtime-config")
 @ConditionalOnProperty(name = "nanofaas.admin.runtime-config.enabled", havingValue = "true")
-public class AdminRuntimeConfigController {
+public class AdminRuntimeConfigController implements AdminRuntimeConfigRoutes<RuntimeConfigSnapshot, AdminRuntimeConfigController.PatchRequest> {
     private static final String ERROR = "error";
     private static final String MESSAGE = "message";
 
@@ -54,13 +48,13 @@ public class AdminRuntimeConfigController {
                 ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", MESSAGE, "Invalid runtime-config body"));
     }
 
-    @GetMapping
+    @Override
     public RuntimeConfigSnapshot get() {
         return service.getSnapshot();
     }
 
-    @GetMapping("/{namespace}")
-    public ResponseEntity<Object> getNamespace(@PathVariable("namespace") String namespace) {
+    @Override
+    public ResponseEntity<Object> getNamespace(String namespace) {
         RuntimeConfigSnapshot snapshot = service.getSnapshot();
         return snapshot.namespaces().containsKey(namespace)
                 ? ResponseEntity.ok(snapshot.namespaces().get(namespace))
@@ -71,8 +65,8 @@ public class AdminRuntimeConfigController {
     // patch would be accepted, and the contract (openapi.yaml) declares that status
     // as the "invalid values" answer. The CLI reads it as an answer, not a failure.
     @SuppressWarnings("java:S6863")
-    @PostMapping("/{namespace}/validate")
-    public ResponseEntity<Object> validate(@PathVariable("namespace") String namespace, @RequestBody Map<String, Object> values) {
+    @Override
+    public ResponseEntity<Object> validate(String namespace, Map<String, Object> values) {
         try {
             List<String> errors = service.validate(namespace, values);
             return errors.isEmpty()
@@ -91,8 +85,8 @@ public class AdminRuntimeConfigController {
      * BEFORE the service is invoked at all, so a busy admin path fails fast with 503 rather
      * than queuing indefinitely or blocking a reactor thread.
      */
-    @PatchMapping("/{namespace}")
-    public Mono<ResponseEntity<Object>> patch(@PathVariable("namespace") String namespace, @RequestBody PatchRequest request) {
+    @Override
+    public Mono<ResponseEntity<Object>> patch(String namespace, PatchRequest request) {
         if (request.expectedRevision() == null || request.values() == null) {
             return Mono.just(ResponseEntity.badRequest().body(Map.of(
                     ERROR, "INVALID_RUNTIME_CONFIG_REQUEST", MESSAGE, "expectedRevision and values are required")));

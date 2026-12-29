@@ -107,8 +107,8 @@ class MatrixTest(unittest.TestCase):
             self.assertEqual(set(result), matches | {"direct-selection"}, module)
 
     def test_provider_paths_and_multiple_owners(self):
-        result = ci.plan(["platform/modules/deployment-provider/containerd/src/main/X.java",
-                          "platform/modules/async-queue/src/test/Y.java"])
+        result = ci.plan(["platform/modules/containerd-deployment-provider/src/main/X.java",
+                          "platform/modules/async-queue/tests/Y.java"])
         self.assertEqual(set(result["selection"]),
                          {"async-only", "queues", "k8s", "containerd", "direct-selection"})
         self.assertEqual(ci.plan(["platform/modules/deployment-provider/README.md"]), ci.plan(None))
@@ -119,7 +119,7 @@ class MatrixTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(ci.plan(["platform/modules/async-queue/" + path]),
                                  ci.plan(["platform/modules/async-queue/src/file"]))
-        for shared in ["platform/libs/scheduler/api/change", "platform/control-plane/core/api/file",
+        for shared in ["platform/libs/scheduler/api/change", "platform/control-plane/core/core-services/api/file",
                        "platform/modules/async-queue/module.properties"]:
             self.assertEqual(ci.plan([shared]), ci.plan(None))
 
@@ -135,7 +135,7 @@ class MatrixTest(unittest.TestCase):
 class JobScopeTest(unittest.TestCase):
     def test_merge_job_selection(self):
         app = "platform/control-plane/app/src/test/java/ExampleTest.java"
-        tests = "platform/modules/offload/src/test/java/ExampleTest.java"
+        tests = "platform/modules/offload/tests/java/ExampleTest.java"
         for scope, paths in [
             ("docs", ["README.md"]), ("app", [app, "docs/note.md"]),
             ("module-tests", [tests, app]), ("modules", [tests, "platform/modules/offload/api/src/main/X.java"]),

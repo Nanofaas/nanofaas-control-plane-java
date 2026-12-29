@@ -145,7 +145,7 @@ def test_export_refuses_a_different_git_revision_before_importing_solver(tmp_pat
 
 
 def test_checked_in_fixtures_have_verifiable_provenance():
-    directory = ROOT / "platform/modules/offload/src/test/resources/one-shot/reference"
+    directory = ROOT / "platform/modules/offload/tests/resources/one-shot/reference"
     assert (directory / "manifest.json").is_file(), "reference fixture manifest is missing"
     manifest = json.loads((directory / "manifest.json").read_text())
     assert manifest["commit"] == "71899f720a4ffffd070ebf7ddc5b74afddfde9c5"
@@ -175,7 +175,7 @@ def test_profile_rejects_cold_samples_in_warm_distribution():
 def test_small_reference_cases_match_independent_exhaustive_enumeration():
     import itertools
     import math
-    directory = ROOT / 'platform/modules/offload/src/test/resources/one-shot/reference'
+    directory = ROOT / 'platform/modules/offload/tests/resources/one-shot/reference'
     for case in json.loads((directory / 'local-problems.json').read_text()):
         problem, expected = case['input'], case['expected']
         choices = []
@@ -205,7 +205,7 @@ def test_small_reference_cases_match_independent_exhaustive_enumeration():
 
 
 def test_memory_replica_planning_transcript_is_frozen():
-    directory = ROOT / 'platform/modules/offload/src/test/resources/one-shot/reference'
+    directory = ROOT / 'platform/modules/offload/tests/resources/one-shot/reference'
     cases = json.loads((directory / 'auction-transcripts.json').read_text())
     memory = next(case for case in cases if case['id'] == 'proportional-memory-requests')
     assert memory['additionalReplicas'][1] == [1, 1]

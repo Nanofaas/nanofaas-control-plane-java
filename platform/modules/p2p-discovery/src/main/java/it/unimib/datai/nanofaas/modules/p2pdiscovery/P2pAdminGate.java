@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
+import static it.unimib.datai.nanofaas.httpapi.P2pAdminRoutes.PREFIX;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
@@ -12,8 +14,6 @@ import reactor.core.publisher.Mono;
  * image, which would bake the build-time value into the binary.
  */
 public class P2pAdminGate implements WebFilter {
-    private static final String PREFIX = "/v1/admin/p2p";
-
     private final boolean open;
 
     public P2pAdminGate(P2pProperties props) {

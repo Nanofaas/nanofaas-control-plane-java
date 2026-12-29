@@ -73,7 +73,7 @@ their existing meanings. The three managed providers are mutually exclusive:
 `k8s-deployment-provider`, `container-deployment-provider` (Docker), and
 `containerd-deployment-provider`. The default and `all` choose Kubernetes;
 explicitly selecting a pair fails during settings configuration. The shared
-`container-deployment-runtime` project is a mandatory library outside the
+`container-runtime` project is a mandatory library outside the
 optional module selector, and `META-INF/services` from the Java dependencies
 must remain in the selected artifact. The Gradle `bootJar` and `nativeCompile`
 tasks include them through the selected provider's dependency graph.

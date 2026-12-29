@@ -93,7 +93,7 @@ Spring WebFlux (non-blocking). Ports: 8080 (API), 8081 (management/metrics).
 The SDKs, invocation API, logging runtime and watchdog live in Nanofaas/nanofaas-sdks.
 Build examples and warm-echo in Nanofaas/nanofaas-functions.
 
-### shared/java/common/
+### platform/libs/protocol/
 Shared control-plane models include `FunctionSpec`, `InvocationResponse` and `ExecutionStatus`.
 
 ## Request Flow

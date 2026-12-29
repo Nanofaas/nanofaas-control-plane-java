@@ -8,8 +8,10 @@ dependencyManagement { imports { mavenBom "org.springframework.boot:spring-boot-
 def withRuntimeConfig = gradle.ext.nanofaasSelectedControlPlaneModules.contains('runtime-config')
 
 dependencies {
+    implementation project(':forecasting-math')
+    implementation project(':http-api')
     api project(':forecasting-api')
-    implementation project(':control-plane-api')
+    implementation project(':core-api')
     implementation project(':execution-runtime-api')
     if (withRuntimeConfig) implementation project(':runtime-config-api')
     implementation 'org.springframework.boot:spring-boot-starter-webflux'

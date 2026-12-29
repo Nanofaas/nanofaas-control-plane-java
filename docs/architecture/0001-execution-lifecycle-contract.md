@@ -33,7 +33,7 @@ changed no production code; it is normative for the code changes that follow. §
 added later, by P20a, alongside the small core contracts they describe.
 
 It is deliberately explicit about **one API decision** (R3) that changes a behavior currently
-documented in `openapi/core.yaml`. See §5.
+documented in `platform/control-plane/core/http/api/openapi/core.yaml`. See §5.
 
 ## 2. Decision summary
 
@@ -155,7 +155,7 @@ These are the plan's invariants, verbatim, in English. Every transition in §6 m
 to the shared future. On that timeout it calls `executionRecord.markTimeout()` — which stamps the
 **shared** record `TIMEOUT`. `ExecutionCompletionHandler.completeExecution` then deliberately
 preserves that `TIMEOUT` state while handing the real success to the long waiter, so a replay of
-the same execution reads `TIMEOUT`. `openapi/core.yaml` documents the stable `TIMEOUT` terminal
+the same execution reads `TIMEOUT`. `platform/control-plane/core/http/api/openapi/core.yaml` documents the stable `TIMEOUT` terminal
 state (`/v1/executions/{executionId}`, and the `408` of `:invoke`).
 
 **Decision (I1).** A waiter's timeout concludes **only that waiter's wait**. The shared execution
@@ -175,7 +175,7 @@ expires:
 **Compatibility constraints** (carried from P00's review of R3):
 
 1. Keep the waiter-timeout HTTP format/status where already specified (the `408` description in
-   `openapi/core.yaml`).
+   `platform/control-plane/core/http/api/openapi/core.yaml`).
 2. Document that a later poll/replay may first observe in-flight work (`queued`/`running`) and then
    the real result — never a fabricated `timeout` borrowed from another caller's budget.
 3. Keep separate: caller budget (waiter), attempt deadline, retry policy, and max execution
@@ -254,13 +254,13 @@ columns name who acquires and who releases/closes.
 
 **Current public scope, verified in code and spec.**
 
-- The idempotency key is the `Idempotency-Key` request header (`openapi/core.yaml`,
+- The idempotency key is the `Idempotency-Key` request header (`platform/control-plane/core/http/api/openapi/core.yaml`,
   `components/parameters/IdempotencyKey`), optional on `:invoke` and `:enqueue`.
 - It is scoped **per function name**: `IdempotencyStore.compose` builds `functionName + ":" + key`.
   Two functions with the same key value are independent bindings.
 - A key stays bound for the execution's whole life and for `nanofaas.execution-store.ttl` after it
   completes; within that window a replay returns the stored outcome, or `410 Gone` when the payload
-  was evicted, instead of re-invoking (`openapi/core.yaml` IdempotencyKey description and the `410`
+  was evicted, instead of re-invoking (`platform/control-plane/core/http/api/openapi/core.yaml` IdempotencyKey description and the `410`
   responses).
 
 **Generation identity is internal.**
@@ -566,7 +566,7 @@ and the `RuntimeConfigExtension` contract. It holds no store, no record, no muta
 registry, no controller, no executor and no autoconfiguration; those stay in the core.
 
 The list is closed by the build graph rather than by a convention. `:control-plane-spi` declares
-exactly three dependencies — `:common` for the shared wire models, `reactor-core` because a gateway
+exactly three dependencies — `:protocol` for the shared wire models, `reactor-core` because a gateway
 signature returns a `Mono`, and `slf4j-api` because two scheduler support classes log — and it
 does not depend on `:control-plane`. A reference from a contract to a core implementation therefore
 does not compile. Symmetrically, each optional module's compile classpath lost `:control-plane`

@@ -8,25 +8,37 @@ The platform separates host contracts, optional capabilities and shared implemen
 
 | Location/name | Role and semantics |
 | --- | --- |
-| `platform/control-plane/app` | HTTP entry points, persistence, lifecycle and dispatch orchestration. |
-| `platform/control-plane/core/services` | Pure registry and catalog logic in `:core-services`. |
-| `platform/control-plane/core/deployment-api` | Shared `:deployment-provider-api` contracts. |
-| `platform/libs/deployment/container-runtime` | Shared deployment backend runtime. |
-| `platform/control-plane/core/api` (`:control-plane-api`) | Host extension contracts, workload observations and capacity control. |
-| `shared/java/common` | Control-plane model and support code. The pinned SDK provides the shared Java libraries. |
+| `platform/control-plane/app` | Process startup, dependency injection and lifecycle. |
+| `platform/control-plane/core/core-services` | Pure registry and catalog logic in `:core-services`. |
+| `platform/libs/container-runtime/api` | Shared `:deployment-provider-api` contracts. |
+| `platform/libs/container-runtime` | Shared deployment backend runtime. |
+| `platform/control-plane/core/core-services/api` (`:core-api`) | Host extension contracts, workload observations and capacity control. |
+| `platform/libs/protocol` | Control-plane model and support code. The pinned SDK provides the shared Java libraries. |
 | `platform/control-plane/core/execution-runtime` | Mandatory execution state and lifecycle. The nested `api/` provides `:execution-runtime-api`. Both projects are present in every server build. |
-| `platform/control-plane/core/metrics` | Mandatory selection of the metrics Prometheus is shown (`:metrics`). The nested `api/` provides `:metrics-api`, where modules declare the metrics they record or read. |
+| `platform/control-plane/core/metrics` | Prometheus metric collection and history (`:metrics`). The nested `api/` provides `:metrics-api`, where modules declare the metrics they record or read. |
 | `platform/libs/scheduler` | `:scheduler` owns the pending store, active index and worker lifecycle in `it.unimib.datai.nanofaas.scheduler`. Strategies compile against `:scheduler-api` in the nested `api/` directory. |
-| `platform/modules/deployment-provider/` | Container directory of the deployment family (README only, no build file). The backends live in `k8s/`, `container/` and `containerd/` under their unchanged IDs. |
-| `platform/modules/forecasting/api` (`:forecasting-api`), `platform/modules/p2p-discovery/api` (`:p2p-api`) | Consumer contracts for the named capabilities, inside the module that owns them. `api` denotes what consumers may reference. |
+| `platform/control-plane/core/http` | HTTP routes, bindings and OpenAPI composition. |
+| `platform/libs/forecasting-math` | Holt weights, state and numerical update shared by forecasting and concurrency control. |
+| `platform/modules/*-deployment-provider` | Independently selected deployment adapters. |
+| `platform/modules/forecasting/api` (`:forecasting-api`), `platform/modules/p2p-discovery/api` (`:p2p-discovery-api`) | Consumer contracts for the named capabilities, inside the module that owns them. `api` denotes what consumers may reference. |
 | `platform/modules/<capability>` | Optional implementations, identified by their descriptor ID. Queue, offload, forecasting and configuration names retain their semantics. |
 | [SDK catalog](https://github.com/Nanofaas/nanofaas-sdks) | `sdks/<language>`, `libraries/java/`, the generator and `runtime-contract/`. |
 | [Function catalog](https://github.com/Nanofaas/nanofaas-functions) | `functions/<name>/<runtime>` for functions and `services/java/warm-echo` for the long-running example. |
 
-Each selectable module has a `module.properties` descriptor and its own
-`api/`, `cli/`, implementation and tests. The plugin resolves selected IDs
-as `:control-plane-modules:<id>`. The host contracts and shared libraries
-have no module descriptor.
+The [component inventory](component-model.md) distinguishes mandatory and
+optional modules from libraries. Modules own `api/`, `cli/`, `src/` and
+`tests/`. Libraries have no CLI. Only selectable modules use recipe
+descriptors. Java test sources live in `tests/java`. Nested API and CLI
+targets retain standard Gradle source sets. A feature with `cli=false`
+supplies neither a registration class nor a CLI test.
+
+The HTTP module owns the Spring routes and OpenAPI composition. Its
+`api/` project declares the mapping interfaces for optional capabilities.
+Implement these interfaces in the feature module and keep its OpenAPI fragment
+beside its descriptor. Extend existing operations with the composer's
+`x-nanofaas-overlays`. The server applies `http.gradle` for the selected
+handlers, including one-shot filtering. `OpenApiRouteCoverageTest` verifies
+the compiled controllers against the selected document.
 
 Optional deployment implementations retain `*-deployment-provider` IDs. The `container-deployment-provider` module implements the `container-local` backend: a module ID and a public runtime backend identifier have different roles.
 

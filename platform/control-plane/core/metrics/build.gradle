@@ -12,7 +12,7 @@ dependencyManagement {
 // Which metrics exist for whom. Mandatory, like the execution runtime: no module.properties.
 dependencies {
     api project(':metrics-api')
-    api project(':control-plane-api')
+    api project(':core-api')
     api 'io.micrometer:micrometer-registry-prometheus'
     implementation "io.github.nanofaas:logging-runtime:${gradle.ext.protocolSdkVersion}"
     implementation 'org.slf4j:slf4j-api'

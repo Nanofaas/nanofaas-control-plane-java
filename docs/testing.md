@@ -140,7 +140,7 @@ To fail on findings:
 `--continue` lets independent modules finish and produce reports even if another
 module has findings. Reports are written to each project's
 `build/reports/pmd/main.html` and `main.xml`, with findings also printed to the
-console. For a quicker check of a single module, use `./gradlew :common:pmdMain`;
+console. For a quicker check of a single module, use `./gradlew :protocol:pmdMain`;
 the same strict flag applies. This analysis is opt-in and is not added to `check`, `build`,
 or the mandatory release gate. No Git hook is installed.
 

@@ -26,7 +26,7 @@ nodes; censored deadline closures are not completed-auction timing samples.
 
 ## Frozen optimizer reference
 
-Fixtures are under `platform/modules/offload/src/test/resources/one-shot/reference`.
+Fixtures are under `platform/modules/offload/tests/resources/one-shot/reference`.
 The manifest pins DFaaSOptimizer commit
 `71899f720a4ffffd070ebf7ddc5b74afddfde9c5` and hashes both source and fixture bytes.
 The checkout must be exactly at that commit and the named sources must be clean.
@@ -35,7 +35,7 @@ dependencies); `jsonschema` and `pytest` are needed only for contract tooling te
 
 ```sh
 python scripts/one-shot/export_reference.py --reference /path/to/DFaaSOptimizer \
-  --output platform/modules/offload/src/test/resources/one-shot/reference
+  --output platform/modules/offload/tests/resources/one-shot/reference
 python -m pytest scripts/tests/test_one_shot_contracts.py -q
 ```
 

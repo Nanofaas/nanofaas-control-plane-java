@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.offload.oneshot.api;
 
+import it.unimib.datai.nanofaas.httpapi.OneShotRoutes;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.coordination.ClockHealth;
 import it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.PlanActivation;
 import org.springframework.web.bind.annotation.*;
@@ -15,7 +16,6 @@ import java.time.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/v1/admin/offload/one-shot")
 @RegisterReflectionForBinding({
     OneShotSettings.class,
     OneShotSettings.Function.class,
@@ -42,7 +42,8 @@ import java.util.*;
     it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan.class,
     it.unimib.datai.nanofaas.modules.offload.oneshot.actuation.ActiveRoutingPlan.FunctionPlan.class
 })
-public final class OneShotController {
+public final class OneShotController implements OneShotRoutes<
+        OneShotConfigurationStore.Snapshot, ServiceProfileStore.Stored, PlanActivation> {
     public record ClockSample(Duration offset, Instant measuredAt) {}
 
     private final boolean enabled;
@@ -121,9 +122,8 @@ public final class OneShotController {
                 .switchIfEmpty(Mono.error(new IllegalArgumentException("body missing")));
     }
 
-    @PutMapping(value = "/config", consumes = "application/json")
-    public Mono<OneShotConfigurationStore.Snapshot> configure(
-            @RequestHeader("If-Match") long revision, @RequestBody Flux<DataBuffer> body) {
+    @Override
+    public Mono<OneShotConfigurationStore.Snapshot> configure(long revision, Flux<DataBuffer> body) {
         return body(body)
                 .map(bytes -> {
                     // Decimals stay exact in the tree: a double-backed one rounded a numeric
@@ -144,30 +144,23 @@ public final class OneShotController {
                 });
     }
 
-    @PutMapping(value = "/profiles/{id}", consumes = "application/json")
-    public Mono<ServiceProfileStore.Stored> profile(
-            @PathVariable("id") String id,
-            @RequestHeader("If-Match") long revision,
-            @RequestHeader("X-Content-SHA256") String hash,
-            @RequestBody Flux<DataBuffer> body) {
+    @Override
+    public Mono<ServiceProfileStore.Stored> profile(String id, long revision, String hash, Flux<DataBuffer> body) {
         return body(body).map(bytes -> profiles.replace(id, revision, hash, bytes));
     }
 
-    @PostMapping("/drain-and-release")
+    @Override
     public Mono<Boolean> release() {
         return operations.drainAndRelease();
     }
 
-    @GetMapping("/status")
+    @Override
     public Mono<Map<String, Object>> status() {
         return blocking(operations::status);
     }
 
-    @GetMapping("/epochs/{epoch}/events")
-    public Map<String, Object> events(
-            @PathVariable("epoch") long epoch,
-            @RequestParam(value = "after", defaultValue = "0") long after,
-            @RequestParam(value = "limit", defaultValue = "100") int limit) {
+    @Override
+    public Map<String, Object> events(long epoch, long after, int limit) {
         var entries = events.page(epoch, after, limit);
         return Map.of(
                 "schemaVersion",
@@ -178,8 +171,8 @@ public final class OneShotController {
                 entries);
     }
 
-    @PutMapping(value = "/clock-health", consumes = "application/json")
-    public Mono<Map<String, Object>> clock(@RequestBody Flux<DataBuffer> body) {
+    @Override
+    public Mono<Map<String, Object>> clock(Flux<DataBuffer> body) {
         return body(body)
                 .map(bytes -> {
                     var sample = mapper.readValue(bytes, OneShotController.ClockSample.class);
@@ -188,9 +181,8 @@ public final class OneShotController {
                 });
     }
 
-    @PostMapping(value = "/epochs/{epoch}/prepare", consumes = "application/json")
-    public Mono<PlanActivation> prepare(
-            @PathVariable("epoch") long epoch, @RequestBody Flux<DataBuffer> body) {
+    @Override
+    public Mono<PlanActivation> prepare(long epoch, Flux<DataBuffer> body) {
         return body(body)
                 .flatMap(bytes ->
                         operations.prepare(
@@ -199,13 +191,8 @@ public final class OneShotController {
                                 false));
     }
 
-    @PostMapping(
-            value = "/sessions/{sessionId}/epochs/{epoch}/prepare",
-            consumes = "application/json")
-    public Mono<PlanActivation> prepareLogical(
-            @PathVariable("sessionId") String sessionId,
-            @PathVariable("epoch") long epoch,
-            @RequestBody Flux<DataBuffer> body) {
+    @Override
+    public Mono<PlanActivation> prepareLogical(String sessionId, long epoch, Flux<DataBuffer> body) {
         return body(body)
                 .flatMap(bytes ->
                         operations.prepareLogical(
@@ -214,15 +201,13 @@ public final class OneShotController {
                                 mapper.readValue(bytes, OneShotOperations.LogicalWindow.class)));
     }
 
-    @PostMapping("/sessions/{sessionId}/epochs/{epoch}/activate")
-    public Mono<PlanActivation> activate(
-            @PathVariable("sessionId") String sessionId, @PathVariable("epoch") long epoch) {
+    @Override
+    public Mono<PlanActivation> activate(String sessionId, long epoch) {
         return operations.activate(sessionId, epoch);
     }
 
-    @PostMapping(value = "/sessions/{sessionId}/start", consumes = "application/json")
-    public Mono<Map<String, Object>> startSession(
-            @PathVariable("sessionId") String sessionId, @RequestBody Flux<DataBuffer> body) {
+    @Override
+    public Mono<Map<String, Object>> startSession(String sessionId, Flux<DataBuffer> body) {
         return body(body)
                 .map(bytes ->
                         operations.startSession(

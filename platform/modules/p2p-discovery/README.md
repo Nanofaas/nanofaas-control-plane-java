@@ -197,7 +197,7 @@ Runtime participation is not persisted: a process restart follows deployment con
 topics starting with `p2p.` are reserved. Sending to a peer that is not an active
 neighbor fails with `PeerNotActiveException`; messages received from a peer that is not
 active are dropped. Other modules cannot call this yet: exposing it needs an interface
-in `:control-plane-api`.
+in `:core-api`.
 
 ## Metrics
 

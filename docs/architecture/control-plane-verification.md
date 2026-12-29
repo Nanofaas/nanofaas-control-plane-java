@@ -5,7 +5,7 @@ See [module boundaries and layout](module-boundaries-and-layout.md) for the owne
 
 ## Migrating integrations
 
-* Build the application from `platform/control-plane/app`. The Gradle task path remains `:control-plane`. Its JAR and native executable now live below `app/build`. The bootstrap and persistence adapters use the registry and catalog contracts in `core/services`.
+* Build the application from `platform/control-plane/app`. The Gradle task path remains `:control-plane`. Its JAR and native executable now live below `app/build`. The bootstrap and persistence adapters use the registry and catalog contracts in `core/core-services`.
 * The mandatory APIs are in `platform/control-plane/core`. Optional APIs live in `platform/modules/<id>/api`. An external module should declare the APIs it consumes. A same-name fork does not replace a declared dependency implicitly.
 * Under `it.unimib.datai.nanofaas`, import `RetryScheduler` and `PlannedInvocationRoute` from `executionruntimeapi`. The core can still retry direct invocations. Queue strategies use `:scheduler-api`. The queue engine is `platform/libs/scheduler`. A deployment provider can use `:deployment-provider-api` without any other provider installed.
 * The app fallback implements `controlplaneapi.service.AdmissionGateway`. Admission policy and wait estimation belong to the sync-queue module. Workload observers use `controlplaneapi.observation`. The app uses `InvocationRouter`, `RemoteInvocationException` and the shared forwarding context in `controlplaneapi.routing`. The offload module owns its gateway and forwarding behavior. Recompile consumers of moved types.

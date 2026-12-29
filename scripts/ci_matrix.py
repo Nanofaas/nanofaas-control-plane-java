@@ -46,10 +46,7 @@ def changed_modules(paths):
         if not path.startswith("platform/modules/") or path.endswith("/module.properties"):
             return None
         relative = path.removeprefix("platform/modules/")
-        directory, _, rest = relative.partition("/")
-        if directory == "deployment-provider":
-            provider = rest.partition("/")[0]
-            directory = f"{provider}-deployment-provider"
+        directory = relative.partition("/")[0]
         if directory not in MODULES:
             return None
         changed.add(directory)
@@ -75,7 +72,7 @@ def scope(paths):
         return "docs"
     if not modules:
         return "app"
-    if all(app_test(p) or ("/src/test/java/" in p and p.endswith("Test.java")) for p in code):
+    if all(app_test(p) or (("/tests/java/" in p or "/src/test/java/" in p) and p.endswith("Test.java")) for p in code):
         # Gradle excludes one-shot-e2e from the normal test task. Queue governor
         # tests require separate async and sync selections even with all modules loaded.
         for path in code:

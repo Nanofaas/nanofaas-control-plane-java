@@ -1,0 +1,57 @@
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+
+// Applied to the server so Spring AOT sees exactly the selected handlers.
+def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControlPlaneModules
+sourceSets.main.java.srcDir('../core/http/src/main/java')
+sourceSets.test.java.srcDir('../core/http/tests/java')
+
+// The same selection owns both the HTTP handlers and their advertised capability.
+// External selection keys append --<source identity> to the descriptor ID.
+ext.withManagedProvider = selectedOptionalControlPlaneModuleNames.any {
+    it.split('--', 2)[0].endsWith('-deployment-provider')
+}
+if (withManagedProvider) {
+    sourceSets.main.java.srcDir('../core/http/src/managed/java')
+    sourceSets.test.java.srcDir('../core/http/tests/managed/java')
+    sourceSets.test.java.srcDir('../core/core-services/tests/managed/java')
+    tasks.named('composeControlPlaneOpenApi') {
+        def managed = rootProject.file('platform/control-plane/core/http/api/openapi/managed-deployment-provider.yaml')
+        fragments.from(managed)
+        discoveredOwners.put(managed, 'deployment-provider')
+        moduleIds.add('deployment-provider')
+    }
+}
+
+if ('offload' in selectedOptionalControlPlaneModuleNames && !rootProject.ext.withOneShot) {
+    def fullFragment = rootProject.file('platform/modules/offload/openapi.yaml')
+    def forwardingFragment = layout.buildDirectory.file('generated/openapi/forwarding.yaml')
+    def generateForwardingFragment = tasks.register('generateForwardingOpenApiFragment') {
+        inputs.file(fullFragment).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.file(forwardingFragment)
+        doLast {
+            def yaml = new Yaml(new SafeConstructor(new LoaderOptions()))
+            def fragment = fullFragment.withReader('UTF-8') { yaml.load(it) }
+            fragment.paths?.keySet()?.removeIf { it.startsWith('/v1/admin/offload/one-shot/') }
+            fragment.components?.schemas?.keySet()?.removeIf { it.startsWith('OneShot') }
+            fragment['x-nanofaas-overlays']?.each { overlay ->
+                if (overlay.operationId == 'invokeFunctionSync' &&
+                        overlay.patch?.description?.startsWith('With one-shot routing,')) {
+                    overlay.patch.remove('description')
+                }
+            }
+            def output = forwardingFragment.get().asFile
+            output.parentFile.mkdirs()
+            output.withWriter('UTF-8') { yaml.dump(fragment, it) }
+        }
+    }
+    tasks.named('composeControlPlaneOpenApi') {
+        // Only replace the plugin's fragment for this built-in source.
+        if (discoveredOwners.get()[fullFragment] == 'offload') {
+            fragments.setFrom(fragments.files - fullFragment, forwardingFragment)
+            discoveredOwners.put(forwardingFragment.get().asFile, 'offload')
+            dependsOn generateForwardingFragment
+        }
+    }
+}

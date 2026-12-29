@@ -8,23 +8,16 @@ plugins {
 }
 
 def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControlPlaneModules
-// Logical paths of the discovered modules: a module directory need not carry its ID
-// (deployment-provider/k8s), and API or structural projects are never selectable.
+// External modules can have a source-qualified project name.
 def selectedOptionalControlPlaneModuleProjects = selectedOptionalControlPlaneModuleNames
         .collect { rootProject.project(":control-plane-modules:${it}") }
 
-// The same selection owns both the HTTP handlers and their advertised capability.
-// External selection keys append --<source identity> to the descriptor ID.
-def withManagedProvider = selectedOptionalControlPlaneModuleNames.any {
-    it.split('--', 2)[0].endsWith('-deployment-provider')
-}
-if (withManagedProvider) {
-    sourceSets.main.java.srcDir('src/managed/java')
-    sourceSets.test.java.srcDir('src/managedTest/java')
-    tasks.named('composeControlPlaneOpenApi') {
-        fragments.from(rootProject.file('platform/modules/deployment-provider/openapi.yaml'))
-        moduleIds.add('deployment-provider')
-    }
+apply from: rootProject.file('platform/control-plane/core/http/http.gradle')
+
+// Spring adapters share application state and compile with their host.
+['core-services', 'execution-runtime', 'metrics'].each { id ->
+    sourceSets.main.java.srcDir("../core/${id}/src/host/java")
+    sourceSets.test.java.srcDir("../core/${id}/tests/host/java")
 }
 
 // The engine adapters remain available to unit tests in direct-only builds.
@@ -59,9 +52,9 @@ if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-prov
 }
 
 dependencies {
-    implementation project(':common')
+    implementation project(':protocol')
     implementation "io.github.nanofaas:logging-runtime:${gradle.ext.protocolSdkVersion}"
-    api project(':control-plane-api')
+    api project(':core-api')
     implementation project(':metrics')
     implementation project(':metrics-api')
     implementation project(':core-services')
@@ -93,7 +86,7 @@ dependencies {
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
 
     // Test the actual managed dispatch fence without adding a production provider dependency.
-    testImplementation project(':container-deployment-runtime')
+    testImplementation project(':container-runtime')
     if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')
             && !System.getProperty('os.name').startsWith('Linux')) {
         // Only Linux can open the epoll transport. Other hosts exercise the provider with a test client.
@@ -101,7 +94,7 @@ dependencies {
     }
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     reservedContractApis.each { id -> testRuntimeOnly project(":${id}") }
-    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'offload-api', 'forecasting-api', 'runtime-config-api', 'p2p-api'].each { name ->
+    ['autoscaler-api', 'build-metadata-api', 'concurrency-control-api', 'offload-api', 'forecasting-api', 'runtime-config-api', 'p2p-discovery-api'].each { name ->
         if (findProject(":${name}") != null) testImplementation project(":${name}")
     }
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'
@@ -143,7 +136,7 @@ tasks.named('test') {
     }
     // Guide existence is checked by scripts/check_guides.py before CI selection.
     inputs.files(
-            rootProject.file('openapi/core.yaml'),
+            rootProject.file('platform/control-plane/core/http/api/openapi/core.yaml'),
             selectedOptionalControlPlaneModuleProjects.collect { it.file('openapi.yaml') }
     ).withPathSensitivity(PathSensitivity.RELATIVE)
     reservedContractApis.each { id ->

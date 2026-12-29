@@ -57,21 +57,22 @@ The settings plugin `io.github.nanofaas.build` discovers
 the Gradle projects under `platform/modules` that carry a `module.properties`
 descriptor, at any depth, and validates selection before any task runs. A module
 is selected by its descriptor ID, not by its directory: the Kubernetes backend in
-`platform/modules/deployment-provider/k8s` is `k8s-deployment-provider`. The application lives in
+`platform/modules/k8s-deployment-provider` is `k8s-deployment-provider`. The application lives in
 `platform/control-plane/app`. Its mandatory projects live in
 `platform/control-plane/core`. Queue strategies bring in the shared scheduler
 from `platform/libs/scheduler`. The three deployment backends share
-`platform/libs/deployment/container-runtime`.
+`platform/libs/container-runtime`.
 
 ### What a module compiles against
 
 Each selectable module has a Gradle API project in its own `api/` directory.
-The three provider APIs re-export `platform/control-plane/core/deployment-api`.
+The three provider APIs re-export `platform/libs/container-runtime/api`.
 The core and the mandatory execution runtime also have their own API projects.
 
 | Owner | Gradle API | Main contracts |
 | --- | --- | --- |
-| Control plane | `:control-plane-api` | Catalog, registration hooks, replica control, capacity, invocation routing and workload observations |
+| HTTP application | `:http-api` | Spring route, header and body bindings for module handlers |
+| Control plane | `:core-api` | Catalog, registration hooks, replica control, capacity, invocation routing and workload observations |
 | Execution runtime | `:execution-runtime-api` | Attempt and generation identifiers, shared work, retries and completion ownership |
 | Metrics | `:metrics-api` | Level of each metric a module records, and the metrics it reads |
 | Scheduler | `:scheduler-api` | Queue ordering strategies, scheduling index and tickets |
@@ -84,7 +85,7 @@ The core and the mandatory execution runtime also have their own API projects.
 | WASM forecasting | `:forecasting-wasm-api` | Reserved. Its algorithm implements the forecasting contract. |
 | Build metadata | `:build-metadata-api` | Build and runtime identity |
 | Offload | `:offload-api` | Reactive forwarding gateway and transport errors |
-| P2P discovery | `:p2p-api` | Peer identity and application transport |
+| P2P discovery | `:p2p-discovery-api` | Peer identity and application transport |
 | Runtime config | `:runtime-config-api` | Namespaced snapshots, preparation and application of updates |
 
 A callback in an API is an in-process extension point whose owner defines what a
@@ -303,7 +304,7 @@ are not discovered through application component scanning.
 
 ## OpenAPI contract
 
-The API contract is split between `openapi/core.yaml` (the always-present
+The API contract is split between `platform/control-plane/core/http/api/openapi/core.yaml` (the always-present
 routes) and a per-module `platform/modules/<id>/openapi.yaml` fragment. A
 Gradle-time task (`OpenApiComposer` in the external [NanoFaaS Gradle plugin](gradle-plugin.md)) merges the
 core document with the fragments of whatever modules were actually selected
@@ -760,8 +761,8 @@ earlier run are not swept at startup.
 
 Inject `it.unimib.datai.nanofaas.common.persistence.ModuleRecordStore` into a
 Spring bean. The control plane provides one local store. Its API project
-exports the contract through its public dependency on `:common`. Deployment
-providers access the same interface directly through `:common`.
+exports the contract through its public dependency on `:protocol`. Deployment
+providers access the same interface directly through `:protocol`.
 A module owns its namespace and the encoding of its values.
 These operations block on disk I/O. Run them off the event loop.
 

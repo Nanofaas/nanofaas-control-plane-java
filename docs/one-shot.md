@@ -179,7 +179,7 @@ python3 "$catalog/scripts/prepare.py" one-shot-workload/rust
 workload="$catalog/functions/one-shot-workload/rust"
 (cd "$workload" && cargo --config .nanofaas/config.toml build --locked --offline --release --target-dir target)
 export NANOFAAS_ONE_SHOT_WORKLOAD_BINARY="$workload/target/release/one-shot-workload"
-./gradlew :container-deployment-runtime:test --tests '*RustPhysicalProxyTest' --rerun
+./gradlew :container-runtime:test --tests '*RustPhysicalProxyTest' --rerun
 docker build -t nanofaas-one-shot-workload "$workload"
 ```
 

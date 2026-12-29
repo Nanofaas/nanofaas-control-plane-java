@@ -18,7 +18,7 @@ The algorithm implements base decentralized auction without PG/local search or
 hierarchy. The pinned read-only reference is DFaaSOptimizer branch
 `feat/uv-migration-and-extended-tests`, commit
 `71899f720a4ffffd070ebf7ddc5b74afddfde9c5`. Checked-in fixture bytes and source
-hashes are in the [reference manifest](../../platform/modules/offload/src/test/resources/one-shot/reference/manifest.json).
+hashes are in the [reference manifest](../../platform/modules/offload/tests/resources/one-shot/reference/manifest.json).
 Java tests consume 80 frozen LSP/LSPr_x cases plus independent exhaustive cases;
 Python is not a runtime dependency. The helper transcript covers its declared
 feasible starting allocation; it does not claim full simulator-run equivalence.
@@ -198,7 +198,7 @@ receipt when enabling the containerd provider's local Maven dependencies.
 
 ```sh
 ./gradlew releaseChecks -PcontrolPlaneModules=all --continue
-./gradlew :execution-runtime:test :container-deployment-runtime:test :control-plane-modules:offload:test :control-plane-modules:forecasting:test :control-plane-modules:p2p-discovery:test -PcontrolPlaneModules=all
+./gradlew :execution-runtime:test :container-runtime:test :control-plane-modules:offload:test :control-plane-modules:forecasting:test :control-plane-modules:p2p-discovery:test -PcontrolPlaneModules=all
 ./gradlew :control-plane:test -PcontrolPlaneModules=none --tests '*CoreOnlyApiTest' --tests '*InvocationControllerTest'
 ./gradlew -p tools/build-tests test
 cargo test --locked --manifest-path sdks/rust/Cargo.toml

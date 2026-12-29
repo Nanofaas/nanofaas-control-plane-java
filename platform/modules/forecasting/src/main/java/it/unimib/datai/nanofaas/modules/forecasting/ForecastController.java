@@ -1,5 +1,6 @@
 package it.unimib.datai.nanofaas.modules.forecasting;
 
+import it.unimib.datai.nanofaas.httpapi.ForecastRoutes;
 import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
@@ -16,9 +17,8 @@ import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @RestController
-@RequestMapping("/v1/admin/forecasting/trace")
 @RegisterReflectionForBinding({OracleForecastStore.Trace.class, OracleForecastStore.Entry.class, OracleForecastStore.Summary.class})
-public final class ForecastController {
+public final class ForecastController implements ForecastRoutes<OracleForecastStore.Summary> {
     static final int MAX_BYTES = 8 * 1024 * 1024;
     private final OracleForecastStore store;
     private final boolean enabled;
@@ -31,10 +31,10 @@ public final class ForecastController {
     public ForecastController(OracleForecastStore store) { this(store,true); }
     public ForecastController(OracleForecastStore store,boolean enabled) { this.store=store;this.enabled=enabled; }
     @ModelAttribute public void requireEnabled() { if(!enabled) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND); }
-    @GetMapping public OracleForecastStore.Summary get() { return store.summary(); }
-    @PutMapping(consumes = "application/json")
-    public Mono<ResponseEntity<OracleForecastStore.Summary>> replace(@RequestHeader("If-Match") long expected,
-                                                                     @RequestBody Flux<DataBuffer> body) {
+    @Override
+    public OracleForecastStore.Summary get() { return store.summary(); }
+    @Override
+    public Mono<ResponseEntity<OracleForecastStore.Summary>> replace(long expected, Flux<DataBuffer> body) {
         return DataBufferUtils.join(body, MAX_BYTES).map(buffer -> {
             byte[] bytes = new byte[buffer.readableByteCount()];
             try { buffer.read(bytes); }
