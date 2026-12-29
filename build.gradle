@@ -40,7 +40,7 @@ allprojects {
 
 subprojects {
     apply plugin: 'java'
-    if (file('tests').isDirectory() && projectDir.toPath().startsWith(rootProject.file('platform').toPath())) {
+    if (file('tests').isDirectory()) {
         sourceSets.test.java.setSrcDirs(['tests/java'])
         sourceSets.test.resources.setSrcDirs(['tests/resources'])
     }
