@@ -57,7 +57,7 @@ exchanges 15 real images and preserves functions when images are disabled and re
 
 ## Application transport and one-shot endpoints
 
-The `p2p-api` library exposes active neighbors, bounded request/reply and closable
+The `p2p-discovery-api` contract exposes active neighbors, bounded request/reply and closable
 subscriptions without depending on the discovery implementation. Configure
 `nanofaas.p2p.invocation-uri` with the explicit control-plane HTTP base URI that
 neighbors can reach. An absent URI leaves discovery enabled but makes the node

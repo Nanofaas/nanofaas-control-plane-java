@@ -34,6 +34,8 @@ jobs:
           # The PR merge commit and its base parent are sufficient.
           fetch-depth: 2
           persist-credentials: false
+      - name: Check component ownership and negative fixtures
+        run: python3 -m unittest discover -s scripts -p 'test_components.py'
       - name: Test matrix selection
         run: python3 -m unittest discover -s scripts -p 'test_ci_matrix.py'
       - name: Check documentation and prior verification

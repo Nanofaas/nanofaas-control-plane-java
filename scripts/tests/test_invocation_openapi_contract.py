@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_invocation_routes_publish_json_only_envelopes_and_input_constraints():
-    document = yaml.safe_load((ROOT / "openapi/core.yaml").read_text())
+    document = yaml.safe_load((ROOT / "platform/control-plane/core/http/api/openapi/core.yaml").read_text())
     paths = document["paths"]
     schemas = document["components"]["schemas"]
 

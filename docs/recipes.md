@@ -44,7 +44,7 @@ build uses.
 
 ## Verify a Java selection
 
-NanoFaaS uses [Gradle plugin 0.3.0](https://plugins.gradle.org/plugin/io.github.nanofaas.build/0.3.0)
+NanoFaaS uses [Gradle plugin 0.4.0](architecture/component-model.md#paths-and-build-identifiers)
 for both local builds and the [composition CI](../.github/workflows/selected-java-modules.yml).
 Run these commands from the NanoFaaS root with Java 25.
 
@@ -63,10 +63,10 @@ Each selectable module owns the following files and source sets.
 
 | Location | Purpose |
 | --- | --- |
-| `module.properties`, `build.gradle`, `src/main/java`, `src/test/java` | Composition rules, implementation and server tests |
+| `module.properties`, `build.gradle`, `src/main/java`, `tests/java` | Composition rules, implementation and server tests |
 | `api/build.gradle`, `api/src/test/java` | API project and contract tests, including APIs that export no Java types |
 | `api/src/main/java` | Module-specific public types, where applicable |
-| `cli.properties`, `cli/src/main/java`, `cli/src/test/java` | Command, extension or explicit no-op, plus CLI tests |
+| `cli.properties`, `cli/src/main/java`, `cli/src/test/java` | Only for `cli=true`. Command or extension with CLI tests |
 | `openapi.yaml` | HTTP operations or overlays where provided |
 
 Mandatory contracts live under `platform/control-plane/core`. Module APIs
@@ -156,7 +156,7 @@ full assembly unchanged. Both reports record the effective module selection.
 Standalone and full assembly use separate output directories.
 
 After both builds, compare the ZIPs and inspect the standalone runtime dependencies.
-The only project dependency should be `:common`.
+The only project dependency should be `:protocol`.
 
 ```bash
 cmp build/recipe-cli/cli-offload/*.zip build/recipes/cli-offload/cli/*.zip
@@ -256,7 +256,7 @@ bytes and computes the profile's `X-Content-SHA256` over those bytes. A
 
 ### Adding a CLI contribution
 
-Keep client code in the module's `cli/src/main/java` and tests in
+Set `cli=true` in `module.properties`. Keep client code in the module's `cli/src/main/java` and tests in
 `cli/src/test/java`. A sibling `cli.properties` declares one fully qualified
 Picocli command class with a public no-argument constructor, for example
 `command=it.unimib.datai.nanofaas.cli.commands.forecasting.ForecastCommand`.
@@ -268,8 +268,7 @@ the command syntax and behavior directly.
 
 Every selected module supplies a descriptor. The six modules without commands
 are autoscaler, concurrency-control, forecasting-wasm and the three deployment
-providers. They declare `noop=true` and test that `CliNoop.register` leaves the
-command tree unchanged.
+providers. They declare `cli=false` and have no `cli.properties`, command sources or CLI tests.
 Place module-specific resources such as GraalVM reflection metadata under
 `cli/src/main/resources`. These resources are packaged with the contribution.
 

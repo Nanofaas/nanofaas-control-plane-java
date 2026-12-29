@@ -10,7 +10,7 @@ dependencyManagement {
 }
 
 dependencies {
-    implementation project(':common')
+    implementation project(':protocol')
     implementation project(':execution-runtime-api')
     implementation project(':scheduler-api')
 

@@ -13,8 +13,9 @@ def withQueueScheduler = rootProject.ext.includeQueueScheduler
 sourceSets[withQueueScheduler ? 'main' : 'test'].java.srcDir('src/scheduler/java')
 
 dependencies {
+    implementation project(':http-api')
     // Contract libraries only; the core implementation stays on the test classpath.
-    implementation project(':control-plane-api')
+    implementation project(':core-api')
     implementation project(':metrics-api')
     implementation project(':execution-runtime-api')
     if (withQueueScheduler) {

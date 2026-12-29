@@ -10,8 +10,9 @@ dependencyManagement {
 }
 
 dependencies {
+    implementation project(':http-api')
     api project(':build-metadata-api')
-    implementation project(':common')
+    implementation project(':protocol')
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
 
     testImplementation 'org.junit.jupiter:junit-jupiter'

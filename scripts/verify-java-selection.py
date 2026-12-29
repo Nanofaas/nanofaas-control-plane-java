@@ -3,6 +3,7 @@ import argparse
 from io import BytesIO
 from zipfile import ZipFile
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -38,7 +39,7 @@ def write(file, text):
 
 
 def fixture(root, module, version, dependency=None):
-    """Two tiny source modules test identity, real API linking and all three test tasks."""
+    """Two tiny source modules test identity, real API linking and server and API test tasks."""
     directory = root / "external" / module
     package = "sample." + module.replace("-", "")
     write(directory / "module.properties", f"""schemaVersion=2
@@ -46,9 +47,10 @@ id={module}
 version={version}
 requires.core=>=0.24.0, <1.0.0
 defaultEnabled=false
+cli=false
 requires.strong={dependency or ''}
 """)
-    write(directory / "cli.properties", "noop=true\n")
+    write(directory / "cli/README.md", "Server-only module.\n")
     build = """plugins { id 'java-library' }
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
@@ -65,19 +67,14 @@ tasks.named('test') { useJUnitPlatform() }
     for folder, name, body, check in [
         ("api", "Contract", "public static int value() { return 7; }", "Contract.value() == 7"),
         ("", "Logic", f"static int value() {{ return {source}.value(); }}", "Logic.value() == 7"),
-        ("cli", "CliNoop", "public static void register(CommandLine root) {}", ""),
     ]:
         path = Path(*package.split("."))
-        imports = "import picocli.CommandLine; " if folder == "cli" else ""
         write(directory / folder / "src/main/java" / path / f"{name}.java",
-              f"package {package}; {imports}public final class {name} {{ {body} }}\n")
-        setup = ""
-        if folder == "cli":
-            setup = "var root = new picocli.CommandLine(picocli.CommandLine.Model.CommandSpec.create()); CliNoop.register(root); "
-            check = "root.getSubcommands().isEmpty()"
-        write(directory / folder / "src/test/java" / path / f"{name}Test.java",
+              f"package {package}; public final class {name} {{ {body} }}\n")
+        test_dir = "src/test/java" if folder else "tests/java"
+        write(directory / folder / test_dir / path / f"{name}Test.java",
               f"package {package}; class {name}Test {{ @org.junit.jupiter.api.Test void check() {{ "
-              f"{setup}org.junit.jupiter.api.Assertions.assertTrue({check}); }} }}\n")
+              f"org.junit.jupiter.api.Assertions.assertTrue({check}); }} }}\n")
     return {"id": module, "version": version, "path": f"external/{module}"}
 
 
@@ -167,7 +164,7 @@ def verify_scheduler_failures(root, gradle):
         write(runtime_build, original)
 
     scheduler = root / SCHEDULER
-    tests = scheduler / "src/test"
+    tests = scheduler / "tests"
     disabled = tests.rename(scheduler / "disabled-tests")
     try:
         rejected("missing required test sources")
@@ -216,7 +213,7 @@ def successful_test_cases(project):
 def check_scheduler_suites(root, selected):
     scheduler = root / SCHEDULER
     passed = successful_test_cases(scheduler)
-    java = scheduler / "src/test/java"
+    java = scheduler / "tests/java"
     required_suites = {".".join(source.relative_to(java).with_suffix("").parts)
                        for source in java.rglob("*Test.java")}
     passed_suites = set(passed)
@@ -261,8 +258,10 @@ def check_optional_artifacts(root, selected):
         assert ("X-NanoFaaS-Execution-Node:" in document) == ("offload" in selected), selected
         assert sum(name.startswith("BOOT-INF/lib/core-services-") for name in entries) == 1, jar
         providers = any(module.endswith("-deployment-provider") for module in selected)
-        assert sum(name.startswith("BOOT-INF/lib/container-deployment-runtime-")
+        assert sum(name.startswith("BOOT-INF/lib/container-runtime-")
                    for name in entries) == int(providers), jar
+        assert sum(name.startswith("BOOT-INF/lib/forecasting-math-")
+                   for name in entries) == int("forecasting" in selected), jar
         for path in owners:
             owners[path].extend(["app"] * entries.count("BOOT-INF/classes/" + path))
         for name in entries:
@@ -275,14 +274,13 @@ def check_optional_artifacts(root, selected):
         for module, marker in optional.items():
             locations = owners[package + marker + ".class"]
             assert len(locations) == int(module in selected), (module, locations)
-            api = "p2p" if module == "p2p-discovery" else module
-            assert all(name.startswith(f"BOOT-INF/lib/{api}-api-") for name in locations), locations
+            assert all(name.startswith(f"BOOT-INF/lib/{module}-api-") for name in locations), locations
         for module, (suffix, needs) in bridges.items():
             if module not in selected:
                 continue
-            matches = [name for name in entries if name.startswith(f"BOOT-INF/lib/{module}-")
-                       and not name.startswith(f"BOOT-INF/lib/{module}-api-")
-                       and not name.startswith("BOOT-INF/lib/forecasting-wasm-")]
+            prefix = f"BOOT-INF/lib/{module}-"
+            matches = [name for name in entries if name.startswith(prefix)
+                       and name[len(prefix):len(prefix) + 1].isdigit() and name.endswith(".jar")]
             assert len(matches) == 1, (module, matches)
             with ZipFile(BytesIO(app.read(matches[0]))) as impl:
                 fqcn = "it.unimib.datai.nanofaas.modules." + suffix
@@ -294,7 +292,8 @@ def check_optional_artifacts(root, selected):
 def verify(case, root, flags):
     selected = CASES[case]
     def ignore(directory, names):
-        excluded = {".nanofaas", ".git", ".gradle", ".gitnexus", ".idea", ".claude", "build", "target", "node_modules"}
+        excluded = {".nanofaas", ".git", ".gradle", ".gitnexus", ".idea", ".claude",
+                    ".worktrees", ".venv", "build", "target", "node_modules"}
         if case == "core-absent" and Path(directory) == ROOT / "platform":
             excluded.add("modules")
         for name in names:
@@ -324,6 +323,9 @@ def verify(case, root, flags):
     recipe = {"schemaVersion": 3, "name": "sparse-" + case,
               "controlPlane": {"modules": modules, "build": {"mode": "jvm"}}, "cli": {"build": {"mode": "jvm"}}}
     write(root / "selection.yaml", json.dumps(recipe))
+    plugin = ROOT.parent / "nanofaas-gradle-plugin"
+    if (plugin / "settings.gradle").is_file() and "ORG_GRADLE_PROJECT_nanofaasPluginDir" not in os.environ:
+        flags = [f"-PnanofaasPluginDir={plugin}", *flags]
     gradle = ["./gradlew", *flags, "-PnanofaasRole=java", "-Precipe=selection.yaml"]
     subprocess.run([*gradle, "assembleRecipe"], cwd=root, check=True)
     with_engine = case == "fork" or bool({"async-queue", "sync-queue"} & set(selected))

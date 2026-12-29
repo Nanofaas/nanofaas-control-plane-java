@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The pending-removal 409 as a client actually sees it, over HTTP.
  *
- * <p>{@code openapi/core.yaml} documents a {@code 409 FUNCTION_REMOVAL_PENDING} on
+ * <p>{@code platform/control-plane/core/http/api/openapi/core.yaml} documents a {@code 409 FUNCTION_REMOVAL_PENDING} on
  * {@code :invoke} and {@code :enqueue}, and ADR §8.3 makes it part of the contract. The unit
  * coverage stops one layer short of that claim: it asserts the exception out of
  * {@code FunctionService.get} and the response out of the advice method called directly, but

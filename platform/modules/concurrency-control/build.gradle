@@ -14,10 +14,11 @@ def selectedQueue = gradle.ext.nanofaasSelectedControlPlaneModules.contains('syn
         : 'async-queue'
 
 dependencies {
+    implementation project(':forecasting-math')
     api project(':concurrency-control-api')
     // Contract libraries only; the core implementation stays on the test classpath.
-    implementation project(':common')
-    implementation project(':control-plane-api')
+    implementation project(':protocol')
+    implementation project(':core-api')
     implementation project(':metrics-api')
     implementation project(':deployment-provider-api')
     implementation project(':forecasting-api')

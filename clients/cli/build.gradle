@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    implementation project(':common')
+    implementation project(':protocol')
 
     implementation 'info.picocli:picocli:4.7.7'
     annotationProcessor 'info.picocli:picocli-codegen:4.7.7'
@@ -66,36 +66,32 @@ tasks.register('nativeSmoke', Exec) {
 def recipeBuild = providers.gradleProperty('recipe').isPresent()
 def cliModules = recipeBuild ? gradle.ext.nanofaasSelectedControlPlaneModules
                              : ['async-queue', 'runtime-config', 'build-metadata']
+// Mandatory commands are registered by Picocli on RootCommand and its children.
+['core-services', 'execution-runtime', 'http', 'metrics'].each { id ->
+    def owner = rootProject.file("platform/control-plane/core/${id}/cli")
+    sourceSets.main.java.srcDir(new File(owner, 'src/main/java'))
+    sourceSets.test.java.srcDir(new File(owner, 'src/test/java'))
+}
 def commands = []
 cliModules.each { id ->
     def moduleDir = recipeBuild ? project(":control-plane-modules:${id}").projectDir
                                 : rootProject.file("platform/modules/${id}")
     def descriptor = new File(moduleDir, 'cli.properties')
-    if (!descriptor.isFile() && new File(moduleDir, 'openapi.yaml').isFile()) {
-        throw new GradleException("API module ${id} must provide cli.properties")
+    def selection = new Properties()
+    new File(moduleDir, 'module.properties').withInputStream { selection.load(it) }
+    if ((selection.getProperty('cli') == 'true') != descriptor.isFile()) {
+        throw new GradleException("CLI declaration differs from ${descriptor}")
     }
     if (descriptor.isFile()) {
         def metadata = new Properties()
         descriptor.withInputStream { metadata.load(it) }
-        if (metadata.containsKey('noop')) {
-            def implementations = fileTree(new File(moduleDir, 'cli/src/main/java')) {
-                include '**/CliNoop.java'
-            }
-            def source = implementations.files.size() == 1 ? implementations.singleFile.getText('UTF-8') : ''
-            def emptyRegister = source =~ /(?s)public static void register\(CommandLine root\)\s*\{\s*\}/
-            if (metadata.size() != 1 || metadata.getProperty('noop') != 'true'
-                    || !emptyRegister.find()) {
-                throw new GradleException("Invalid or non-empty CLI no-op in ${descriptor}")
-            }
-        } else {
-            def command = metadata.getProperty('command') ?: metadata.getProperty('extension')
-            if (metadata.size() != 1 || !command || !javax.lang.model.SourceVersion.isName(command)) {
-                throw new GradleException("Invalid CLI command class in ${descriptor}")
-            }
-            commands.add(metadata.containsKey('command')
-                    ? "root.addSubcommand(new ${command}());".toString()
-                    : "${command}.register(root);".toString())
+        def command = metadata.getProperty('command') ?: metadata.getProperty('extension')
+        if (metadata.size() != 1 || !command || !javax.lang.model.SourceVersion.isName(command)) {
+            throw new GradleException("Invalid CLI command class in ${descriptor}")
         }
+        commands.add(metadata.containsKey('command')
+                ? "root.addSubcommand(new ${command}());".toString()
+                : "${command}.register(root);".toString())
         sourceSets.main.java.srcDir(new File(moduleDir, 'cli/src/main/java'))
         sourceSets.main.resources.srcDir(new File(moduleDir, 'cli/src/main/resources'))
         sourceSets.test.java.srcDir(new File(moduleDir, 'cli/src/test/java'))

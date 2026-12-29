@@ -10,7 +10,7 @@ For write → build → register → invoke → restart, use
 
 ## Contract and defaults
 
-The registration contract is `FunctionSpec` in [core OpenAPI](../openapi/core.yaml).
+The registration contract is `FunctionSpec` in [core OpenAPI](../platform/control-plane/core/http/api/openapi/core.yaml).
 `GET /openapi.yaml` returns the running artifact's composed contract, including
 its selected optional modules. Record the source commit and image digest when
 reporting behaviour; a version tag alone does not identify a source revision.

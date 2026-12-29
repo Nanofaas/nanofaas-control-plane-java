@@ -155,7 +155,7 @@ exactly the modules you need.
 
 The [Gradle plugin](https://github.com/Nanofaas/nanofaas-gradle-plugin) checks
 dependencies and conflicts before running any tasks. It combines the
-[core API](openapi/core.yaml) with the selected modules' routes. Read
+[core API](platform/control-plane/core/http/api/openapi/core.yaml) with the selected modules' routes. Read
 `/openapi.yaml` on the running server for the contract of that build.
 
 ### Modules

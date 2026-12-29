@@ -25,11 +25,11 @@ class RepositoryModuleDescriptorsTest {
             Map.entry("autoscaler", "autoscaler"),
             Map.entry("build-metadata", "build-metadata"),
             Map.entry("concurrency-control", "concurrency-control"),
-            Map.entry("container-deployment-provider", "deployment-provider/container"),
-            Map.entry("containerd-deployment-provider", "deployment-provider/containerd"),
+            Map.entry("container-deployment-provider", "container-deployment-provider"),
+            Map.entry("containerd-deployment-provider", "containerd-deployment-provider"),
             Map.entry("forecasting", "forecasting"),
             Map.entry("forecasting-wasm", "forecasting-wasm"),
-            Map.entry("k8s-deployment-provider", "deployment-provider/k8s"),
+            Map.entry("k8s-deployment-provider", "k8s-deployment-provider"),
             Map.entry("offload", "offload"),
             Map.entry("p2p-discovery", "p2p-discovery"),
             Map.entry("runtime-config", "runtime-config"),
@@ -37,16 +37,20 @@ class RepositoryModuleDescriptorsTest {
 
     /** Structural projects owned by the Java host. */
     private static final Map<String, String> PLATFORM_PROJECTS = Map.ofEntries(
-            Map.entry(":common", "shared/java/common"),
-            Map.entry(":control-plane-api", "platform/control-plane/core/api"),
+            Map.entry(":forecasting-math", "platform/libs/forecasting-math"),
+            Map.entry(":control-plane", "platform/control-plane/app"),
+            Map.entry(":http-api", "platform/control-plane/core/http/api"),
+            Map.entry(":core-services", "platform/control-plane/core/core-services"),
+            Map.entry(":protocol", "platform/libs/protocol"),
+            Map.entry(":core-api", "platform/control-plane/core/core-services/api"),
             Map.entry(":scheduler", "platform/libs/scheduler"),
             Map.entry(":scheduler-api", "platform/libs/scheduler/api"),
             Map.entry(":execution-runtime", "platform/control-plane/core/execution-runtime"),
             Map.entry(":execution-runtime-api", "platform/control-plane/core/execution-runtime/api"),
             Map.entry(":metrics", "platform/control-plane/core/metrics"),
             Map.entry(":metrics-api", "platform/control-plane/core/metrics/api"),
-            Map.entry(":container-deployment-runtime", "platform/libs/deployment/container-runtime"),
-            Map.entry(":deployment-provider-api", "platform/control-plane/core/deployment-api"));
+            Map.entry(":container-runtime", "platform/libs/container-runtime"),
+            Map.entry(":deployment-provider-api", "platform/libs/container-runtime/api"));
 
     private static final Pattern PROJECT_DIR =
             Pattern.compile("project\\('([^']+)'\\)\\.projectDir = file\\('([^']+)'\\)");
@@ -93,10 +97,10 @@ class RepositoryModuleDescriptorsTest {
         }
         Path base = root.resolve("platform/control-plane");
         assertThat(dirs).containsEntry(":control-plane", base.resolve("app"))
-                .containsEntry(":control-plane-api", base.resolve("core/api"))
+                .containsEntry(":core-api", base.resolve("core/core-services/api"))
                 .containsEntry(":execution-runtime", base.resolve("core/execution-runtime"))
                 .containsEntry(":execution-runtime-api", base.resolve("core/execution-runtime/api"))
-                .containsEntry(":core-services", base.resolve("core/services"));
+                .containsEntry(":core-services", base.resolve("core/core-services"));
         assertThat(dirs.get(":control-plane").resolve("Dockerfile")).isRegularFile();
         assertThat(dirs.get(":control-plane").resolve("Dockerfile.from-source")).isRegularFile();
     }
@@ -128,7 +132,8 @@ class RepositoryModuleDescriptorsTest {
         for (String directory : MODULES.values()) {
             Path module = root.resolve("platform/modules").resolve(directory);
             assertThat(module.resolve("module.properties")).as(directory).isRegularFile();
-            assertThat(module.resolve("cli.properties")).as(directory).isRegularFile();
+            var descriptor = new ModuleDescriptorReader().read(module.resolve("module.properties"));
+            assertThat(Files.isRegularFile(module.resolve("cli.properties"))).isEqualTo(descriptor.cli());
             assertThat(isGradleProject(module.resolve("api"))).as(directory).isTrue();
             assertThat(module.resolve("api/module.properties")).as(directory).doesNotExist();
         }
@@ -137,11 +142,35 @@ class RepositoryModuleDescriptorsTest {
             assertThat(isGradleProject(project)).as(directory).isTrue();
             assertThat(project.resolve("module.properties")).as(directory).doesNotExist();
         }
-        // The deployment family is a container: a README, no build file, no descriptor.
-        Path family = root.resolve("platform/modules/deployment-provider");
-        assertThat(family.resolve("README.md")).isRegularFile();
-        assertThat(isGradleProject(family)).isFalse();
-        assertThat(family.resolve("module.properties")).doesNotExist();
+        var libraries = java.util.List.of("protocol", "scheduler", "container-runtime", "forecasting-math");
+        for (String name : libraries) {
+            Path library = root.resolve("platform/libs").resolve(name);
+            assertThat(library.resolve("cli")).doesNotExist();
+            assertThat(library.resolve("cli.properties")).doesNotExist();
+            requireJava(library, "api/src/main/java", "src/main/java", "tests/java");
+        }
+        for (String directory : Stream.concat(
+                MODULES.values().stream().map(dir -> "platform/modules/" + dir),
+                Stream.of("core-services", "execution-runtime", "metrics", "http")
+                        .map(dir -> "platform/control-plane/core/" + dir)).toList()) {
+            Path module = root.resolve(directory);
+            requireJava(module, "src/main/java", "tests/java", "api/src/test/java");
+            assertThat(module.resolve("cli")).isDirectory();
+            if (Files.exists(module.resolve("module.properties")) && !Files.exists(module.resolve("cli.properties"))) {
+                assertThat(module.resolve("cli/src")).doesNotExist();
+            } else {
+                requireJava(module, "cli/src/main/java", "cli/src/test/java");
+            }
+        }
+    }
+
+    private static void requireJava(Path owner, String... paths) throws IOException {
+        for (String path : paths) {
+            Path sources = owner.resolve(path);
+            try (Stream<Path> files = Files.walk(sources)) {
+                assertThat(files.anyMatch(file -> file.toString().endsWith(".java"))).as("%s", sources).isTrue();
+            }
+        }
     }
 
     @Test

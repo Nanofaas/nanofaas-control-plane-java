@@ -10,10 +10,11 @@ dependencyManagement {
 }
 
 dependencies {
-    implementation project(':control-plane-api')
+    implementation project(':http-api')
+    implementation project(':core-api')
     implementation project(':metrics-api')
     implementation project(':deployment-provider-api')
-    api project(':p2p-api')
+    api project(':p2p-discovery-api')
     implementation 'org.springframework.boot:spring-boot-starter'
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'io.micrometer:micrometer-core'

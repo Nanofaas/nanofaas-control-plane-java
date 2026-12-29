@@ -14,7 +14,7 @@ class IssueCoverageTest {
         Path root = repoRoot();
         assertTrue(Files.isDirectory(root.resolve("platform/control-plane")));
         assertFalse(Files.exists(root.resolve("platform/function-runtime")));
-        assertTrue(Files.isDirectory(root.resolve("shared/java/common")));
+        assertTrue(Files.isDirectory(root.resolve("platform/libs/protocol")));
     }
 
     @Test
@@ -40,7 +40,7 @@ class IssueCoverageTest {
 
     @Test
     void issue005OpenApiExists() {
-        assertTrue(Files.exists(repoRoot().resolve("openapi/core.yaml")));
+        assertTrue(Files.exists(repoRoot().resolve("platform/control-plane/core/http/api/openapi/core.yaml")));
     }
 
     private Path repoRoot() {

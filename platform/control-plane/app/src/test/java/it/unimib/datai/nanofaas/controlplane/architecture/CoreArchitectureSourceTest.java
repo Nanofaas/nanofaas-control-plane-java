@@ -18,7 +18,7 @@ class CoreArchitectureSourceTest {
         var app = java.nio.file.Path.of("").toAbsolutePath().normalize();
         assertThat(app).endsWithRaw(java.nio.file.Path.of("platform/control-plane/app"));
         var core = app.resolveSibling("core");
-        for (String project : java.util.List.of("api", "deployment-api", "services",
+        for (String project : java.util.List.of("core-services/api", "core-services", "http/api", "metrics", "metrics/api",
                 "execution-runtime", "execution-runtime/api")) {
             assertThat(core.resolve(project).resolve("build.gradle")).isRegularFile();
         }
@@ -27,8 +27,8 @@ class CoreArchitectureSourceTest {
     @ParameterizedTest
     @CsvSource({
             "file:/repo/platform/control-plane/app/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/app/build/classes/java/main/, true",
-            "file:/repo/platform/control-plane/core/api/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/core/api/build/classes/java/main/, true",
-            "file:/repo/platform/control-plane/core/api/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/app/build/classes/java/main/, false",
+            "file:/repo/platform/control-plane/core/core-services/api/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/core/core-services/api/build/classes/java/main/, true",
+            "file:/repo/platform/control-plane/core/core-services/api/build/classes/java/main/a/B.class, file:/repo/platform/control-plane/app/build/classes/java/main/, false",
             "file:/repo%20copy/core/a/B.class, file:/repo%20copy/core/, true",
             "jar:file:/repo%20copy/spi.jar!/a/B.class, file:/repo%20copy/spi.jar, true",
             "jar:file:/repo/runtime.jar!/a/B.class, file:/repo/runtime.jar, true",

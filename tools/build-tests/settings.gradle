@@ -1,4 +1,4 @@
-def localPlugin = providers.gradleProperty('nanofaasGradlePluginDir').orNull
+def localPlugin = providers.gradleProperty('nanofaasPluginDir').orNull ?: (file('../../../nanofaas-gradle-plugin/settings.gradle').isFile() ? file('../../../nanofaas-gradle-plugin').absolutePath : null)
 if (localPlugin != null) {
     includeBuild(settingsDir.parentFile.parentFile.toPath().resolve(localPlugin).toFile())
 }

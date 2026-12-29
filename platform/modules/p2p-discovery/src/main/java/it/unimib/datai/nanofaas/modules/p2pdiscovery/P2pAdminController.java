@@ -1,15 +1,9 @@
 package it.unimib.datai.nanofaas.modules.p2pdiscovery;
 
+import it.unimib.datai.nanofaas.httpapi.P2pAdminRoutes;
 import org.springframework.http.ResponseEntity;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
@@ -18,8 +12,7 @@ import java.util.Map;
 
 /** Always registered (see {@link P2pAdminGate}); answers only when nanofaas.p2p.enabled and nanofaas.p2p.admin.enabled are true. */
 @RestController
-@RequestMapping("/v1/admin/p2p")
-public class P2pAdminController {
+public class P2pAdminController implements P2pAdminRoutes<P2pAdminController.PeerView, NodeInformationExchange.RemoteInformation, NodeInformation> {
     private static final String ERROR_KEY = "error";
     private static final String STATE = "state";
 
@@ -36,13 +29,13 @@ public class P2pAdminController {
     public record PeerView(String id, String address, String mode, Double rttMs, List<Double> coord,
                            boolean active, String reason) {}
 
-    @GetMapping("/state")
+    @Override
     public ResponseEntity<Map<String, String>> state() {
         return ResponseEntity.ok(Map.of(STATE, service.state().name()));
     }
 
-    @PutMapping("/state")
-    public Mono<ResponseEntity<Object>> putState(@RequestBody Map<String, Object> body) {
+    @Override
+    public Mono<ResponseEntity<Object>> putState(Map<String, Object> body) {
         P2pService.State target;
         try {
             if (body.size() != 1 || !(body.get(STATE) instanceof String value)) {
@@ -59,25 +52,25 @@ public class P2pAdminController {
                         .body(Map.of(ERROR_KEY, e.getMessage()))));
     }
 
-    @GetMapping("/peers")
+    @Override
     public ResponseEntity<List<PeerView>> peers() {
         return ResponseEntity.ok(table.snapshot().stream()
                 .map(p -> new PeerView(p.id(), p.address(), p.mode().name(), p.rttMs(), p.coord(), p.active(), p.reason()))
                 .toList());
     }
 
-    @GetMapping("/information")
+    @Override
     public ResponseEntity<NodeInformation> information() {
         return ResponseEntity.ok(service.localInformation());
     }
 
-    @GetMapping("/peers/{id}/information")
-    public ResponseEntity<NodeInformationExchange.RemoteInformation> peerInformation(@PathVariable("id") String id) {
+    @Override
+    public ResponseEntity<NodeInformationExchange.RemoteInformation> peerInformation(String id) {
         return service.peerInformation(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    @PutMapping("/peers/{id}")
-    public ResponseEntity<Object> putPeer(@PathVariable("id") String id, @RequestBody Map<String, Object> body) {
+    @Override
+    public ResponseEntity<Object> putPeer(String id, Map<String, Object> body) {
         PeerMode mode;
         try {
             mode = PeerMode.valueOf(String.valueOf(body.get("mode")));
@@ -89,13 +82,13 @@ public class P2pAdminController {
         return ResponseEntity.ok(Map.of("id", id, "mode", mode.name()));
     }
 
-    @GetMapping("/config")
+    @Override
     public ResponseEntity<Map<String, Object>> config() {
         return ResponseEntity.ok(view());
     }
 
-    @PatchMapping("/config")
-    public ResponseEntity<Object> patchConfig(@RequestBody Map<String, Object> body) {
+    @Override
+    public ResponseEntity<Object> patchConfig(Map<String, Object> body) {
         try {
             settings.patch(body);
         } catch (IllegalArgumentException e) {
@@ -107,7 +100,7 @@ public class P2pAdminController {
         return ResponseEntity.ok(view());
     }
 
-    @DeleteMapping("/overrides")
+    @Override
     public ResponseEntity<Object> deleteOverrides() {
         settings.clearOverrides();
         table.loadApiModes(Map.of());

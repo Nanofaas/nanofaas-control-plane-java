@@ -6,5 +6,5 @@ and independent tests live in [nanofaas-gradle-plugin](https://github.com/Nanofa
 
 Run `./gradlew -p tools/build-tests test` from the NanoFaaS root, or run
 `./gradlew test`, which includes these checks. For development before a Portal
-release, append `-PnanofaasGradlePluginDir=../nanofaas-gradle-plugin`.
+release, append `-PnanofaasPluginDir=../nanofaas-gradle-plugin`.
 See [the plugin guide](../../docs/gradle-plugin.md) for versioning and bootstrap.

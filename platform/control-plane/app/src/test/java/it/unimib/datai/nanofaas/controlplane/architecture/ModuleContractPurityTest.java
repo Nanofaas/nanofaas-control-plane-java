@@ -46,7 +46,7 @@ class ModuleContractPurityTest {
         if (projects.contains("runtime-config-api")) {
             check(Class.forName(ROOT + "runtimeconfigapi.RuntimeConfigExtension"), "runtimeconfigapi");
         }
-        if (projects.contains("p2p-api")) {
+        if (projects.contains("p2p-discovery-api")) {
             check(Class.forName(ROOT + "p2papi.PeerEndpoint"), "p2papi", "reactor.core");
         }
         if (projects.contains("forecasting-api")) {

@@ -26,11 +26,11 @@ catalog at the supplied commit determines the version.
 ```sh
 ./gradlew -PnanofaasProtocolSdkDir="$SDK_REPO" \
   -PnanofaasProtocolSdkRevision="$SDK_SHA" \
-  :common:test :control-plane:bootJar :nanofaas-cli:installDist
+  :protocol:test :control-plane:bootJar :nanofaas-cli:installDist
 ```
 
-Java uses `nanofaasGradlePluginVersion` for the published marker and
-`-PnanofaasGradlePluginDir` for an explicit plugin checkout.
+Java uses `nanofaasPluginVersion` for the published marker and
+`-PnanofaasPluginDir` for an explicit plugin checkout.
 
 ## Ownership
 
@@ -49,9 +49,9 @@ images require plugin 0.3.0 or later to read the files in `packaging/`.
 
 `settings.gradle` applies the **settings plugin**
 `io.github.nanofaas.build`. Its version is pinned by
-`nanofaasGradlePluginVersion` in the root `gradle.properties`. This checkout uses `0.3.0`.
-Gradle resolves it from the Gradle Plugin Portal, with Maven Central available for
-transitive dependencies. Java package names remain `it.unimib.datai.nanofaas.gradle`.
+`nanofaasPluginVersion` in the root `gradle.properties`. This checkout targets `0.4.0`.
+Gradle uses a sibling plugin checkout when present. Without a local build,
+the plugin must be published to the Gradle Plugin Portal first. Java package names remain `it.unimib.datai.nanofaas.gradle`.
 
 Build mixed v3 distributions in the [platform checkout](https://github.com/Nanofaas/nanofaas).
 The settings plugin validates local recipes against schema v3. Use
@@ -65,17 +65,17 @@ so descriptors validate module selection and Gradle build files declare dependen
 
 ## Work on both repositories
 
-Clone the plugin beside NanoFaaS, then select the checkout explicitly:
+Place the plugin beside NanoFaaS or pass an explicit checkout path.
 
 ```bash
 git clone https://github.com/Nanofaas/nanofaas-gradle-plugin.git ../nanofaas-gradle-plugin
 ./gradlew validateRecipe -Precipe=recipes/cli-core.yaml -PnanofaasRole=java \
-  -PnanofaasGradlePluginDir=../nanofaas-gradle-plugin
+  -PnanofaasPluginDir=../nanofaas-gradle-plugin
 ./gradlew -p tools/build-tests test \
-  -PnanofaasGradlePluginDir=../nanofaas-gradle-plugin
+  -PnanofaasPluginDir=../nanofaas-gradle-plugin
 ```
 
-`nanofaasGradlePluginDir` accepts a relative path from the NanoFaaS root or an
+`nanofaasPluginDir` accepts a relative path from the NanoFaaS root or an
 absolute path. It replaces Portal resolution with a composite build of that
 checkout, including the implementation dependency used by the build integration
 tests. Ordinary builds do not depend on the presence of a sibling checkout.
@@ -99,6 +99,6 @@ The plugin repository publishes its own releases: a `v<version>` tag runs its CI
 which verifies the standalone build and published Maven marker, then publishes to
 the Gradle Plugin Portal. No Portal credentials belong in NanoFaaS CI.
 
-Pin a new release by updating `nanofaasGradlePluginVersion` and checking the real
+Pin a new release by updating `nanofaasPluginVersion` and checking the real
 recipes and `tools/build-tests` before merging. Until the release is available on
 the Portal, use the checkout override above.

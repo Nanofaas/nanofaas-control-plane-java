@@ -40,6 +40,10 @@ allprojects {
 
 subprojects {
     apply plugin: 'java'
+    if (file('tests').isDirectory() && projectDir.toPath().startsWith(rootProject.file('platform').toPath())) {
+        sourceSets.test.java.setSrcDirs(['tests/java'])
+        sourceSets.test.resources.setSrcDirs(['tests/resources'])
+    }
     apply from: rootProject.file('gradle/dead-code.gradle')
     apply plugin: 'jacoco'
     apply plugin: 'com.github.spotbugs'
@@ -182,7 +186,7 @@ def namingStyle = tasks.register('namingStyle', Pmd) {
     group = 'verification'
     description = 'Fail on a Java name that does not follow the naming style.'
     source = fileTree(rootDir) {
-        include 'clients/**/src/**/*.java', 'platform/**/src/**/*.java', 'shared/**/src/**/*.java', 'tools/**/src/**/*.java'
+        include 'clients/**/src/**/*.java', 'platform/**/src/**/*.java', 'platform/**/tests/**/*.java', 'tools/**/src/**/*.java'
         exclude '**/build/**'
     }
     pmdClasspath = configurations.pmd
@@ -230,6 +234,7 @@ if (findProject(':control-plane') != null) {
         }
         return declaration.providesStrategy == 'true'
     }
+    ext.withOneShot = gradle.ext.nanofaasSelectedControlPlaneModules.containsAll(['p2p-discovery', 'forecasting'])
     ext.includeQueueScheduler = !strategies.empty
     // Older external strategy manifests declared only :execution-runtime-api.
     // Keep their source imports valid when the scheduler contracts move to their own artifact.
