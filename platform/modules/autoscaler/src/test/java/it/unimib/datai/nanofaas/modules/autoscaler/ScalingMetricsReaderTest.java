@@ -1,7 +1,11 @@
 package it.unimib.datai.nanofaas.modules.autoscaler;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import it.unimib.datai.nanofaas.common.model.ScalingMetric;
+import it.unimib.datai.nanofaas.controlplane.capacity.FunctionCapacityRegistry;
+import it.unimib.datai.nanofaas.controlplane.service.Metrics;
 import it.unimib.datai.nanofaas.controlplaneapi.capacity.WorkloadMetricsSource;
+import it.unimib.datai.nanofaas.metrics.MeterReadings;
 import it.unimib.datai.nanofaas.metricsapi.MetricReading;
 import it.unimib.datai.nanofaas.metricsapi.Sample;
 import it.unimib.datai.nanofaas.metricsapi.Series;
@@ -112,6 +116,28 @@ class ScalingMetricsReaderTest {
         assertThat(rps()).hasValue(2);
         reader.refresh();
         assertThat(rps()).as("removed").isEmpty();
+    }
+
+    @Test
+    void theRateIsTheOneOfWhatTheControlPlaneRecords() {
+        var registry = new SimpleMeterRegistry();
+        var metrics = new Metrics(registry, new FunctionCapacityRegistry());
+        reader = new ScalingMetricsReader(scalingMetricsSource, new MeterReadings(registry, () -> Map.of("echo", 1L)));
+        metrics.registerFunction("echo");
+        metrics.dispatch("echo");
+
+        long start = System.nanoTime();
+        reader.refresh();
+        long read = System.nanoTime();
+        for (int i = 0; i < 10; i++) {
+            metrics.dispatch("echo");
+        }
+        long dispatched = System.nanoTime();
+        reader.refresh();
+        long end = System.nanoTime();
+
+        assertThat(rps().orElseThrow())
+                .isBetween(10.0 * SECOND / (end - start), 10.0 * SECOND / (dispatched - read));
     }
 
     private OptionalDouble rps() {

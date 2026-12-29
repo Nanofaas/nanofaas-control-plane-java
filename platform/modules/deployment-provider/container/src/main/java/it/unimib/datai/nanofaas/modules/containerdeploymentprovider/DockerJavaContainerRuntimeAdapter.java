@@ -132,7 +132,7 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
 
             CreateContainerResponse created;
             try {
-                created = create.exec();
+                created = create(create, spec.image());
             } catch (com.github.dockerjava.api.exception.ConflictException conflict) {
                 throw new it.unimib.datai.nanofaas.containerdeployment.ContainerNameConflictException(spec.containerName(), conflict);
             }
@@ -141,6 +141,16 @@ final class DockerJavaContainerRuntimeAdapter implements ContainerRuntimeAdapter
         return new ManagedContainer(spec.containerName(),
                 LocalManagedDeploymentProvider.replicaIndex(spec.containerName()),
                 baseUrl(spec.containerName(), hostPort), true);
+    }
+
+    /** An image that somebody deleted since the registration is downloaded again, like the CLI does by itself. */
+    private CreateContainerResponse create(CreateContainerCmd create, String image) {
+        try {
+            return create.exec();
+        } catch (NotFoundException _) {
+            pullImage(image);
+            return create.exec();
+        }
     }
 
     @Override

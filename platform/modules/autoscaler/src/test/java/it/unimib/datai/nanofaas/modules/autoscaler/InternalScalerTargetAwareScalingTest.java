@@ -117,8 +117,8 @@ class InternalScalerTargetAwareScalingTest {
         scaler.scalingLoop();
         verify(deploymentCoordinator).setReplicas(any(FunctionGeneration.class), eq(target), eq(10));
 
-        // Round 2 (cooldown elapsed): rollout at 2 ready, pressure unchanged -> recommendation 4.
-        clock.advanceMillis(31_000);
+        // Round 2 (both cooldowns elapsed): rollout at 2 ready, pressure unchanged -> recommendation 4.
+        clock.advanceMillis(61_000);
         when(deploymentCoordinator.observeReplicaStatus(target)).thenReturn(observed(10, 2));
         scaler.scalingLoop();
 

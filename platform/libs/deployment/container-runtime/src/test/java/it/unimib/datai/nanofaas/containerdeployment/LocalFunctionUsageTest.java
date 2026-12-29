@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.invocation.InvocationOnMock;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -28,6 +30,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -108,19 +111,7 @@ class LocalFunctionUsageTest {
     @Test
     void aBlockedReadingIsLeftBehindAndNotRepeated() {
         provision(2);
-        doAnswer(call -> {
-            // A runtime that does not listen to interruptions either.
-            boolean waiting = true;
-            while (waiting) {
-                try {
-                    release.await();
-                    waiting = false;
-                } catch (InterruptedException _) {
-                    // Keeps waiting.
-                }
-            }
-            return used(call.getArgument(0));
-        }).when(adapter).usage("nanofaas-echo-r2");
+        doAnswer(this::usedOnceReleased).when(adapter).usage("nanofaas-echo-r2");
 
         FunctionUsage first = provider.usage("echo", SHORT);
         assertThat(first.status()).isEqualTo(Status.PARTIAL);
@@ -146,6 +137,34 @@ class LocalFunctionUsageTest {
 
         doReturn(used("nanofaas-echo-r1")).when(adapter).usage("nanofaas-echo-r1");
         await().untilAsserted(() -> assertThat(provider.usage("echo", LONG).status()).isEqualTo(Status.AVAILABLE));
+    }
+
+    /** With sixteen threads the last reading is still in the queue when it is given up. */
+    @Test
+    void aReadingThatNeverStartedCanBeRepeated() {
+        var containers = IntStream.rangeClosed(1, 17).mapToObj(index -> "nanofaas-echo-r" + index).toList();
+        doAnswer(this::usedOnceReleased).when(adapter).usage(anyString());
+        try (var reader = new ReplicaUsageReader(adapter)) {
+            assertThat(reader.read(containers, SHORT).status()).isEqualTo(Status.UNAVAILABLE);
+            verify(adapter, never()).usage("nanofaas-echo-r17");
+
+            release.countDown();
+            await().untilAsserted(() -> assertThat(reader.read(containers, LONG).status()).isEqualTo(Status.AVAILABLE));
+        }
+    }
+
+    /** A runtime that does not listen to interruptions either. */
+    private ReplicaUsage usedOnceReleased(InvocationOnMock call) {
+        boolean waiting = true;
+        while (waiting) {
+            try {
+                release.await();
+                waiting = false;
+            } catch (InterruptedException _) {
+                // Keeps waiting.
+            }
+        }
+        return used(call.getArgument(0));
     }
 
     private void provision(int replicas) {

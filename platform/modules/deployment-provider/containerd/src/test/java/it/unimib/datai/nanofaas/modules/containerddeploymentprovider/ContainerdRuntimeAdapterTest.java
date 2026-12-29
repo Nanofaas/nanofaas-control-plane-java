@@ -225,6 +225,20 @@ class ContainerdRuntimeAdapterTest {
     }
 
     @Test
+    void runContainerDownloadsAgainAnImageThatWasDeleted() {
+        when(containers.create(any())).thenThrow(new io.nanofaas.containerd.ImageNotFoundException("image not found"))
+                .thenReturn(mock(io.nanofaas.containerd.Container.class));
+        when(containers.networkAttachment("nanofaas-echo-092c79e8f8-r1")).thenReturn(
+                new NetworkAttachment(List.of("10.90.0.2/24"), List.of(), List.of(), List.of(), null));
+
+        adapter.runContainer(instance(List.of()));
+
+        verify(images).pull(instance(List.of()).image());
+        verify(containers, times(2)).create(any());
+        verify(containers).start("nanofaas-echo-092c79e8f8-r1");
+    }
+
+    @Test
     void pullDelegatesToContainerdImageService() {
         adapter.pullImage("localhost:5000/echo:v1");
         verify(images).pull("localhost:5000/echo:v1");

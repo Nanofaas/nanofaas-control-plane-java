@@ -22,15 +22,19 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 
 import static it.unimib.datai.nanofaas.modules.concurrencycontrol.ConcurrencySpecs.adaptiveControl;
 import static it.unimib.datai.nanofaas.modules.concurrencycontrol.ConcurrencySpecs.spec;
 import static it.unimib.datai.nanofaas.modules.concurrencycontrol.ConcurrencySpecs.staticControl;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -115,6 +119,34 @@ class ConcurrencyGovernorTest {
         governor(null).governLoop();
 
         assertThat(metricsSource.effectiveConcurrency).containsEntry("echo", 3);
+    }
+
+    @Test
+    void theNextCycleWaitsAWholeIntervalAfterASlowOne() {
+        long interval = 200;
+        var starts = new CopyOnWriteArrayList<Long>();
+        var ends = new CopyOnWriteArrayList<Long>();
+        when(registry.listRegistered()).thenAnswer(call -> {
+            starts.add(System.nanoTime());
+            if (starts.size() == 1) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(interval * 3));
+            }
+            ends.add(System.nanoTime());
+            return List.of();
+        });
+        ConcurrencyGovernor governor = governor(null, new ConcurrencyControlProperties(interval, 2, 64));
+
+        governor.start();
+        try {
+            await().until(() -> starts.size() >= 3);
+        } finally {
+            governor.stop();
+        }
+
+        for (int cycle = 1; cycle < 3; cycle++) {
+            assertThat(TimeUnit.NANOSECONDS.toMillis(starts.get(cycle) - ends.get(cycle - 1)))
+                    .as("readings too close to compare").isGreaterThanOrEqualTo(interval - 1);
+        }
     }
 
     @Test
@@ -336,6 +368,11 @@ class ConcurrencyGovernorTest {
 
     /** Its clock moves five seconds at every cycle, as the readings do. */
     private ConcurrencyGovernor governor(ManagedDeploymentCoordinator coordinatorOrNull) {
+        return governor(coordinatorOrNull, properties);
+    }
+
+    private ConcurrencyGovernor governor(ManagedDeploymentCoordinator coordinatorOrNull,
+                                         ConcurrencyControlProperties properties) {
         return new ConcurrencyGovernor(
                 registry,
                 readings,

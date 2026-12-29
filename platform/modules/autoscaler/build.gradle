@@ -25,6 +25,7 @@ dependencies {
     // DeploymentWakeUpGate uses the registry in the concurrent scale-down test.
     testImplementation project(':core-services')
     testImplementation project(':execution-runtime')
+    testImplementation project(':metrics')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'

@@ -34,6 +34,11 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
 
     private static final Logger log = LoggerFactory.getLogger(LocalManagedDeploymentProvider.class);
 
+    /** Unlike {@code equals}, for which a CPU of 1.0 is not one of 1. */
+    private static final Comparator<ResourceQuantity> BY_VALUE = Comparator
+            .comparing(ResourceQuantity::cpu, Comparator.nullsFirst(Comparator.<BigDecimal>naturalOrder()))
+            .thenComparing(ResourceQuantity::memoryMiB, Comparator.nullsFirst(Comparator.<Integer>naturalOrder()));
+
     /** What the partial outcome names when the proxy itself could not be released. */
     private static final String DEPLOYMENT_INSTANCE = "invocationTargetInstance";
 
@@ -568,7 +573,8 @@ public class LocalManagedDeploymentProvider implements ManagedDeploymentProvider
         ResourceQuantity limits = state.spec.resources().limits();
         List<ReplicaState> replicas = List.copyOf(state.replicas.values());
         int applied = (int) replicas.stream()
-                .filter(replica -> limits.equals(state.appliedLimits.get(replica.containerName()))).count();
+                .map(replica -> state.appliedLimits.get(replica.containerName()))
+                .filter(has -> has != null && BY_VALUE.compare(limits, has) == 0).count();
         return new ResourceStatus(limits, replicas.size(), applied);
     }
 

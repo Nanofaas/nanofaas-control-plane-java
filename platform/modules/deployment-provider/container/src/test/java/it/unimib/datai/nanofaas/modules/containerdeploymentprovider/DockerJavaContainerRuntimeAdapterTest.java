@@ -52,6 +52,30 @@ class DockerJavaContainerRuntimeAdapterTest {
         verify(client, never()).removeContainerCmd(anyString());
     }
 
+    @Test
+    void runContainerDownloadsAgainAnImageThatWasDeleted() throws Exception {
+        var client = mock(DockerClient.class);
+        var create = mock(CreateContainerCmd.class, RETURNS_SELF);
+        var pull = mock(com.github.dockerjava.api.command.PullImageCmd.class);
+        var pulled = mock(com.github.dockerjava.core.command.PullImageResultCallback.class);
+        var created = new CreateContainerResponse();
+        created.setId("id-1");
+        when(client.createContainerCmd("img:1")).thenReturn(create);
+        when(create.exec()).thenThrow(new NotFoundException("No such image: img:1")).thenReturn(created);
+        when(client.pullImageCmd("img:1")).thenReturn(pull);
+        when(pull.exec(org.mockito.ArgumentMatchers.any())).thenReturn(pulled);
+        when(client.startContainerCmd("id-1")).thenReturn(mock(StartContainerCmd.class));
+        var adapter = new DockerJavaContainerRuntimeAdapter(client, null, null, "127.0.0.1", () -> 18080);
+
+        var running = adapter.runContainer(
+                new ContainerInstanceSpec("nanofaas-echo-r1", "img:1", List.of(), Map.of(), null, Map.of()));
+
+        assertThat(running.baseUrl()).isEqualTo("http://127.0.0.1:18080");
+        verify(pulled).awaitCompletion();
+        verify(create, times(2)).exec();
+        verify(client).startContainerCmd("id-1");
+    }
+
     @Test void immutableLocalImageUsesExactInspectionWithoutRegistryPull() {
         var client=mock(DockerClient.class);
         var inspect=mock(com.github.dockerjava.api.command.InspectImageCmd.class);

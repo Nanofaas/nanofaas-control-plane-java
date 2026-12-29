@@ -135,7 +135,8 @@ public final class ConcurrencyGovernor implements SmartLifecycle {
                 t.setDaemon(true);
                 return t;
             });
-            executor.scheduleAtFixedRate(this::governLoop, interval, interval, TimeUnit.MILLISECONDS);
+            // Never sooner after a slow cycle: two readings close together say little about the load.
+            executor.scheduleWithFixedDelay(this::governLoop, interval, interval, TimeUnit.MILLISECONDS);
         }
     }
 

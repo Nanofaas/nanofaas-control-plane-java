@@ -263,6 +263,21 @@ class MetricHistoryTest {
         assertThat(ends("calls_total", "cpu")).isEmpty();
     }
 
+    /** Until its last value is there, the row to show is the one before, which starts a whole step earlier. */
+    @Test
+    void theLongestStepHasItsRowWhileTheNextIsAwaited() {
+        for (long tick = T; tick <= T + 245; tick++) {
+            if (tick >= T + 240) {
+                history.complete(Map.of(), Map.of(CPU, T + 240));
+            }
+            history.record(tick, Map.of(CPU, new Sample(tick, true)), Map.of("f", V1));
+            if (tick >= T + 120) {
+                assertThat(values(history.rows(List.of("cpu"), F, ofMinutes(10), ofMinutes(10))))
+                        .as("tick %d", tick - T).containsExactly(120.0);
+            }
+        }
+    }
+
     @Test
     void aValueKnownLaterAddsRowsAndChangesNone() {
         List<Row> seen = List.of();
@@ -303,9 +318,9 @@ class MetricHistoryTest {
     void aValueForATickNoLongerKeptIsIgnored() {
         history.complete(Map.of(), Map.of(CPU, T));
         calls(T, 0);
-        calls(T + 240, 1);
+        calls(T + 246, 1);
         history.complete(Map.of(T, Map.of(CPU, new Sample(9, false))), Map.of());
-        calls(T + 243, 2);
+        calls(T + 249, 2);
         assertThat(values(history.rows(List.of("calls_total", "cpu"), F, ofMinutes(10), ofSeconds(15))))
                 .doesNotContain(9.0);
         assertThat(history.rows(List.of("calls_total", "cpu"), F, ofMinutes(10), ofSeconds(15)))

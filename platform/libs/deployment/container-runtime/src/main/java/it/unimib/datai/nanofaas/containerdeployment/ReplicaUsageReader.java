@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -41,13 +42,16 @@ final class ReplicaUsageReader implements AutoCloseable {
         var pending = new ArrayList<Future<ReplicaUsage>>();
         for (String container : containers) {
             if (reading.add(container)) {
-                pending.add(executor.submit(() -> {
+                var usage = new FutureTask<>(() -> adapter.usage(container));
+                pending.add(usage);
+                executor.execute(() -> {
                     try {
-                        return adapter.usage(container);
+                        usage.run();
                     } finally {
+                        // Out here because a reading cancelled in the queue does not run at all.
                         reading.remove(container);
                     }
-                }));
+                });
             } else {
                 reason = "the previous reading of container " + container + " has not ended";
             }

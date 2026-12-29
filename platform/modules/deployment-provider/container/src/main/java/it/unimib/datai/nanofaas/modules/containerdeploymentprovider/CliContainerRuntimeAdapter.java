@@ -31,6 +31,9 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
 
     private record PodmanContainer(String id, Path cgroup) { }
 
+    /** The address, and TLS after it when the command uses it: then a plain connection gets no answer. */
+    private static final String DOCKER_ADDRESS =
+            "{{.Endpoints.docker.Host}}{{if or .TLSMaterial .Endpoints.docker.SkipTLSVerify}} TLS{{end}}";
     private static final Pattern MEMORY_USAGE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*([kKMGT]?i?B)");
 
     private final String runtimeAdapter;
@@ -264,11 +267,11 @@ final class CliContainerRuntimeAdapter implements ContainerRuntimeAdapter, AutoC
         if (askAgain && (askedAt == null || System.nanoTime() - askedAt >= askAgainAfter.toNanos())) {
             askedAt = System.nanoTime();
             ExecutionResult context = executor.run(List.of(
-                    runtimeAdapter, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"));
+                    runtimeAdapter, "context", "inspect", "--format", DOCKER_ADDRESS));
             String address = context.output() == null ? "" : context.output().strip().lines()
                     .reduce("", (_, line) -> line.strip());
-            askAgain = !context.isSuccess() || !address.matches("unix:///.+|tcp://.+");
-            withoutDocker = askAgain ? "the usage of containers needs the API of Docker, and '"
+            askAgain = !context.isSuccess() || !address.matches("unix:///\\S+|tcp://\\S+");
+            withoutDocker = askAgain ? "the usage of containers needs the API of Docker without TLS, and '"
                     + runtimeAdapter + " context inspect' answered: " + context.output() : null;
             dockerElsewhere = askAgain && address.contains("://");
             if (!askAgain && (docker == null || !address.equals(dockerAddress))) {

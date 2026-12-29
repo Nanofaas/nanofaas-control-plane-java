@@ -57,9 +57,14 @@ class MetricReadingsTest {
         var read = readings.read(names);
 
         assertThat(read.keySet()).containsExactlyInAnyOrderElementsOf(scraped.keySet());
-        var ofTheFunction = scraped.keySet().stream()
-                .filter(series -> "echo".equals(series.labels().get("function"))).toList();
-        assertThat(ofTheFunction).isNotEmpty()
+        // What changes by itself, like the memory in use, is not the same in two scrapes.
+        Map<Series, Double> after = scrape();
+        var still = scraped.keySet().stream()
+                .filter(series -> !series.name().matches("(jvm|process|system)_.*"))
+                .filter(series -> scraped.get(series).equals(after.get(series))).toList();
+        assertThat(still)
+                .anyMatch(series -> "echo".equals(series.labels().get("function")))
+                .anyMatch(series -> !series.labels().containsKey("function") && scraped.get(series) > 0)
                 .allSatisfy(series -> assertThat(read.get(series).value()).isEqualTo(scraped.get(series)));
     }
 

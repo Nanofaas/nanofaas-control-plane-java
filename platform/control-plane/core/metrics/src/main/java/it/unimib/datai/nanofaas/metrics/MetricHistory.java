@@ -36,8 +36,11 @@ public final class MetricHistory {
     private static final String FUNCTION = "function";
     private static final int MAX_SERIES = 5000;
     private static final int KEPT_TICKS = ticks(KEPT);
-    /** Rows start on multiples of their step, so the oldest one can begin a whole step earlier. */
-    private static final int SLOTS = 2 * KEPT_TICKS;
+    /**
+     * Rows start on multiples of their step, so the oldest one can begin a whole step earlier, and
+     * they end before a tick that is still awaited.
+     */
+    private static final int SLOTS = 2 * KEPT_TICKS + ticks(UsageTimeline.WAIT);
 
     /**
      * What makes two readings of the same function comparable.
