@@ -309,6 +309,17 @@ class LocalResourceControlTest {
         verify(adapter, never()).memoryUsageBytes(anyString());
     }
 
+    /** Setting the limits rewrites the CPU as 1; any later update brings back the declared 1.0. */
+    @Test
+    void theSameLimitWrittenInAnotherWayIsStillApplied() {
+        provider.provision(spec(1, resources("0.25", "1.0")));
+        provider.setResources("echo", new ResourceQuantity(new BigDecimal("1.0"), 512));
+
+        provider.updateSpec(spec(1, resources("0.25", "1.0", 512)));
+
+        assertThat(provider.getResourceStatus("echo").appliedReplicas()).isEqualTo(1);
+    }
+
     @Test
     void aFunctionWithoutAMemoryLimitChangesItsCpuAlone() {
         provider.provision(spec(1, new ResourceSpec(null, new ResourceQuantity(BigDecimal.ONE, null))));
