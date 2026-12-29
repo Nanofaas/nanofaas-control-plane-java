@@ -4,6 +4,7 @@ import io.nanofaas.containerd.Container;
 import io.nanofaas.containerd.ContainerSpec;
 import io.nanofaas.containerd.ContainerState;
 import io.nanofaas.containerd.ContainerUsage;
+import io.nanofaas.containerd.ImageNotFoundException;
 import io.nanofaas.containerd.NetworkAttachment;
 import io.nanofaas.containerd.RemoveOptions;
 import io.nanofaas.containerd.ResourceUpdate;
@@ -96,7 +97,7 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
         ContainerSpec containerSpec = containerSpec(instance);
         boolean created = false;
         try {
-            containers.create(containerSpec);
+            create(containerSpec);
             created = true;
             containers.start(instance.containerName());
             String baseUrl = baseUrl(containers.networkAttachment(instance.containerName()));
@@ -107,6 +108,16 @@ public final class ContainerdRuntimeAdapter implements ContainerRuntimeAdapter {
         } catch (RuntimeException failure) {
             if (created) removeAfterFailure(instance.containerName(), failure);
             throw failure;
+        }
+    }
+
+    /** An image that somebody deleted since the registration is downloaded again. */
+    private void create(ContainerSpec spec) {
+        try {
+            containers.create(spec);
+        } catch (ImageNotFoundException _) {
+            pullImage(spec.image());
+            containers.create(spec);
         }
     }
 
