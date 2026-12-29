@@ -22,7 +22,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 
 /** The usage of a container, over a socket, from both ways of driving Docker. */
 class DockerStatsTest {
-    private static final String CONTEXT_FORMAT = "{{.Endpoints.docker.Host}}";
+    /** Tried with Docker 29: it adds TLS for a context with certificates or that skips their verification. */
+    private static final String CONTEXT_FORMAT =
+            "{{.Endpoints.docker.Host}}{{if or .TLSMaterial .Endpoints.docker.SkipTLSVerify}} TLS{{end}}";
 
     private final List<String> requests = new ArrayList<>();
     private final List<List<String>> commands = new ArrayList<>();
@@ -119,7 +121,7 @@ class DockerStatsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ssh://me@far", "npipe:////./pipe/docker_engine", "", "unix://"})
+    @ValueSource(strings = {"ssh://me@far", "npipe:////./pipe/docker_engine", "", "unix://", "tcp://far:2376 TLS"})
     void anAddressItCannotReadIsNotSupported(String address) {
         context = address;
         var docker = cli("docker");

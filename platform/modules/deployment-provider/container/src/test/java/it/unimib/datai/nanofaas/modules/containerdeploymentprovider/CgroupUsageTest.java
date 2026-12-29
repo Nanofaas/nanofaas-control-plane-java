@@ -22,7 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Podman 4.9 on cgroup v2: {@code context inspect} prints nothing, and exits with 0. */
 class CgroupUsageTest {
     private static final List<String> CONTEXT =
-            List.of("podman", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}");
+            List.of("podman", "context", "inspect", "--format",
+                    "{{.Endpoints.docker.Host}}{{if or .TLSMaterial .Endpoints.docker.SkipTLSVerify}} TLS{{end}}");
 
     @TempDir
     private Path cgroups;

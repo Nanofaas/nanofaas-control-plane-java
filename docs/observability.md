@@ -179,7 +179,7 @@ Every provider reports them, each in its own way:
 
 | Provider | Where the numbers come from | What it needs |
 | --- | --- | --- |
-| `container-deployment-provider`, Docker | The Docker API, with the command line adapter too | With that adapter, a context whose address is a `unix://` or `tcp://` one |
+| `container-deployment-provider`, Docker | The Docker API, with the command line adapter too | With that adapter, a context whose address is a `unix://` or `tcp://` one, without TLS |
 | `container-deployment-provider`, Podman | The cgroup of each container | The control plane on the same machine, not inside a container, and cgroup version 2. Without root also systemd, or the containers have no cgroup of their own |
 | `containerd-deployment-provider` | containerd | cgroup version 2 |
 | `k8s-deployment-provider` | The kubelet of each node, port 10250 | [A permission for the whole cluster](k8s.md#reading-the-cpu-and-memory-of-functions) |
