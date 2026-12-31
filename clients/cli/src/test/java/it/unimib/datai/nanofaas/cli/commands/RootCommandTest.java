@@ -99,7 +99,7 @@ class RootCommandTest {
         int exit = cli.execute("--version");
 
         assertThat(exit).isZero();
-        assertThat(out.toString()).contains("nanofaas 0.24.0");
+        assertThat(out.toString()).contains("nanofaas 0.25.0");
     }
 
     @Test
