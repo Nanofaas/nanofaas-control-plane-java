@@ -12,10 +12,9 @@ public final class ManagedDeploymentExtension {
         fn.addSubcommand(new FnReplicasCommand());
         fn.addSubcommand(new FnResourcesCommand());
         RootCommand command = root.getCommand();
-        command.functionApplier().onManagedReplace((client, name) -> {
-            var deployment = new ManagedDeploymentClient(client);
-            int replicas = deployment.getReplicas(name).desiredReplicas();
-            return () -> deployment.setReplicas(name, replicas);
+        command.onManagedReplace((client, name) -> {
+            int replicas = ManagedDeploymentClient.getReplicas(client, name).desiredReplicas();
+            return () -> ManagedDeploymentClient.setReplicas(client, name, replicas);
         });
     }
 }

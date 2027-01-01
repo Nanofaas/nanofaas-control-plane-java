@@ -10,15 +10,10 @@ import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 import java.util.function.BiFunction;
 
 public final class FunctionApplier {
-    private BiFunction<ControlPlaneClient, String, Runnable> snapshot = (client, name) -> {
-        throw new IllegalStateException("Replacing a managed function requires a deployment provider in the CLI recipe");
-    };
+    private FunctionApplier() {}
 
-    void onManagedReplace(BiFunction<ControlPlaneClient, String, Runnable> snapshot) {
-        this.snapshot = snapshot;
-    }
-
-    public void apply(ControlPlaneClient client, FunctionSpec desired, boolean replace) {
+    public static void apply(ControlPlaneClient client, FunctionSpec desired, boolean replace,
+                             BiFunction<ControlPlaneClient, String, Runnable> snapshot) {
         try {
             client.registerFunction(desired);
             return;
@@ -40,7 +35,10 @@ public final class FunctionApplier {
                 throw new IllegalArgumentException(
                         "Immutable function fields differ; rerun with --replace (replacement is not atomic)");
             }
-            replaceDestructively(client, desired, existing);
+            Runnable restore = existing.deploymentBackend() == null || existing.deploymentBackend().isBlank()
+                    ? null
+                    : snapshot.apply(client, existing.name());
+            replaceDestructively(client, desired, existing, restore);
             return;
         }
         if (!patch.isEmpty()) {
@@ -48,10 +46,8 @@ public final class FunctionApplier {
         }
     }
 
-    private void replaceDestructively(ControlPlaneClient client, FunctionSpec desired, FunctionDetails previous) {
-        Runnable restore = previous.deploymentBackend() == null || previous.deploymentBackend().isBlank()
-                ? null
-                : snapshot.apply(client, previous.name());
+    private static void replaceDestructively(ControlPlaneClient client, FunctionSpec desired,
+                                             FunctionDetails previous, Runnable restore) {
         client.deleteFunction(desired.name());
         try {
             client.registerFunction(desired);

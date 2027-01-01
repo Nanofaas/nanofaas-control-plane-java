@@ -25,6 +25,6 @@ public class FnApplyCommand implements Runnable {
     @Override
     public void run() {
         FunctionSpec desired = YamlIO.read(file, FunctionSpec.class);
-        parent.root.functionApplier().apply(parent.root.controlPlaneClient(), desired, replace);
+        parent.root.applyFunction(desired, replace);
     }
 }

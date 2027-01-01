@@ -34,10 +34,10 @@ public class FnResourcesSetCommand implements Runnable {
 
     @Override
     public void run() {
-        var client = new ManagedDeploymentClient(parent.parent.root.controlPlaneClient());
+        var client = parent.parent.root.controlPlaneClient();
         if (!client.capabilities().resources()) {
             throw new IllegalStateException("resource control is not supported by this control-plane build");
         }
-        System.out.println(new HttpJson().toJson(client.setResources(name, limits.cpu, limits.memoryMiB)));
+        System.out.println(new HttpJson().toJson(ManagedDeploymentClient.setResources(client, name, limits.cpu, limits.memoryMiB)));
     }
 }

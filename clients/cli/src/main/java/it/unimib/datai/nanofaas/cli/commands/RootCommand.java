@@ -13,7 +13,10 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ScopeType;
 
+import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+
 import java.nio.file.Path;
+import java.util.function.BiFunction;
 
 @Command(
         name = "nanofaas",
@@ -44,10 +47,16 @@ public class RootCommand {
     private ConfigStore store;
     private ResolvedContext resolved;
     private ControlPlaneClient client;
-    private final FunctionApplier functionApplier = new FunctionApplier();
+    private BiFunction<ControlPlaneClient, String, Runnable> snapshot = (http, name) -> {
+        throw new IllegalStateException("Replacing a managed function requires a deployment provider in the CLI recipe");
+    };
 
-    public FunctionApplier functionApplier() {
-        return functionApplier;
+    public void onManagedReplace(BiFunction<ControlPlaneClient, String, Runnable> snapshot) {
+        this.snapshot = snapshot;
+    }
+
+    public void applyFunction(FunctionSpec spec, boolean replace) {
+        FunctionApplier.apply(controlPlaneClient(), spec, replace, snapshot);
     }
 
     public ConfigStore configStore() {

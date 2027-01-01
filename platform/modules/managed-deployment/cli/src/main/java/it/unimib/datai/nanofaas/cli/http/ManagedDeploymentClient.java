@@ -7,36 +7,28 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class ManagedDeploymentClient {
-    private final ControlPlaneClient client;
+    private ManagedDeploymentClient() {}
 
-    public ManagedDeploymentClient(ControlPlaneClient client) {
-        this.client = client;
-    }
-
-    public ControlPlaneCapabilities capabilities() {
-        return client.capabilities();
-    }
-
-    public ReplicaStatus getReplicas(String name) {
+    public static ReplicaStatus getReplicas(ControlPlaneClient client, String name) {
         return client.exchange("GET", path(name, "replicas"), null, Map.of(), 200, ReplicaStatus.class);
     }
 
-    public JsonNode setReplicas(String name, int replicas) {
-        return put(name, "replicas", Map.of("replicas", replicas));
+    public static JsonNode setReplicas(ControlPlaneClient client, String name, int replicas) {
+        return put(client, name, "replicas", Map.of("replicas", replicas));
     }
 
-    public JsonNode getResources(String name) {
+    public static JsonNode getResources(ControlPlaneClient client, String name) {
         return client.getJson(path(name, "resources"));
     }
 
-    public JsonNode setResources(String name, BigDecimal cpu, Integer memoryMiB) {
+    public static JsonNode setResources(ControlPlaneClient client, String name, BigDecimal cpu, Integer memoryMiB) {
         var limits = new LinkedHashMap<String, Object>();
         if (cpu != null) limits.put("cpu", cpu);
         if (memoryMiB != null) limits.put("memoryMiB", memoryMiB);
-        return put(name, "resources", Map.of("limits", limits));
+        return put(client, name, "resources", Map.of("limits", limits));
     }
 
-    private JsonNode put(String name, String resource, Object body) {
+    private static JsonNode put(ControlPlaneClient client, String name, String resource, Object body) {
         return client.exchange("PUT", path(name, resource), body, Map.of(), 200, JsonNode.class);
     }
 

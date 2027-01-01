@@ -24,11 +24,11 @@ public class FnReplicasSetCommand implements Runnable {
         if (replicas < 0) {
             throw new IllegalArgumentException("Replica count must not be negative");
         }
-        var client = new ManagedDeploymentClient(parent.parent.root.controlPlaneClient());
+        var client = parent.parent.root.controlPlaneClient();
         if (!client.capabilities().replicas()) {
             throw new IllegalStateException(
                     "Replica management is not supported by this control-plane build");
         }
-        System.out.println(new HttpJson().toJson(client.setReplicas(name, replicas)));
+        System.out.println(new HttpJson().toJson(ManagedDeploymentClient.setReplicas(client, name, replicas)));
     }
 }

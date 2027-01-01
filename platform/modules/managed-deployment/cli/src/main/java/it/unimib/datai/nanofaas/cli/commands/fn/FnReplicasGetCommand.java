@@ -18,11 +18,11 @@ public class FnReplicasGetCommand implements Runnable {
 
     @Override
     public void run() {
-        var client = new ManagedDeploymentClient(parent.parent.root.controlPlaneClient());
+        var client = parent.parent.root.controlPlaneClient();
         if (!client.capabilities().replicas()) {
             throw new IllegalStateException(
                     "Replica management is not supported by this control-plane build");
         }
-        System.out.println(new HttpJson().toJson(client.getReplicas(name)));
+        System.out.println(new HttpJson().toJson(ManagedDeploymentClient.getReplicas(client, name)));
     }
 }

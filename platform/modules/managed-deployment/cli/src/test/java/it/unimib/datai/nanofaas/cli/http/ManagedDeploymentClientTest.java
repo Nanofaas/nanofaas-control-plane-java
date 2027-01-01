@@ -32,9 +32,9 @@ class ManagedDeploymentClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"name\":\"echo\",\"desiredReplicas\":3,\"readyReplicas\":2}"));
 
-        var client = new ManagedDeploymentClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        ReplicaStatus status = client.getReplicas("echo");
+        ReplicaStatus status = ManagedDeploymentClient.getReplicas(client, "echo");
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("GET");
@@ -51,9 +51,9 @@ class ManagedDeploymentClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"function\":\"echo\",\"replicas\":3}"));
 
-        var client = new ManagedDeploymentClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        client.setReplicas("echo", 3);
+        ManagedDeploymentClient.setReplicas(client, "echo", 3);
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("PUT");
@@ -69,9 +69,9 @@ class ManagedDeploymentClientTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"function\":\"echo\",\"replicas\":0}"));
 
-        var client = new ManagedDeploymentClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        client.setReplicas("echo", 0);
+        ManagedDeploymentClient.setReplicas(client, "echo", 0);
         RecordedRequest req = server.takeRequest();
 
         assertThat(req.getMethod()).isEqualTo("PUT");
@@ -81,9 +81,9 @@ class ManagedDeploymentClientTest {
     @Test
     void getReplicasPreserves400() {
         server.enqueue(new MockResponse().setResponseCode(400).setBody("unmanaged"));
-        var client = new ManagedDeploymentClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        assertThatThrownBy(() -> client.getReplicas("echo"))
+        assertThatThrownBy(() -> ManagedDeploymentClient.getReplicas(client, "echo"))
                 .isInstanceOf(ControlPlaneHttpException.class)
                 .satisfies(ex -> assertThat(((ControlPlaneHttpException) ex).getStatus()).isEqualTo(400));
     }
@@ -91,9 +91,9 @@ class ManagedDeploymentClientTest {
     @Test
     void setReplicasPreserves503() {
         server.enqueue(new MockResponse().setResponseCode(503).setBody("backend down"));
-        var client = new ManagedDeploymentClient(new ControlPlaneClient(server.url("/").toString()));
+        var client = new ControlPlaneClient(server.url("/").toString());
 
-        assertThatThrownBy(() -> client.setReplicas("echo", 2))
+        assertThatThrownBy(() -> ManagedDeploymentClient.setReplicas(client, "echo", 2))
                 .isInstanceOf(ControlPlaneHttpException.class)
                 .satisfies(ex -> assertThat(((ControlPlaneHttpException) ex).getStatus()).isEqualTo(503));
     }
