@@ -141,7 +141,7 @@ from the pinned functions catalog.
 `recipes/one-shot-local-jvm.yaml`. It writes a JVM ZIP and `distribution.json` to
 `build/recipe-cli/<name>/`. Only the CLI and its client dependencies are built.
 Recipe builds run CLI tests without a Docker daemon. Run
-`./gradlew :nanofaas-cli:test` without `-Precipe` to include the deployment
+`./gradlew -Precipe=recipes/cli-core.yaml -PcliDockerTests :nanofaas-cli:test` to include the deployment
 integration tests that build and inspect real Docker images.
 
 For full assembly, opt in with this top-level v3 field.

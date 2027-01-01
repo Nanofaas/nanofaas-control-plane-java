@@ -14,9 +14,7 @@ import picocli.CommandLine.Command;
                 FnDeleteCommand.class,
                 FnApplyCommand.class,
                 FnUpdateCommand.class,
-                FnTestCommand.class,
-                FnReplicasCommand.class,
-                FnResourcesCommand.class
+                FnTestCommand.class
         }
 )
 public class FnCommand {

@@ -64,8 +64,8 @@ gradle.projectsEvaluated {
         ':protocol': [], ':forecasting-math': [],
         ':container-runtime': [':protocol', ':deployment-provider-api'],
         ':execution-runtime': [':execution-runtime-api', ':core-api'],
-        ':nanofaas-cli': [':protocol']
     ]
+    if (findProject(':nanofaas-cli')) allowed[':nanofaas-cli'] = [':protocol']
     allowed.each { owner, permitted ->
         def unexpected = edges[owner] - permitted
         if (!unexpected.empty) failures << "${owner} declares forbidden dependencies ${unexpected}"

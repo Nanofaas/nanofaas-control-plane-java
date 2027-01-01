@@ -40,7 +40,8 @@ fi
 sdk use java "$GRAALVM_VERSION"
 set -u
 
-./gradlew :control-plane:nativeCompile :nanofaas-cli:nativeCompile -PcontrolPlaneModules="$(sed -n 's/^nativeControlPlaneModules=//p' gradle.properties)"
+cli_recipe=(-PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml)
+./gradlew "${cli_recipe[@]}" :control-plane:nativeCompile :nanofaas-cli:nativeCompile
 
 RUN_SMOKE=${RUN_SMOKE:-1}
 if [ "$RUN_SMOKE" = "1" ]; then
@@ -103,7 +104,7 @@ if [ "$RUN_SMOKE" = "1" ]; then
 
   wait_for_http_ok "http://localhost:${MGMT_PORT}/actuator/health"
 
-  ./gradlew :nanofaas-cli:nativeSmoke
+  ./gradlew "${cli_recipe[@]}" :nanofaas-cli:nativeSmoke
 
   echo "Native smoke checks OK"
 fi

@@ -48,7 +48,12 @@ include('metrics-api'); project(':metrics-api').projectDir = file('platform/cont
 include('metrics'); project(':metrics').projectDir = file('platform/control-plane/core/metrics')
 include('core-services'); project(':core-services').projectDir = file('platform/control-plane/core/core-services')
 include('control-plane');     project(':control-plane').projectDir = file('platform/control-plane/app')
-include('nanofaas-cli');      project(':nanofaas-cli').projectDir = file('clients/cli')
+if (providers.gradleProperty('recipe').isPresent()) {
+    include('nanofaas-cli')
+    project(':nanofaas-cli').projectDir = file('clients/cli')
+} else if (gradle.startParameter.taskNames.any { it.tokenize(':').contains('nanofaas-cli') }) {
+    throw new GradleException('The CLI requires -PnanofaasRole=java -Precipe=recipes/<recipe>.yaml')
+}
 
 include('deployment-provider-api'); project(':deployment-provider-api').projectDir = file('platform/libs/container-runtime/api')
 

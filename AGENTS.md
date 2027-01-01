@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 
 - `platform/libs/protocol/` contains shared DTOs and runtime interfaces (e.g., handler contracts used by both services).
-- `platform/control-plane/app/` composes the mandatory `core-services`, `execution-runtime`, `metrics` and `http` modules under `platform/control-plane/core/`. Only `http` declares routes and configures OpenAPI. See `docs/architecture/component-model.md`.
+- `platform/control-plane/app/` composes the mandatory `core-services`, `execution-runtime`, `metrics` and `http` modules under `platform/control-plane/core/`. `http` composes routes and OpenAPI, including bindings from `platform/modules/managed-deployment` when a provider is selected. See `docs/architecture/component-model.md`.
 - `platform/modules/` contains the selectable implementations, APIs, CLI extensions and tests. The queue engine and its API live in `platform/libs/scheduler/`.
 - The SDKs, watchdog and generator live in `Nanofaas/nanofaas-sdks`. Functions and warm-echo live in `Nanofaas/nanofaas-functions`.
 - `docs/` holds architecture and operational documentation; the API spec is composed at build time from `platform/control-plane/core/http/api/openapi/core.yaml` plus per-module `platform/modules/<id>/openapi.yaml` fragments into a generated `/openapi.yaml` packaged into each artifact (see `docs/control-plane.md`).

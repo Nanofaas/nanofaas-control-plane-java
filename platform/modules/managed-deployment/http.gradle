@@ -1,0 +1,13 @@
+// A shared contribution is compiled into the selected server, including Spring AOT.
+def owner = rootProject.file('platform/modules/managed-deployment')
+sourceSets.main.java.srcDirs(new File(owner, 'api/src/main/java'), new File(owner, 'src/main/java'))
+sourceSets.test.java.srcDirs(new File(owner, 'api/src/test/java'), new File(owner, 'tests/java'))
+tasks.named('composeControlPlaneOpenApi') {
+    def fragment = new File(owner, 'openapi.yaml')
+    fragments.from(fragment)
+    discoveredOwners.put(fragment, 'deployment-provider')
+    moduleIds.add('deployment-provider')
+}
+tasks.withType(Test).configureEach {
+    systemProperty 'nanofaas.withManagedProvider', true
+}

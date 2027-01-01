@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.cli.commands.fn;
 
-import it.unimib.datai.nanofaas.cli.commands.RootCommand;
+import it.unimib.datai.nanofaas.cli.NanofaasCli;
 import it.unimib.datai.nanofaas.cli.testsupport.CliTestSupport;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -41,7 +41,7 @@ class FnResourcesCommandTest {
         enqueue("application/yaml", WITH_RESOURCES);
         enqueue("application/json", "{\"function\":\"echo\",\"limits\":{\"cpu\":1.5,\"memoryMiB\":512},\"replicas\":3,\"appliedReplicas\":2}");
 
-        var result = CliTestSupport.executeAndCaptureStdout(new CommandLine(new RootCommand()),
+        var result = CliTestSupport.executeAndCaptureStdout(NanofaasCli.commandLine(),
                 "--endpoint", server.url("/").toString(), "fn", "resources", "get", "echo");
 
         assertThat(result.exitCode()).isZero();
@@ -56,7 +56,7 @@ class FnResourcesCommandTest {
         enqueue("application/yaml", WITH_RESOURCES);
         enqueue("application/json", "{\"function\":\"echo\",\"limits\":{\"cpu\":1.5,\"memoryMiB\":512}}");
 
-        var result = CliTestSupport.executeAndCaptureStdout(new CommandLine(new RootCommand()),
+        var result = CliTestSupport.executeAndCaptureStdout(NanofaasCli.commandLine(),
                 "--endpoint", server.url("/").toString(), "fn", "resources", "set", "echo", "--cpu", "1.5", "--memory", "512");
 
         assertThat(result.exitCode()).isZero();
@@ -71,7 +71,7 @@ class FnResourcesCommandTest {
     void aBuildWithoutResourceControlIsReportedWithoutCallingIt() {
         enqueue("application/yaml", "openapi: 3.0.0\npaths: {}\n");
         var err = new ByteArrayOutputStream();
-        var cli = new CommandLine(new RootCommand()).setErr(new PrintWriter(err, true));
+        var cli = NanofaasCli.commandLine().setErr(new PrintWriter(err, true));
 
         int exit = cli.execute("--endpoint", server.url("/").toString(), "fn", "resources", "set", "echo", "--cpu", "1.5", "--memory", "512");
 
@@ -87,7 +87,7 @@ class FnResourcesCommandTest {
             enqueue("application/yaml", WITH_RESOURCES);
             enqueue("application/json", "{\"function\":\"echo\",\"limits\":{\"cpu\":1.5,\"memoryMiB\":512}}");
 
-            var result = CliTestSupport.executeAndCaptureStdout(new CommandLine(new RootCommand()),
+            var result = CliTestSupport.executeAndCaptureStdout(NanofaasCli.commandLine(),
                     "--endpoint", server.url("/").toString(), "fn", "resources", "set", "echo", option[0], option[1]);
 
             assertThat(result.exitCode()).isZero();
@@ -99,7 +99,7 @@ class FnResourcesCommandTest {
     @Test
     void setWithoutALimitIsAUsageError() {
         var err = new ByteArrayOutputStream();
-        var cli = new CommandLine(new RootCommand()).setErr(new PrintWriter(err, true));
+        var cli = NanofaasCli.commandLine().setErr(new PrintWriter(err, true));
 
         int exit = cli.execute("--endpoint", server.url("/").toString(), "fn", "resources", "set", "echo");
 

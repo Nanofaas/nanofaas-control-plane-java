@@ -7,21 +7,8 @@ def selectedOptionalControlPlaneModuleNames = gradle.ext.nanofaasSelectedControl
 sourceSets.main.java.srcDir('../core/http/src/main/java')
 sourceSets.test.java.srcDir('../core/http/tests/java')
 
-// The same selection owns both the HTTP handlers and their advertised capability.
-// External selection keys append --<source identity> to the descriptor ID.
-ext.withManagedProvider = selectedOptionalControlPlaneModuleNames.any {
-    it.split('--', 2)[0].endsWith('-deployment-provider')
-}
-if (withManagedProvider) {
-    sourceSets.main.java.srcDir('../core/http/src/managed/java')
-    sourceSets.test.java.srcDir('../core/http/tests/managed/java')
-    sourceSets.test.java.srcDir('../core/core-services/tests/managed/java')
-    tasks.named('composeControlPlaneOpenApi') {
-        def managed = rootProject.file('platform/control-plane/core/http/api/openapi/managed-deployment-provider.yaml')
-        fragments.from(managed)
-        discoveredOwners.put(managed, 'deployment-provider')
-        moduleIds.add('deployment-provider')
-    }
+rootProject.ext.sharedModules.each { owner ->
+    apply from: new File(owner, 'http.gradle')
 }
 
 if ('offload' in selectedOptionalControlPlaneModuleNames && !rootProject.ext.withOneShot) {

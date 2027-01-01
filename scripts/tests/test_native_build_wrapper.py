@@ -19,10 +19,12 @@ def test_native_builds_leave_out_only_the_experimental_wasm_module() -> None:
     # `all` without forecasting-wasm: the two local providers conflict with the default Kubernetes one.
     local_providers = {"container-deployment-provider", "containerd-deployment-provider"}
     assert set(native.split(",")) == modules - local_providers - {"forecasting-wasm"}
-    for caller in ("scripts/native-build.sh", "scripts/native-java-image.sh"):
-        text = (REPO_ROOT / caller).read_text(encoding="utf-8")
-        assert "nativeControlPlaneModules" in text and "ontrolPlaneModules=all" not in text
-        assert "CONTROL_PLANE_MODULES:-all" not in text
+    recipe = (REPO_ROOT / "recipes/cli-k8s.yaml").read_text(encoding="utf-8")
+    assert f"modules: [{native.replace(',', ', ')}]" in recipe
+    assert "-Precipe=recipes/cli-k8s.yaml" in SCRIPT.read_text(encoding="utf-8")
+    text = (REPO_ROOT / "scripts/native-java-image.sh").read_text(encoding="utf-8")
+    assert "nativeControlPlaneModules" in text and "ontrolPlaneModules=all" not in text
+    assert "CONTROL_PLANE_MODULES:-all" not in text
 
 
 def test_native_build_uses_control_plane_wrapper() -> None:
@@ -85,4 +87,5 @@ def test_native_task_selection(tmp_path):
     args = subprocess.check_output(command, env=env, text=True).splitlines()
     assert [arg for arg in args if arg.startswith(":")] == [
         ":control-plane:nativeCompile", ":nanofaas-cli:nativeCompile"]
+    assert "-Precipe=recipes/cli-k8s.yaml" in args
     assert "-PnanofaasLegacyCatalog=true" not in args

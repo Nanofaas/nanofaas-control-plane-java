@@ -69,7 +69,7 @@ The default CLI loads three optional contributions even with all server modules 
 The graph review associated 20 flows with the change set, chiefly CLI configuration lookup and HTTP serialization. The high-impact offload constructor kept its signatures and wire fields. Check this path and the three configuration subcommands when reviewing the change.
 
 ```sh
-./gradlew -PcontrolPlaneModules=all test :verifyModuleContracts :namingStyle :nanofaas-cli:verifyCliCommands
+./gradlew -PcontrolPlaneModules=all test :verifyModuleContracts :namingStyle
 ./gradlew -PcontrolPlaneModules=all spotbugsMain :deadCode -PdeadCodeStrict=true
 for recipe in cli-core cli-admin cli-offload; do
     ./gradlew -Precipe="recipes/$recipe.yaml" :nanofaas-cli:test :nanofaas-cli:verifyCliCommands

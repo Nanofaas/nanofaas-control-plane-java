@@ -7,10 +7,13 @@ import it.unimib.datai.nanofaas.cli.http.FunctionDetails;
 import it.unimib.datai.nanofaas.cli.http.FunctionPatch;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 
+import java.util.function.BiFunction;
+
 public final class FunctionApplier {
     private FunctionApplier() {}
 
-    public static void apply(ControlPlaneClient client, FunctionSpec desired, boolean replace) {
+    public static void apply(ControlPlaneClient client, FunctionSpec desired, boolean replace,
+                             BiFunction<ControlPlaneClient, String, Runnable> snapshot) {
         try {
             client.registerFunction(desired);
             return;
@@ -32,7 +35,10 @@ public final class FunctionApplier {
                 throw new IllegalArgumentException(
                         "Immutable function fields differ; rerun with --replace (replacement is not atomic)");
             }
-            replaceDestructively(client, desired, existing);
+            Runnable restore = existing.deploymentBackend() == null || existing.deploymentBackend().isBlank()
+                    ? null
+                    : snapshot.apply(client, existing.name());
+            replaceDestructively(client, desired, existing, restore);
             return;
         }
         if (!patch.isEmpty()) {
@@ -40,10 +46,8 @@ public final class FunctionApplier {
         }
     }
 
-    private static void replaceDestructively(ControlPlaneClient client, FunctionSpec desired, FunctionDetails previous) {
-        Integer previousReplicas = previous.deploymentBackend() == null || previous.deploymentBackend().isBlank()
-                ? null
-                : client.getReplicas(previous.name()).desiredReplicas();
+    private static void replaceDestructively(ControlPlaneClient client, FunctionSpec desired,
+                                             FunctionDetails previous, Runnable restore) {
         client.deleteFunction(desired.name());
         try {
             client.registerFunction(desired);
@@ -51,8 +55,8 @@ public final class FunctionApplier {
             RuntimeException mapped = mapError(failure);
             try {
                 client.registerFunction(previous.toSpec());
-                if (previousReplicas != null) {
-                    client.setReplicas(previous.name(), previousReplicas);
+                if (restore != null) {
+                    restore.run();
                 }
             } catch (RuntimeException restoreFailure) {
                 mapped.addSuppressed(restoreFailure);

@@ -53,7 +53,7 @@ def test_preparation_limits_the_maven_retry(tmp_path, host, status, recover, att
     command = next(step["run"] for step in steps if "ciPrepareDependencies" in step.get("run", ""))
     wrapper = tmp_path / "gradlew"
     wrapper.write_text("""#!/bin/bash
-echo attempt >> attempts
+echo "$*" >> attempts
 if [[ "$RECOVER" == True && -e resolve.log && -s resolve.log ]]; then exit 0; fi
 echo "    > Could not GET 'https://$HOST/maven2/example.pom'." >&2
 echo "       > Received status code $STATUS from server" >&2
@@ -64,4 +64,7 @@ exit 1
     result = subprocess.run(["bash", "-eo", "pipefail", "-c", "sleep() { :; }\n" + command],
                             cwd=tmp_path, env=env)
     assert (result.returncode == 0) == recover
-    assert len((tmp_path / "attempts").read_text().splitlines()) == attempts
+    calls = (tmp_path / "attempts").read_text().splitlines()
+    assert sum("-PcontrolPlaneModules=all" in call for call in calls) == attempts
+    assert sum("-Precipe=recipes/cli-core.yaml" in call for call in calls) == int(recover)
+    assert len(calls) == attempts + int(recover)

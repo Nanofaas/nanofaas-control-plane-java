@@ -150,7 +150,7 @@ def load_documents() -> dict[str, dict[str, Any]]:
     modules = ROOT / "platform/modules"
     documents = {
         "core": yaml.safe_load((ROOT / "platform/control-plane/core/http/api/openapi/core.yaml").read_text()),
-        "deployment-provider": yaml.safe_load((ROOT / "platform/control-plane/core/http/api/openapi/managed-deployment-provider.yaml").read_text()),
+        "deployment-provider": yaml.safe_load((modules / "managed-deployment/openapi.yaml").read_text()),
     }
     for path in sorted(modules.glob("*/openapi.yaml")):
         props = path.parent / "module.properties"

@@ -30,10 +30,10 @@ runtime. For example:
 ## Build the platform
 
 ```bash
-./gradlew :control-plane:bootJar :nanofaas-cli:installDist
+./gradlew :control-plane:bootJar -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist
 ```
 
-This builds the default Kubernetes control plane and CLI without requiring the
+This builds the Kubernetes control plane and CLI from the same recipe without requiring the
 rootless containerd provider's external dependencies. A full `./gradlew build`
 also builds that provider: first stage its pinned dependencies as described in
 [Rootless containerd deployment](deployment-containerd.md). See
@@ -51,7 +51,7 @@ Run the control plane locally when developing its HTTP API:
 Build a JVM distribution:
 
 ```bash
-./gradlew :nanofaas-cli:installDist
+./gradlew -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist
 CLI=clients/cli/build/install/nanofaas-cli/bin/nanofaas-cli
 "$CLI" --help
 ```
@@ -66,7 +66,7 @@ Build the standalone native executable when `native-image` is available through
 `JAVA_HOME`:
 
 ```bash
-./gradlew :nanofaas-cli:nativeCompile
+./gradlew -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:nativeCompile
 NATIVE_CLI=clients/cli/build/native/nativeCompile/nanofaas-cli
 "$NATIVE_CLI" --help
 ```
@@ -74,7 +74,7 @@ NATIVE_CLI=clients/cli/build/native/nativeCompile/nanofaas-cli
 Verify the native distribution without deploying a platform:
 
 ```bash
-./gradlew :nanofaas-cli:nativeSmoke
+./gradlew -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:nativeSmoke
 ```
 
 The smoke test starts a temporary local HTTP stub and verifies `--help`,

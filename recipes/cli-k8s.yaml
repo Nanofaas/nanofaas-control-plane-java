@@ -1,0 +1,5 @@
+schemaVersion: 3
+name: cli-k8s
+controlPlane:
+  modules: [async-queue, autoscaler, build-metadata, concurrency-control, forecasting, k8s-deployment-provider, offload, p2p-discovery, runtime-config, sync-queue]
+  build: {mode: jvm}

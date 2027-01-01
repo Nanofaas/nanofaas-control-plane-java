@@ -21,6 +21,10 @@ def verify_cli_archive(name, selected, modules):
     assert report["schemaVersion"] == 2
     assert report["recipe"]["schemaVersion"] == 3
     assert set(report["modules"]).intersection(modules) == selected, report["modules"]
+    managed = any(module.endswith("-deployment-provider") for module in report["modules"])
+    modules = {**modules, "managed-deployment": ROOT / "platform/modules/managed-deployment"}
+    if managed:
+        selected = selected | {"managed-deployment"}
     [component] = report["components"]
     assert component["kind"] == "cli"
     with zipfile.ZipFile(directory / component["artifact"]) as archive:

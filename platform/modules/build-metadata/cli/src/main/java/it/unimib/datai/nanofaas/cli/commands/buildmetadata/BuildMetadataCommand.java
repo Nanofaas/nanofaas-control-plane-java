@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.cli.commands.buildmetadata;
 
 import it.unimib.datai.nanofaas.cli.commands.RootCommand;
-import it.unimib.datai.nanofaas.cli.CliRegistry;
 import it.unimib.datai.nanofaas.cli.commands.controlplane.ControlPlaneInfoCommand;
 import it.unimib.datai.nanofaas.cli.http.BuildMetadata;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
@@ -20,7 +19,7 @@ public class BuildMetadataCommand implements Runnable {
         ControlPlaneInfoCommand info = root.getSubcommands().get("control-plane")
                 .getSubcommands().get("info").getCommand();
         info.metadataProvider(BuildMetadataCommand::metadataOrNull);
-        if (CliRegistry.RECIPE) root.addSubcommand(new BuildMetadataCommand());
+        root.addSubcommand(new BuildMetadataCommand());
     }
 
     private static BuildMetadata metadataOrNull(ControlPlaneClient client) {

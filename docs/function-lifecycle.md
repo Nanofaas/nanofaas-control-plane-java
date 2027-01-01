@@ -256,7 +256,7 @@ Record the execution ID; it identifies an invocation through NanoFaaS.
 An existing function name returns 409 on POST. Use a distinct test name or
 inspect the existing definition before replacing anything.
 
-For the CLI equivalent, build `:nanofaas-cli:installDist` and use:
+For the CLI equivalent, run `./gradlew -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist` and use:
 
 ```bash
 CLI=clients/cli/build/install/nanofaas-cli/bin/nanofaas-cli

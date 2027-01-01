@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.cli.commands.fn;
 
-import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
+import it.unimib.datai.nanofaas.cli.http.ManagedDeploymentClient;
 import it.unimib.datai.nanofaas.cli.http.HttpJson;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Parameters;
@@ -18,10 +18,10 @@ public class FnResourcesGetCommand implements Runnable {
 
     @Override
     public void run() {
-        ControlPlaneClient client = parent.parent.root.controlPlaneClient();
+        var client = parent.parent.root.controlPlaneClient();
         if (!client.capabilities().resources()) {
             throw new IllegalStateException("resource control is not supported by this control-plane build");
         }
-        System.out.println(new HttpJson().toJson(client.getResources(name)));
+        System.out.println(new HttpJson().toJson(ManagedDeploymentClient.getResources(client, name)));
     }
 }

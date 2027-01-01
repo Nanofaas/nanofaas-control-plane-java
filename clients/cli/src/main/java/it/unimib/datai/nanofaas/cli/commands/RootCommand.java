@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.cli.commands;
 
 import it.unimib.datai.nanofaas.cli.commands.controlplane.ControlPlaneCommand;
 import it.unimib.datai.nanofaas.cli.commands.fn.FnCommand;
+import it.unimib.datai.nanofaas.cli.commands.fn.FunctionApplier;
 import it.unimib.datai.nanofaas.cli.config.ConfigStore;
 import it.unimib.datai.nanofaas.cli.config.ResolvedContext;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
@@ -12,7 +13,10 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ScopeType;
 
+import it.unimib.datai.nanofaas.common.model.FunctionSpec;
+
 import java.nio.file.Path;
+import java.util.function.BiFunction;
 
 @Command(
         name = "nanofaas",
@@ -43,6 +47,17 @@ public class RootCommand {
     private ConfigStore store;
     private ResolvedContext resolved;
     private ControlPlaneClient client;
+    private BiFunction<ControlPlaneClient, String, Runnable> snapshot = (http, name) -> {
+        throw new IllegalStateException("Replacing a managed function requires a deployment provider in the CLI recipe");
+    };
+
+    public void onManagedReplace(BiFunction<ControlPlaneClient, String, Runnable> snapshot) {
+        this.snapshot = snapshot;
+    }
+
+    public void applyFunction(FunctionSpec spec, boolean replace) {
+        FunctionApplier.apply(controlPlaneClient(), spec, replace, snapshot);
+    }
 
     public ConfigStore configStore() {
         if (store == null) {

@@ -84,7 +84,7 @@ After you push the image, apply the function definition to the control plane
 with `nanofaas-cli`:
 
 ```bash
-$ ./gradlew :nanofaas-cli:run \
+$ ./gradlew -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:run \
     --args='fn apply --file /home/<user>/nanofaas-functions/functions/qr-code/go/deploy.yaml'
 ```
 
@@ -111,12 +111,12 @@ deployment. In this example, the function is `qr-code-go`.
 Run the `fn list` command and the `fn get qr-code-go` command:
 
 ```bash
-$ ./gradlew --quiet :nanofaas-cli:run --args='fn list'
+$ ./gradlew --quiet -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:run --args='fn list'
 qr-code-go      127.0.0.1:5000/nanofaas/go-qr-code:e2e
 ```
 
 ```bash
-$ ./gradlew --quiet :nanofaas-cli:run --args='fn get qr-code-go'
+$ ./gradlew --quiet -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:run --args='fn get qr-code-go'
 {
   "name": "qr-code-go",
   "image": "127.0.0.1:5000/nanofaas/go-qr-code:e2e",
@@ -172,7 +172,7 @@ First, create a JSON input file in a local directory. For example, for
 You can then use the `nanofaas-cli invoke` command:
 
 ```bash
-$ ./gradlew --quiet :nanofaas-cli:run --args='invoke qr-code-go --data @/home/<user>/nanofaas/payload.json'
+$ ./gradlew --quiet -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:run --args='invoke qr-code-go --data @/home/<user>/nanofaas/payload.json'
 {
   "executionId": "f7d2d18d-c8d4-4412-a0fe-c3332188a31d",
   "status": "success",

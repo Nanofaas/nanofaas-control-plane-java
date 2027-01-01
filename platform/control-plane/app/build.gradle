@@ -123,7 +123,6 @@ tasks.register('printSelectedControlPlaneModules') {
 tasks.named('test') {
     useJUnitPlatform()
     systemProperty 'nanofaas.includeQueueScheduler', withQueueScheduler
-    systemProperty 'nanofaas.withManagedProvider', withManagedProvider
     if (selectedOptionalControlPlaneModuleNames.contains('containerd-deployment-provider')) {
         // The Spring context needs absolute CNI paths even for tests that only use an echo fixture.
         // Never connect a host daemon to the control-plane test suite.

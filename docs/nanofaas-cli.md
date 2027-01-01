@@ -7,18 +7,20 @@ installation, image distribution, and end-to-end scenarios.
 
 ## How to build
 
-NanoFaaS CLI is built with Gradle, just like the NanoFaaS control-plane.
+The CLI requires an explicit recipe. Use the same recipe as the server.
+`cli-core` includes external functions. `cli-k8s` also includes `fn replicas`
+and `fn resources`, shared by all three deployment providers.
 All CLI-related tasks live under the `:nanofaas-cli:` project. From the
 NanoFaaS repository root, you can list all available CLI tasks with:
 
 ```console
-$ ./gradlew :nanofaas-cli:tasks --all
+$ ./gradlew -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:tasks --all
 ```
 
 To build and install the NanoFaaS CLI:
 
 ```console
-$ ./gradlew :nanofaas-cli:installDist
+$ ./gradlew -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist
 ```
 
 This creates the `nanofaas-cli` executable under the

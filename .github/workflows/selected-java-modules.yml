@@ -78,7 +78,9 @@ jobs:
             ./gradlew --no-daemon --max-workers=3 --console=plain \
               -I gradle/ci-dependencies.gradle -PcontrolPlaneModules=all ciPrepareDependencies \
               :sdk:invocation-api:compileJava :sdk:logging-runtime:compileJava \
-              :control-plane:collectReachabilityMetadata
+              :control-plane:collectReachabilityMetadata || return
+            ./gradlew --no-daemon --max-workers=3 --console=plain \
+              -I gradle/ci-dependencies.gradle -PnanofaasRole=java -Precipe=recipes/cli-core.yaml ciPrepareDependencies
           }
           # Only a throttled Maven Central download warrants a second attempt.
           if ! prepare 2>&1 | tee "$RUNNER_TEMP/resolve.log"; then
@@ -149,7 +151,8 @@ jobs:
           path: *dependencies
           key: ${{ needs.plan.outputs.cache-key }}
           fail-on-cache-miss: true
-      - run: ./gradlew --no-daemon --max-workers=3 -PcontrolPlaneModules=all test :control-plane:bootJar :nanofaas-cli:installDist
+      - run: ./gradlew --no-daemon --max-workers=3 -PcontrolPlaneModules=all test :control-plane:bootJar
+      - run: ./gradlew --no-daemon --max-workers=3 -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist
 
   composition-gate:
     if: ${{ always() }}

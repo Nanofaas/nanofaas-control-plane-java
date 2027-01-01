@@ -1,6 +1,6 @@
 package it.unimib.datai.nanofaas.cli.commands.fn;
 
-import it.unimib.datai.nanofaas.cli.commands.RootCommand;
+import it.unimib.datai.nanofaas.cli.NanofaasCli;
 import it.unimib.datai.nanofaas.cli.testsupport.CliTestSupport;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -60,7 +60,7 @@ class FnReplicasCommandTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"name\":\"echo\",\"desiredReplicas\":3,\"readyReplicas\":2}"));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
 
         CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(
                 cli, "--endpoint", server.url("/").toString(), "fn", "replicas", "get", "echo");
@@ -81,7 +81,7 @@ class FnReplicasCommandTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"function\":\"echo\",\"replicas\":3}"));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
 
         CliTestSupport.CommandResult result = CliTestSupport.executeAndCaptureStdout(
                 cli, "--endpoint", server.url("/").toString(), "fn", "replicas", "set", "echo", "3");
@@ -105,7 +105,7 @@ class FnReplicasCommandTest {
                 .addHeader("Content-Type", "application/json")
                 .setBody("{\"function\":\"echo\",\"replicas\":0}"));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
 
         int exit = cli.execute(
                 "--endpoint", server.url("/").toString(), "fn", "replicas", "set", "echo", "0");
@@ -118,7 +118,7 @@ class FnReplicasCommandTest {
 
     @Test
     void setNegativeReplicasFailsLocallyWithoutHttp() {
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
 
         int exit = cli.execute(
                 "--endpoint", server.url("/").toString(), "fn", "replicas", "set", "echo", "-1");
@@ -131,7 +131,7 @@ class FnReplicasCommandTest {
     void replicasWhenUnsupportedMakesOnlyContractRequestAndReportsError() throws Exception {
         server.enqueue(openApiResponse(OPENAPI_WITHOUT_REPLICAS));
 
-        CommandLine cli = new CommandLine(new RootCommand());
+        CommandLine cli = NanofaasCli.commandLine();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         cli.setErr(new PrintWriter(err, true));
 

@@ -234,6 +234,11 @@ if (findProject(':control-plane') != null) {
         }
         return declaration.providesStrategy == 'true'
     }
+    // External selection keys append --<source identity> to the descriptor ID.
+    def managed = gradle.ext.nanofaasSelectedControlPlaneModules.any {
+        it.split('--', 2)[0].endsWith('-deployment-provider')
+    }
+    ext.sharedModules = managed ? [file('platform/modules/managed-deployment')] : []
     ext.withOneShot = gradle.ext.nanofaasSelectedControlPlaneModules.containsAll(['p2p-discovery', 'forecasting'])
     ext.includeQueueScheduler = !strategies.empty
     // Older external strategy manifests declared only :execution-runtime-api.
