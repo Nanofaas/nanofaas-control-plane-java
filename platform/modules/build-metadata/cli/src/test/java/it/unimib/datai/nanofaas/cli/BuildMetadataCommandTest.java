@@ -12,7 +12,6 @@ import java.io.PrintStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "cli.recipe", matches = "true")
 class BuildMetadataCommandTest {
     private MockWebServer server;
     private ByteArrayOutputStream out;

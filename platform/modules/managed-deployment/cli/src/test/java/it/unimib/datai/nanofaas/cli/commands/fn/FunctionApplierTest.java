@@ -1,5 +1,7 @@
 package it.unimib.datai.nanofaas.cli.commands.fn;
 
+import it.unimib.datai.nanofaas.cli.NanofaasCli;
+import it.unimib.datai.nanofaas.cli.commands.RootCommand;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
 import it.unimib.datai.nanofaas.common.model.ExecutionMode;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
@@ -18,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FunctionApplierTest {
 
+    private final FunctionApplier applier = NanofaasCli.commandLine().<RootCommand>getCommand().functionApplier();
     private MockWebServer server;
     private ControlPlaneClient client;
 
@@ -72,7 +75,7 @@ class FunctionApplierTest {
                 .setBody("{\"name\":\"echo\",\"image\":\"img:v2\"}"));
         var next = new FunctionSpec("echo", "img:v2", null, Map.of("MODE", "new"), null,
                 null, null, null, null, null, ExecutionMode.DEPLOYMENT, null, null, null);
-        FunctionApplier.apply(client, next, false);
+        applier.apply(client, next, false);
         server.takeRequest();
         server.takeRequest();
         RecordedRequest patch = server.takeRequest();
@@ -95,7 +98,7 @@ class FunctionApplierTest {
 
         FunctionSpec desired = desired();
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> FunctionApplier.apply(client, desired, true));
+                () -> applier.apply(client, desired, true));
 
         assertThat(ex).hasMessageContaining("restored");
 
@@ -134,7 +137,7 @@ class FunctionApplierTest {
 
         FunctionSpec desired = desired();
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> FunctionApplier.apply(client, desired, true));
+                () -> applier.apply(client, desired, true));
 
         assertThat(ex.getCause()).isInstanceOf(IllegalArgumentException.class);
         assertThat(ex.getCause()).hasMessageContaining("Image not found in registry");
@@ -160,7 +163,7 @@ class FunctionApplierTest {
 
         FunctionSpec desired = desired();
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> FunctionApplier.apply(client, desired, true));
+                () -> applier.apply(client, desired, true));
 
         assertThat(ex).hasMessageContaining("could not be restored");
         assertThat(ex.getCause()).isNotNull();
@@ -182,7 +185,7 @@ class FunctionApplierTest {
 
         FunctionSpec desired = desired();
         IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> FunctionApplier.apply(client, desired, true));
+                () -> applier.apply(client, desired, true));
 
         assertThat(ex).hasMessageContaining("could not be restored");
         assertThat(ex.getCause()).isNotNull();

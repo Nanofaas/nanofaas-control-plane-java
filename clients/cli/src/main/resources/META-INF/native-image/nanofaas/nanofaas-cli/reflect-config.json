@@ -55,11 +55,6 @@
     "allPublicMethods": true
   },
   {
-    "name": "it.unimib.datai.nanofaas.cli.http.ReplicaStatus",
-    "allDeclaredConstructors": true,
-    "allPublicMethods": true
-  },
-  {
     "name": "it.unimib.datai.nanofaas.cli.http.FunctionPatch",
     "allDeclaredConstructors": true,
     "allPublicMethods": true

@@ -26,7 +26,7 @@ class NativeReflectConfigCoverageTest {
 
     private static Set<String> registered() throws Exception {
         Set<String> types = new HashSet<>();
-        for (String id : List.of("nanofaas-cli", "runtime-config", "build-metadata")) {
+        for (String id : List.of("nanofaas-cli", "runtime-config", "build-metadata", "managed-deployment")) {
             String resource = "/META-INF/native-image/nanofaas/" + id + "/reflect-config.json";
             try (InputStream in = NativeReflectConfigCoverageTest.class.getResourceAsStream(resource)) {
                 boolean included = id.equals("nanofaas-cli") || Boolean.getBoolean("cli." + id);
@@ -41,7 +41,7 @@ class NativeReflectConfigCoverageTest {
     void everyRecordInTheCliIsRegisteredForNativeSerialization() throws Exception {
         // The main output directory, not getResource(""): the test classes share this package and
         // come first on the classpath, so a relative lookup would scan only the tests.
-        URL mainClasses = ReplicaStatus.class.getProtectionDomain().getCodeSource().getLocation();
+        URL mainClasses = ControlPlaneClient.class.getProtectionDomain().getCodeSource().getLocation();
         Path root = Path.of(mainClasses.toURI());
         Path cliDir = root.resolve("it/unimib/datai/nanofaas/cli");
         List<String> records;
@@ -54,7 +54,7 @@ class NativeReflectConfigCoverageTest {
                     .toList();
         }
 
-        assertThat(records).contains(ReplicaStatus.class.getName(),
+        assertThat(records).contains(ControlPlaneCapabilities.class.getName(),
                 "it.unimib.datai.nanofaas.cli.commands.controlplane.ControlPlaneInfoCommand$Info");
         assertThat(registered()).containsAll(records);
     }

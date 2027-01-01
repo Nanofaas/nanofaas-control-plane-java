@@ -8,7 +8,6 @@ import it.unimib.datai.nanofaas.common.model.InvocationRequest;
 import it.unimib.datai.nanofaas.common.model.InvocationResponse;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -18,7 +17,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -101,67 +99,6 @@ public final class ControlPlaneClient {
             throw httpError("update function", response);
         }
         return json.fromJson(response.body(), FunctionDetails.class);
-    }
-
-    public Map<String, Object> getResources(String name) {
-        return resources("get resources", name, HttpRequest.newBuilder().GET());
-    }
-
-    /** A null limit is left out of the request and stays as it is. */
-    public Map<String, Object> setResources(String name, BigDecimal cpu, Integer memoryMiB) {
-        var limits = new LinkedHashMap<String, Object>();
-        if (cpu != null) limits.put("cpu", cpu);
-        if (memoryMiB != null) limits.put("memoryMiB", memoryMiB);
-        return resources("set resources", name, HttpRequest.newBuilder()
-                .header(CONTENT_TYPE, APPLICATION_JSON)
-                .PUT(HttpRequest.BodyPublishers.ofString(json.toJson(Map.of("limits", limits)))));
-    }
-
-    private Map<String, Object> resources(String operation, String name, HttpRequest.Builder request) {
-        HttpResponse<String> resp = send(request
-                .uri(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + "/resources"))
-                .timeout(Duration.ofSeconds(30))
-                .build());
-        if (resp.statusCode() != 200) {
-            throw httpError(operation, resp);
-        }
-        try {
-            return json.mapper().readValue(resp.body(), new TypeReference<>() {});
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to parse resources response", e);
-        }
-    }
-
-    public ReplicaStatus getReplicas(String name) {
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + "/replicas"))
-                .GET()
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() != 200) {
-            throw httpError("get replicas", resp);
-        }
-        return json.fromJson(resp.body(), ReplicaStatus.class);
-    }
-
-    public Map<String, Object> setReplicas(String name, int replicas) {
-        String body = json.toJson(Map.of("replicas", replicas));
-        HttpRequest req = HttpRequest.newBuilder(base.resolve(FUNCTIONS_PATH + encodePathSegment(name) + "/replicas"))
-                .header(CONTENT_TYPE, APPLICATION_JSON)
-                .method("PUT", HttpRequest.BodyPublishers.ofString(body))
-                .timeout(Duration.ofSeconds(30))
-                .build();
-
-        HttpResponse<String> resp = send(req);
-        if (resp.statusCode() != 200) {
-            throw httpError("set replicas", resp);
-        }
-        try {
-            return json.mapper().readValue(resp.body(), new TypeReference<>() {});
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to parse replica response", e);
-        }
     }
 
     public FunctionDetails registerFunction(FunctionSpec spec) {

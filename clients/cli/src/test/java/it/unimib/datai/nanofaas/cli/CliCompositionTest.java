@@ -16,7 +16,7 @@ class CliCompositionTest {
                 "enqueue", Boolean.getBoolean("cli.async-queue"),
                 "forecast", Boolean.getBoolean("cli.forecasting"),
                 "p2p", Boolean.getBoolean("cli.p2p-discovery"),
-                "build-metadata", Boolean.getBoolean("cli.build-metadata") && Boolean.getBoolean("cli.recipe"),
+                "build-metadata", Boolean.getBoolean("cli.build-metadata"),
                 "offload", Boolean.getBoolean("cli.offload"));
         try (MockWebServer server = new MockWebServer()) {
             server.start();
@@ -35,6 +35,15 @@ class CliCompositionTest {
                     assertThat(cli.execute("--endpoint", endpoint, name)).as(name).isEqualTo(2);
                 }
             }
+            boolean managed = Boolean.getBoolean("cli.managed-deployment");
+            var fn = cli.getSubcommands().get("fn");
+            for (String command : java.util.List.of("replicas", "resources")) {
+                assertThat(fn.getSubcommands().containsKey(command)).as(command).isEqualTo(managed);
+                assertThat(fn.getUsageMessage().contains(command)).as(command).isEqualTo(managed);
+                assertThat(cli.execute("--endpoint", endpoint, "fn", command, "get", "--help"))
+                        .isEqualTo(managed ? 0 : 2);
+            }
+            assertThat(getClass().getResource("http/ManagedDeploymentClient.class") != null).isEqualTo(managed);
             boolean config = Boolean.getBoolean("cli.runtime-config");
             assertThat(cli.getSubcommands().get("control-plane").getSubcommands().containsKey("config"))
                     .isEqualTo(config);

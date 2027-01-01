@@ -2,6 +2,7 @@ package it.unimib.datai.nanofaas.cli.commands;
 
 import it.unimib.datai.nanofaas.cli.commands.controlplane.ControlPlaneCommand;
 import it.unimib.datai.nanofaas.cli.commands.fn.FnCommand;
+import it.unimib.datai.nanofaas.cli.commands.fn.FunctionApplier;
 import it.unimib.datai.nanofaas.cli.config.ConfigStore;
 import it.unimib.datai.nanofaas.cli.config.ResolvedContext;
 import it.unimib.datai.nanofaas.cli.http.ControlPlaneClient;
@@ -43,6 +44,11 @@ public class RootCommand {
     private ConfigStore store;
     private ResolvedContext resolved;
     private ControlPlaneClient client;
+    private final FunctionApplier functionApplier = new FunctionApplier();
+
+    public FunctionApplier functionApplier() {
+        return functionApplier;
+    }
 
     public ConfigStore configStore() {
         if (store == null) {

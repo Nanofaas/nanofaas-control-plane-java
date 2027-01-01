@@ -125,6 +125,11 @@ jobs:
         env:
           DOCKER_HOST: unix:///nonexistent/nanofaas-cli-only.sock
         run: |
+          if ./gradlew :nanofaas-cli:installDist > "$RUNNER_TEMP/cli-without-recipe.log" 2>&1; then
+            echo "CLI build unexpectedly accepted a missing recipe" >&2
+            exit 1
+          fi
+          grep -F 'The CLI requires' "$RUNNER_TEMP/cli-without-recipe.log"
           for recipe in cli-core cli-admin cli-offload; do
             ./gradlew :nanofaas-cli:spotbugsMain :nanofaas-cli:test assembleRecipeCli -PnanofaasRole=java -Precipe="recipes/$recipe.yaml"
           done

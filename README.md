@@ -36,7 +36,7 @@ and the [pinned SDK](docs/gradle-plugin.md).
 git clone https://github.com/Nanofaas/nanofaas-control-plane-java.git
 git clone --recurse-submodules https://github.com/Nanofaas/nanofaas-functions.git
 cd nanofaas-control-plane-java
-./gradlew :control-plane:bootJar :nanofaas-cli:installDist -PcontrolPlaneModules=none
+./gradlew -PnanofaasRole=java -Precipe=recipes/cli-core.yaml :control-plane:bootJar :nanofaas-cli:installDist
 (cd ../nanofaas-functions/functions/word-stats/java && ./gradlew bootJar)
 ```
 
@@ -145,8 +145,8 @@ direct calls to external endpoints, or pass a comma-separated list to select
 exactly the modules you need.
 
 ```bash
-# Default server and CLI
-./gradlew :control-plane:bootJar :nanofaas-cli:installDist
+# Server and CLI from the same Kubernetes recipe
+./gradlew :control-plane:bootJar -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist
 
 # Docker with asynchronous scheduling and replica scaling
 ./gradlew :control-plane:bootJar \

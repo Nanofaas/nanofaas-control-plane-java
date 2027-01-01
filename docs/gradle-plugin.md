@@ -26,7 +26,7 @@ catalog at the supplied commit determines the version.
 ```sh
 ./gradlew -PnanofaasProtocolSdkDir="$SDK_REPO" \
   -PnanofaasProtocolSdkRevision="$SDK_SHA" \
-  :protocol:test :control-plane:bootJar :nanofaas-cli:installDist
+  :protocol:test :control-plane:bootJar -PnanofaasRole=java -Precipe=recipes/cli-k8s.yaml :nanofaas-cli:installDist
 ```
 
 Java uses `nanofaasPluginVersion` for the published marker and

@@ -296,6 +296,8 @@ def verify(case, root, flags):
                     ".worktrees", ".venv", "build", "target", "node_modules"}
         if case == "core-absent" and Path(directory) == ROOT / "platform":
             excluded.add("modules")
+        if not any(item.endswith("-deployment-provider") for item in selected):
+            excluded.add("managed-deployment")
         for name in names:
             descriptor = Path(directory) / name / "module.properties"
             if descriptor.is_file() and not any(f"id={item}" in descriptor.read_text().splitlines() for item in selected):

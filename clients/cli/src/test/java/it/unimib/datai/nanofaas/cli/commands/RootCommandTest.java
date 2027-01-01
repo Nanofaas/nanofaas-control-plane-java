@@ -60,7 +60,6 @@ class RootCommandTest {
 
     @Test
     void newLeafCommandsPrintUsage() {
-        assertLeafUsage("Usage: nanofaas fn replicas", "fn", "replicas");
         assertLeafUsage("Usage: nanofaas fn update", "fn", "update");
         assertLeafUsage("Usage: nanofaas control-plane info", "control-plane", "info");
     }

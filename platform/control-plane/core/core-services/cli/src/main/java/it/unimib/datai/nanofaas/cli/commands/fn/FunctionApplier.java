@@ -7,10 +7,18 @@ import it.unimib.datai.nanofaas.cli.http.FunctionDetails;
 import it.unimib.datai.nanofaas.cli.http.FunctionPatch;
 import it.unimib.datai.nanofaas.common.model.FunctionSpec;
 
-public final class FunctionApplier {
-    private FunctionApplier() {}
+import java.util.function.BiFunction;
 
-    public static void apply(ControlPlaneClient client, FunctionSpec desired, boolean replace) {
+public final class FunctionApplier {
+    private BiFunction<ControlPlaneClient, String, Runnable> snapshot = (client, name) -> {
+        throw new IllegalStateException("Replacing a managed function requires a deployment provider in the CLI recipe");
+    };
+
+    void onManagedReplace(BiFunction<ControlPlaneClient, String, Runnable> snapshot) {
+        this.snapshot = snapshot;
+    }
+
+    public void apply(ControlPlaneClient client, FunctionSpec desired, boolean replace) {
         try {
             client.registerFunction(desired);
             return;
@@ -40,10 +48,10 @@ public final class FunctionApplier {
         }
     }
 
-    private static void replaceDestructively(ControlPlaneClient client, FunctionSpec desired, FunctionDetails previous) {
-        Integer previousReplicas = previous.deploymentBackend() == null || previous.deploymentBackend().isBlank()
+    private void replaceDestructively(ControlPlaneClient client, FunctionSpec desired, FunctionDetails previous) {
+        Runnable restore = previous.deploymentBackend() == null || previous.deploymentBackend().isBlank()
                 ? null
-                : client.getReplicas(previous.name()).desiredReplicas();
+                : snapshot.apply(client, previous.name());
         client.deleteFunction(desired.name());
         try {
             client.registerFunction(desired);
@@ -51,8 +59,8 @@ public final class FunctionApplier {
             RuntimeException mapped = mapError(failure);
             try {
                 client.registerFunction(previous.toSpec());
-                if (previousReplicas != null) {
-                    client.setReplicas(previous.name(), previousReplicas);
+                if (restore != null) {
+                    restore.run();
                 }
             } catch (RuntimeException restoreFailure) {
                 mapped.addSuppressed(restoreFailure);

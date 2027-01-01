@@ -61,11 +61,7 @@ tasks.register('nativeSmoke', Exec) {
             layout.buildDirectory.file('native/nativeCompile/nanofaas-cli').get().asFile.absolutePath
 }
 
-// A plain CLI build retains the original command tree. The settings plugin
-// validates recipe modules before any project build script runs.
-def recipeBuild = providers.gradleProperty('recipe').isPresent()
-def cliModules = recipeBuild ? gradle.ext.nanofaasSelectedControlPlaneModules
-                             : ['async-queue', 'runtime-config', 'build-metadata']
+def cliModules = gradle.ext.nanofaasSelectedControlPlaneModules
 // Mandatory commands are registered by Picocli on RootCommand and its children.
 ['core-services', 'execution-runtime', 'http', 'metrics'].each { id ->
     def owner = rootProject.file("platform/control-plane/core/${id}/cli")
@@ -73,15 +69,17 @@ def cliModules = recipeBuild ? gradle.ext.nanofaasSelectedControlPlaneModules
     sourceSets.test.java.srcDir(new File(owner, 'src/test/java'))
 }
 def commands = []
-cliModules.each { id ->
-    def moduleDir = recipeBuild ? project(":control-plane-modules:${id}").projectDir
-                                : rootProject.file("platform/modules/${id}")
+def owners = cliModules.collect { id -> project(":control-plane-modules:${id}").projectDir }
+owners.each { moduleDir ->
     def descriptor = new File(moduleDir, 'cli.properties')
     def selection = new Properties()
     new File(moduleDir, 'module.properties').withInputStream { selection.load(it) }
     if ((selection.getProperty('cli') == 'true') != descriptor.isFile()) {
         throw new GradleException("CLI declaration differs from ${descriptor}")
     }
+}
+(owners + rootProject.ext.sharedModules).each { moduleDir ->
+    def descriptor = new File(moduleDir, 'cli.properties')
     if (descriptor.isFile()) {
         def metadata = new Properties()
         descriptor.withInputStream { metadata.load(it) }
@@ -101,7 +99,6 @@ cliModules.each { id ->
 def registryDir = layout.buildDirectory.dir('generated/sources/cli')
 def generateCliRegistry = tasks.register('generateCliRegistry') {
     inputs.property('commands', commands)
-    inputs.property('recipeBuild', recipeBuild)
     outputs.dir(registryDir)
     doLast {
         def output = registryDir.get().file('it/unimib/datai/nanofaas/cli/CliRegistry.java').asFile
@@ -111,7 +108,6 @@ def generateCliRegistry = tasks.register('generateCliRegistry') {
 import picocli.CommandLine;
 
 public final class CliRegistry {
-    public static final boolean RECIPE = ${recipeBuild};
 
     static void register(CommandLine root) {
 ${commands.collect { "        ${it}" }.join('\n')}
@@ -139,11 +135,10 @@ distributions.main.contents.filesMatching('bin/nanofaas') {
 }
 
 tasks.named('test') {
-    // The regular CLI test task exercises real image builds. A recipe can
-    // package the CLI on a host without Docker, including in full assembly.
-    if (recipeBuild) {
+    // Packaging runs the CLI suite even on hosts without Docker.
+    if (!providers.gradleProperty('cliDockerTests').isPresent()) {
         useJUnitPlatform { excludeTags 'docker-deploy' }
     }
-    systemProperty 'cli.recipe', recipeBuild
+    rootProject.ext.sharedModules.each { owner -> systemProperty "cli.${owner.name}", true }
     cliModules.each { id -> systemProperty "cli.${id}", true }
 }

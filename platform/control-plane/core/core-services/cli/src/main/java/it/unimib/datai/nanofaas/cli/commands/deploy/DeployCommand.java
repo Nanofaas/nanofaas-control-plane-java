@@ -1,7 +1,6 @@
 package it.unimib.datai.nanofaas.cli.commands.deploy;
 
 import it.unimib.datai.nanofaas.cli.commands.RootCommand;
-import it.unimib.datai.nanofaas.cli.commands.fn.FunctionApplier;
 import it.unimib.datai.nanofaas.cli.image.BuildSpec;
 import it.unimib.datai.nanofaas.cli.image.BuildSpecLoader;
 import it.unimib.datai.nanofaas.cli.image.DockerBuildx;
@@ -54,7 +53,7 @@ public class DeployCommand implements Runnable {
         BuildSpec build = BuildSpecLoader.load(file);
         if (!localImage) {
             DockerBuildx.run(desired.image(), build, runtime);
-            FunctionApplier.apply(root.controlPlaneClient(), desired, replace);
+            root.functionApplier().apply(root.controlPlaneClient(), desired, replace);
             return;
         }
         if (build.push()) {
@@ -81,7 +80,7 @@ public class DeployCommand implements Runnable {
                 desired.resources(), desired.timeoutMs(), desired.concurrency(), desired.queueSize(),
                 desired.maxRetries(), desired.endpointUrl(), desired.executionMode(), desired.runtimeMode(),
                 desired.runtimeCommand(), desired.scalingConfig(), desired.imagePullSecrets(), desired.offload());
-        FunctionApplier.apply(root.controlPlaneClient(), local, replace);
+        root.functionApplier().apply(root.controlPlaneClient(), local, replace);
     }
 
     /** The iidfile's ID, once the runtime's own store resolves it to the same 64 digits. */
