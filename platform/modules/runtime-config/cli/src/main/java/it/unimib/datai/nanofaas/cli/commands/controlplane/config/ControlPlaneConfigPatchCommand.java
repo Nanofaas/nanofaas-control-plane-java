@@ -1,10 +1,7 @@
 package it.unimib.datai.nanofaas.cli.commands.controlplane.config;
 
 import it.unimib.datai.nanofaas.cli.http.RuntimeConfigClient;
-import it.unimib.datai.nanofaas.cli.http.ControlPlaneHttpException;
-import it.unimib.datai.nanofaas.cli.http.HttpJson;
 import it.unimib.datai.nanofaas.cli.http.RuntimeConfigPatchRequest;
-import it.unimib.datai.nanofaas.cli.http.RuntimeConfigPatchResponse;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
@@ -12,7 +9,6 @@ import picocli.CommandLine.Parameters;
 
 import java.nio.file.Path;
 
-@SuppressWarnings("java:S106") // CLI product output must go to stdout for pipes/scripts; a logger is wrong here.
 @Command(name = "patch", mixinStandardHelpOptions = true,
         description = "Patch a runtime-configuration namespace.")
 public class ControlPlaneConfigPatchCommand implements Runnable {
@@ -28,21 +24,13 @@ public class ControlPlaneConfigPatchCommand implements Runnable {
 
     @Override
     public void run() {
-        var transport = parent.parent.root.controlPlaneClient();
-        if (!transport.capabilities().runtimeConfig()) {
-            throw new IllegalStateException(
-                    "Runtime configuration is not supported by this control-plane build");
-        }
-        RuntimeConfigInput input = RuntimeConfigInput.load(file);
-        try {
+        parent.execute(client -> {
+            var input = RuntimeConfigInput.load(file);
             long revision = input.expectedRevision() != null
                     ? input.expectedRevision()
-                    : RuntimeConfigClient.getRuntimeConfig(transport).revision();
-            RuntimeConfigPatchResponse response = RuntimeConfigClient.patchRuntimeConfig(transport,
-                    namespace, new RuntimeConfigPatchRequest(revision, input.values()));
-            System.out.println(new HttpJson().toJson(response));
-        } catch (ControlPlaneHttpException e) {
-            throw RuntimeConfigErrorMapper.map(e);
-        }
+                    : RuntimeConfigClient.getRuntimeConfig(client).revision();
+            return RuntimeConfigClient.patchRuntimeConfig(client, namespace,
+                    new RuntimeConfigPatchRequest(revision, input.values()));
+        });
     }
 }

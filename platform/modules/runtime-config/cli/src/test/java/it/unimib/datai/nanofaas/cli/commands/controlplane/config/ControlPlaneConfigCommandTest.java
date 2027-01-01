@@ -127,6 +127,19 @@ class ControlPlaneConfigCommandTest {
     }
 
     @Test
+    void rejectsRevisionOverflowInsteadOfWrappingToAnExistingRevision() throws Exception {
+        Path file = tmp.resolve("overflow.yaml");
+        for (String value : java.util.List.of("9223372036854775808", "18446744073709551617", "-9223372036854775809")) {
+            Files.writeString(file, "expectedRevision: " + value + "\nvalues: {}\n");
+            assertThatThrownBy(() -> RuntimeConfigInput.load(file))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("expectedRevision");
+        }
+        Files.writeString(file, "expectedRevision: " + Long.MAX_VALUE + "\nvalues: {}\n");
+        assertThat(RuntimeConfigInput.load(file).expectedRevision()).isEqualTo(Long.MAX_VALUE);
+    }
+
+    @Test
     void inputNonNumericRevisionIsRejected() throws Exception {
         for (String body : java.util.List.of(
                 "expectedRevision: latest\nvalues:\n  a: 1\n",

@@ -143,56 +143,62 @@ public record OneShotSettings(
     }
 
     public OneShotSettings {
-        if ((schemaVersion != 1 && schemaVersion != 2)
-                || schemaVersion == 1 && sessionId != null
-                || schemaVersion == 2
-                        && (sessionId == null || sessionId.isBlank() || sessionId.length() > 256)
-                || profileId == null
-                || profileId.isBlank()
-                || profileId.length() > 256
+        if (!validSession(schemaVersion, sessionId)
+                || !validId(profileId)
                 || !digest(environmentFingerprint)
-                || !Set.of("workflow-validation", "scientific-experiment").contains(purpose)
-                || cloudUri == null
-                || !Set.of("http", "https").contains(cloudUri.getScheme())
-                || cloudUri.getHost() == null
-                || cloudUri.getUserInfo() != null
-                || cloudUri.getQuery() != null
-                || cloudUri.getFragment() != null
+                || !("workflow-validation".equals(purpose) || "scientific-experiment".equals(purpose))
+                || !validCloudUri(cloudUri)
+                || !validLimits(memoryCapacityMiB, flowQuantum, maxSolverStates, maxSolverBytes, burst)
                 || negotiation == null
-                || maxSolverStates < 1
-                || maxSolverStates > 10000000
-                || maxSolverBytes < 1
-                || maxSolverBytes > 256L * 1024 * 1024
-                || memoryCapacityMiB < 1
-                || memoryCapacityMiB > Integer.MAX_VALUE
-                || !Double.isFinite(flowQuantum)
-                || flowQuantum <= 0
-                || period == null
-                || period.isNegative()
-                || period.isZero()
-                || period.compareTo(Duration.ofHours(24)) > 0
-                || leadTime == null
-                || leadTime.isNegative()
-                || leadTime.isZero()
-                || leadTime.compareTo(period) >= 0
-                || preparationBudget == null
-                || preparationBudget.isNegative()
-                || preparationBudget.isZero()
-                || preparationBudget.compareTo(leadTime) >= 0
-                || !Double.isFinite(maxOperationalFraction)
-                || maxOperationalFraction <= 0
-                || maxOperationalFraction > 1
                 || anchor == null
-                || burst < 1
-                || burst > 1000
-                || functions == null
-                || functions.isEmpty()
-                || functions.size() > 128)
+                || !validTimings(period, leadTime, preparationBudget, maxOperationalFraction)) {
             throw new IllegalArgumentException("invalid one-shot configuration");
+        }
+        validateFunctions(functions);
         functions = Map.copyOf(functions);
-        functions.forEach((id, f) -> {
-            if (id == null || id.isBlank() || id.length() > 256 || f == null)
+    }
+
+    private static boolean validId(String value) {
+        return value != null && !value.isBlank() && value.length() <= 256;
+    }
+
+    private static boolean validSession(int version, String sessionId) {
+        return switch (version) {
+            case 1 -> sessionId == null;
+            case 2 -> validId(sessionId);
+            default -> false;
+        };
+    }
+
+    private static boolean validCloudUri(URI uri) {
+        return uri != null && ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
+                && uri.getHost() != null && uri.getUserInfo() == null
+                && uri.getQuery() == null && uri.getFragment() == null;
+    }
+
+    private static boolean validLimits(long memory, double quantum, long states, long bytes, int burst) {
+        return memory >= 1 && memory <= Integer.MAX_VALUE
+                && Double.isFinite(quantum) && quantum > 0
+                && states >= 1 && states <= 10_000_000
+                && bytes >= 1 && bytes <= 256L * 1024 * 1024
+                && burst >= 1 && burst <= 1000;
+    }
+
+    private static boolean validTimings(Duration period, Duration lead, Duration preparation, double fraction) {
+        return period != null && lead != null && preparation != null
+                && preparation.isPositive() && preparation.compareTo(lead) < 0
+                && lead.compareTo(period) < 0 && period.compareTo(Duration.ofHours(24)) <= 0
+                && fraction > 0 && fraction <= 1;
+    }
+
+    private static void validateFunctions(Map<String, Function> functions) {
+        if (functions == null || functions.isEmpty() || functions.size() > 128) {
+            throw new IllegalArgumentException("invalid one-shot configuration");
+        }
+        functions.forEach((id, function) -> {
+            if (!validId(id) || function == null) {
                 throw new IllegalArgumentException("invalid function");
+            }
         });
     }
 }

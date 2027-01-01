@@ -74,11 +74,7 @@ public final class WasmHoltForecastAlgorithm implements HoltForecastAlgorithm, A
     @Override
     public synchronized double[] forecast(double[] rates, int steps, double level, double trend, double damping) {
         if (closed) throw new IllegalStateException("Holt WASM runtime is closed");
-        if (rates == null || rates.length < 1 || rates.length > MAX_HISTORY || steps < 1 || steps > MAX_STEPS
-                || !weight(level) || !weight(trend) || !weight(damping))
-            throw new IllegalArgumentException("Invalid Holt dimensions or weights");
-        for (double rate : rates)
-            if (!Double.isFinite(rate) || rate < 0) throw new IllegalArgumentException("Holt rates must be finite and nonnegative");
+        validateInputs(rates, steps, level, trend, damping);
         for (int i = 0; i < rates.length; i++) memory.writeBufferDouble(ByteOrder.LITTLE_ENDIAN, inputOffset + 8L * i, rates[i]);
         int status = forecast.execute(rates.length, steps, level, trend, damping).asInt();
         if (status != 0) throw new IllegalStateException("Holt WASM failed with status " + status);
@@ -89,6 +85,14 @@ public final class WasmHoltForecastAlgorithm implements HoltForecastAlgorithm, A
             result[i] = value;
         }
         return result;
+    }
+
+    private static void validateInputs(double[] rates, int steps, double level, double trend, double damping) {
+        if (rates == null || rates.length < 1 || rates.length > MAX_HISTORY || steps < 1 || steps > MAX_STEPS
+                || !weight(level) || !weight(trend) || !weight(damping))
+            throw new IllegalArgumentException("Invalid Holt dimensions or weights");
+        for (double rate : rates)
+            if (!Double.isFinite(rate) || rate < 0) throw new IllegalArgumentException("Holt rates must be finite and nonnegative");
     }
 
     private static boolean weight(double value) { return Double.isFinite(value) && value > 0 && value <= 1; }

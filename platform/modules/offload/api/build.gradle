@@ -1,11 +1,7 @@
-plugins { id 'java-library' }
+apply from: rootProject.file('gradle/module-api.gradle')
 
 dependencies {
     api project(':core-api')
     api platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
     api 'io.projectreactor:reactor-core'
-    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
-
-tasks.named('test') { useJUnitPlatform() }
