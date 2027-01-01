@@ -37,8 +37,8 @@ public record RuntimeConfigInput(Long expectedRevision, Map<String, Object> valu
     }
 
     private static Long requireIntegral(JsonNode node) {
-        if (!node.isIntegralNumber()) {
-            throw new IllegalArgumentException("Runtime config 'expectedRevision' must be an integer");
+        if (!node.isIntegralNumber() || !node.canConvertToLong()) {
+            throw new IllegalArgumentException("Runtime config 'expectedRevision' must be an integer in the signed 64-bit range");
         }
         return node.asLong();
     }

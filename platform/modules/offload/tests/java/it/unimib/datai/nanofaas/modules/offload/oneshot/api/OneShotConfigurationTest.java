@@ -15,4 +15,33 @@ class OneShotConfigurationTest {
         assertThat(first.revision()).isEqualTo(1);assertThat(second.revision()).isEqualTo(2);
         assertThatThrownBy(()->store.replace(1,config())).isInstanceOf(OneShotConfigurationStore.RevisionConflict.class);
     }
+
+    private static OneShotSettings replace(String purpose, URI uri, Map<String, OneShotSettings.Function> functions) {
+        var base = config();
+        return new OneShotSettings(
+                base.schemaVersion(), base.profileId(), base.environmentFingerprint(), purpose,
+                base.allowSynthetic(), uri, base.memoryCapacityMiB(), base.flowQuantum(),
+                base.period(), base.leadTime(), base.scheduled(), base.anchor(),
+                base.preparationBudget(), base.maxOperationalFraction(), base.burst(), functions);
+    }
+
+    @Test
+    void rejectsMissingPurposeAndRelativeCloudUriAsInvalidConfiguration() {
+        var base = config();
+        assertThatIllegalArgumentException().isThrownBy(() -> replace(null, base.cloudUri(), base.functions()));
+        assertThatIllegalArgumentException().isThrownBy(() -> replace(base.purpose(), URI.create("/relative"), base.functions()));
+    }
+
+    @Test
+    void validatesFunctionEntriesBeforeFreezingTheMap() {
+        var base = config();
+        var functions = new HashMap<>(base.functions());
+        var settings = replace(base.purpose(), base.cloudUri(), functions);
+        functions.put("invalid", null);
+        assertThat(settings.functions()).isEqualTo(base.functions());
+        assertThatIllegalArgumentException().isThrownBy(() -> replace(base.purpose(), base.cloudUri(), functions));
+        functions.remove("invalid");
+        functions.put(null, base.functions().get("f"));
+        assertThatIllegalArgumentException().isThrownBy(() -> replace(base.purpose(), base.cloudUri(), functions));
+    }
 }
